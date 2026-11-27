@@ -10,10 +10,11 @@ import '../theme/app_theme.dart';
 
 /// Fotos de evidencia (antes / después) de un ticket u orden, solo para el staff.
 class EvidenceGallery extends StatefulWidget {
-  const EvidenceGallery({super.key, this.ticketId, this.orderId});
+  const EvidenceGallery({super.key, this.ticketId, this.orderId, this.assetId});
 
   final String? ticketId;
   final String? orderId;
+  final String? assetId;
 
   @override
   State<EvidenceGallery> createState() => _EvidenceGalleryState();
@@ -49,6 +50,7 @@ class _EvidenceGalleryState extends State<EvidenceGallery> {
       final items = await api.list(
         ticketId: widget.ticketId,
         orderId: widget.orderId,
+        assetId: widget.assetId,
       );
       final photos = await Future.wait(
         // Una foto purgada no se pide: daría 404 y, con Future.wait, tumbaría la galería entera.
@@ -97,8 +99,10 @@ class _EvidenceGalleryState extends State<EvidenceGallery> {
       return Text(_error!, style: const TextStyle(color: AppColors.signalRed));
     }
     if (_photos.isEmpty) {
-      return const Text(
-        'Todavía no hay fotos de evidencia.',
+      return Text(
+        widget.assetId != null
+            ? 'Sin evidencia de instalación.'
+            : 'Todavía no hay fotos de evidencia.',
         style: TextStyle(color: AppColors.inkSecondary),
       );
     }
@@ -150,6 +154,17 @@ class _EvidenceGalleryState extends State<EvidenceGallery> {
                     fontSize: 12,
                   ),
                 ),
+                if (item.kind == 'Firma' && item.signerLabel != null)
+                  SizedBox(
+                    width: 140,
+                    child: Text(
+                      item.signerLabel!,
+                      style: const TextStyle(
+                        color: AppColors.inkSecondary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

@@ -27,8 +27,8 @@ public class EvidenceController : ControllerBase
 
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<EvidenceDto>>> List(
-        [FromQuery] Guid? ticketId, [FromQuery] Guid? orderId, CancellationToken cancellationToken) =>
-        Ok(await _service.ListAsync(ticketId, orderId, RequesterTechnicianId, cancellationToken));
+        [FromQuery] Guid? ticketId, [FromQuery] Guid? orderId, [FromQuery] Guid? assetId, CancellationToken cancellationToken) =>
+        Ok(await _service.ListAsync(ticketId, orderId, assetId, RequesterTechnicianId, cancellationToken));
 
     [HttpGet("{id:guid}/content")]
     [NoRequestScopedDbConnection] // no retener una conexión del pool mientras se descarga la foto (AUDIT.md H-14)

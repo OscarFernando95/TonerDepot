@@ -581,6 +581,9 @@ namespace Toner.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("AssetId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("ClientId")
                         .HasColumnType("uuid");
 
@@ -616,6 +619,14 @@ namespace Toner.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ServiceTicketId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("SignerName")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("SignerRole")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<long>("SizeBytes")
                         .HasColumnType("bigint");
 
@@ -633,6 +644,8 @@ namespace Toner.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AssetId");
+
                     b.HasIndex("ClientId");
 
                     b.HasIndex("MaintenanceOrderId");
@@ -645,7 +658,7 @@ namespace Toner.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Evidences", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Evidences_ExactlyOneTarget", "(\"ServiceTicketId\" IS NOT NULL) <> (\"MaintenanceOrderId\" IS NOT NULL)");
+                            t.HasCheckConstraint("CK_Evidences_ExactlyOneTarget", "(CASE WHEN \"ServiceTicketId\" IS NOT NULL THEN 1 ELSE 0 END + CASE WHEN \"MaintenanceOrderId\" IS NOT NULL THEN 1 ELSE 0 END + CASE WHEN \"AssetId\" IS NOT NULL THEN 1 ELSE 0 END) = 1");
                         });
                 });
 
@@ -1945,6 +1958,11 @@ namespace Toner.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Toner.Domain.Entities.Evidence", b =>
                 {
+                    b.HasOne("Toner.Domain.Entities.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Toner.Domain.Entities.MaintenanceOrder", "MaintenanceOrder")
                         .WithMany("Evidences")
                         .HasForeignKey("MaintenanceOrderId")
@@ -1960,6 +1978,8 @@ namespace Toner.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UploadedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Asset");
 
                     b.Navigation("MaintenanceOrder");
 

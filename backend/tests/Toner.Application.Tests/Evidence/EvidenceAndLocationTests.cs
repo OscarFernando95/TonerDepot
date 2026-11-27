@@ -59,7 +59,8 @@ public class EvidenceAndLocationTests
     {
         using var db = TonerTestDb.CreateContext(s.DbName);
         var dto = await BuildEvidence(db, storage ?? new InMemoryEvidenceStorage())
-            .UploadAsync(s.TechnicianId, kind, s.TicketId, null, new MemoryStream(bytes ?? Jpeg));
+            .UploadAsync(s.TechnicianId, kind, s.TicketId, null, null, new MemoryStream(bytes ?? Jpeg),
+                signerName: kind == EvidenceKind.Firma ? "Ana Pérez" : null, signerRole: kind == EvidenceKind.Firma ? "Administradora" : null);
         return dto.Id;
     }
 
@@ -142,7 +143,7 @@ public class EvidenceAndLocationTests
         Jpeg.CopyTo(big, 0);
 
         await Assert.ThrowsAsync<ValidationException>(() =>
-            BuildEvidence(db, new InMemoryEvidenceStorage(), maxBytes: 1024).UploadAsync(s.TechnicianId, EvidenceKind.Antes, s.TicketId, null, new MemoryStream(big)));
+            BuildEvidence(db, new InMemoryEvidenceStorage(), maxBytes: 1024).UploadAsync(s.TechnicianId, EvidenceKind.Antes, s.TicketId, null, null, new MemoryStream(big)));
     }
 
     [Fact]
@@ -152,7 +153,7 @@ public class EvidenceAndLocationTests
         using var db = TonerTestDb.CreateContext(s.DbName);
 
         await Assert.ThrowsAsync<ForbiddenException>(() =>
-            BuildEvidence(db, new InMemoryEvidenceStorage()).UploadAsync(s.TechnicianId, EvidenceKind.Antes, s.TicketId, null, new MemoryStream(Jpeg)));
+            BuildEvidence(db, new InMemoryEvidenceStorage()).UploadAsync(s.TechnicianId, EvidenceKind.Antes, s.TicketId, null, null, new MemoryStream(Jpeg)));
     }
 
     [Fact]
@@ -187,7 +188,7 @@ public class EvidenceAndLocationTests
         using var actDb = TonerTestDb.CreateContext(s.DbName);
         var service = BuildEvidence(actDb, storage);
 
-        var listed = Assert.Single(await service.ListAsync(s.TicketId, null, requesterTechnicianId: null));
+        var listed = Assert.Single(await service.ListAsync(s.TicketId, null, null, requesterTechnicianId: null));
         Assert.Equal(purgedAt, listed.ContentPurgedAt);
 
         var ex = await Assert.ThrowsAsync<NotFoundException>(() => service.GetContentAsync(id, requesterTechnicianId: null));

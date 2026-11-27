@@ -15,7 +15,7 @@ import { orderHasNewComments } from '../../composables/useMaintenanceThread'
 import MachineInfoPanel from '../../components/MachineInfoPanel.vue'
 import PhotoPicker from '../../components/technicians/PhotoPicker.vue'
 import SignaturePad from '../../components/technicians/SignaturePad.vue'
-import { signatureRequired } from '../../composables/useSignature'
+import { SIGNER_NAME_MAX, SIGNER_ROLE_MAX, isSignerValid, signatureRequired } from '../../composables/useSignature'
 import VisitPartsPicker from '../../components/inventory/VisitPartsPicker.vue'
 import { getCurrentPosition } from '../../composables/useGeolocation'
 import { apiErrorMessage } from '../../utils/apiError'
@@ -47,6 +47,8 @@ const counterPhoto = ref<File | null>(null)
 // Firma del cliente (obligatoria con la misma condición que la foto "después"): el pad avisa si ya hay trazos.
 const signaturePad = ref<InstanceType<typeof SignaturePad> | null>(null)
 const signatureSigned = ref(false)
+const signerName = ref('')
+const signerRole = ref('')
 // Piezas usadas en la visita (kit marcado + repuestos): descuentan del inventario de la zona del equipo.
 const usedParts = ref<{ itemId: string; quantity: number }[]>([])
 const visitAssetId = computed(() => activeTicket.value?.assetId ?? activeOrder.value?.assetId ?? null)
@@ -181,10 +183,10 @@ const counterPhotoRequired = computed(
 // Ticket de cliente sin contrato (equipo sin catalogar, o catalogado sin contrato vigente): la foto es opcional.
 const counterPhotoOptional = computed(() => !!activeTicket.value && !activeTicket.value.assetUnderContract)
 
-const signatureNeeded = computed(() => signatureRequired(checkoutForm.resolved, !!activeTicket.value || !!activeOrder.value))
+const signatureNeeded = computed(() => signatureRequired(checkoutForm.resolved, !!activeTicket.value || !!activeOrder.value, !!activeInstallation.value))
 
 const checkoutFormValid = computed(
-  () => baseCheckoutValid.value && (!counterPhotoRequired.value || !!counterPhoto.value) && (!signatureNeeded.value || signatureSigned.value)
+  () => baseCheckoutValid.value && (!counterPhotoRequired.value || !!counterPhoto.value) && (!signatureNeeded.value || (signatureSigned.value && isSignerValid(signerName.value, signerRole.value)))
 )
 
 const baseCheckoutValid = computed(() => {
@@ -388,8 +390,15 @@ async function doCheckOut() {
       checkoutForm.resolved && visitTarget && afterPhoto.value ? selfApi.uploadEvidence(afterPhoto.value, 'Despues', visitTarget) : null,
       getCurrentPosition()
     ])
+    // En instalaciones la firma cuelga del activo (no hay ticket ni orden).
+    const signatureTarget = visitTarget ?? (activeInstallation.value ? { assetId: activeInstallation.value.assetId } : null)
     const signatureEvidence =
-      signatureFile && visitTarget ? await selfApi.uploadEvidence(signatureFile, 'Firma', visitTarget) : null
+      signatureFile && signatureTarget
+        ? await selfApi.uploadEvidence(signatureFile, 'Firma', signatureTarget, {
+            name: signerName.value.trim(),
+            role: signerRole.value.trim()
+          })
+        : null
     const counterEvidence =
       (counterPhotoRequired.value || counterPhotoOptional.value) && visitTarget && counterPhoto.value
         ? await selfApi.uploadEvidence(counterPhoto.value, 'Contador', visitTarget)
@@ -438,6 +447,8 @@ async function doCheckOut() {
     counterPhoto.value = null
     signaturePad.value?.clear()
     signatureSigned.value = false
+    signerName.value = ''
+    signerRole.value = ''
     await loadAll()
   } catch (err: any) {
     ElMessage.error(apiErrorMessage(err, 'No se pudo hacer check-out.'))
@@ -583,6 +594,14 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
         <el-form-item v-if="signatureNeeded" label="Firma del cliente (obligatoria)">
           <SignaturePad ref="signaturePad" @update:signed="signatureSigned = $event" />
         </el-form-item>
+        <template v-if="signatureNeeded">
+          <el-form-item label="Nombre de quien firma (obligatorio)">
+            <el-input v-model="signerName" :maxlength="SIGNER_NAME_MAX" />
+          </el-form-item>
+          <el-form-item label="Cargo (obligatorio)">
+            <el-input v-model="signerRole" :maxlength="SIGNER_ROLE_MAX" />
+          </el-form-item>
+        </template>
 
         <el-form-item v-if="activeTicket || activeOrder" label="Piezas cambiadas">
           <VisitPartsPicker

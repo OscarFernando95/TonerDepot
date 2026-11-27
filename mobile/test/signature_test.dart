@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toner_tecnico/models/evidence.dart';
 import 'package:toner_tecnico/screens/signature_screen.dart';
 import 'package:toner_tecnico/services/technician_api.dart';
 import 'package:toner_tecnico/widgets/checkout_sheet.dart';
@@ -34,20 +35,26 @@ void main() {
   });
 
   test('checkoutRequiresSignature solo al resolver ticket u orden', () {
-    bool r(bool resolved, bool t, bool o) => checkoutRequiresSignature(
-      resolved: resolved,
-      hasTicket: t,
-      hasOrder: o,
-    );
+    bool r(bool resolved, bool t, bool o, [bool i = false]) =>
+        checkoutRequiresSignature(
+          resolved: resolved,
+          hasTicket: t,
+          hasOrder: o,
+          hasInstallation: i,
+        );
     expect(r(true, true, false), isTrue);
     expect(r(true, false, true), isTrue);
+    expect(r(true, false, false, true), isTrue);
+    expect(r(false, false, false, true), isFalse);
     expect(r(false, true, false), isFalse);
     expect(r(true, false, false), isFalse);
   });
 
   test('CheckOutRequest serializa signatureEvidenceId solo si existe', () {
     expect(
-      CheckOutRequest(resolved: true).toJson().containsKey('signatureEvidenceId'),
+      CheckOutRequest(resolved: true)
+          .toJson()
+          .containsKey('signatureEvidenceId'),
       isFalse,
     );
     final json = CheckOutRequest(
@@ -57,20 +64,52 @@ void main() {
     expect(json['signatureEvidenceId'], 'abc');
   });
 
-  testWidgets('SignatureScreen: Confirmar deshabilitado al inicio', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const MaterialApp(home: SignatureScreen()));
-    final confirm = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Confirmar'),
+  test('EvidenceItem lee firma con nombre y cargo', () {
+    final item = EvidenceItem.fromJson({
+      'id': '1',
+      'kind': 'Firma',
+      'uploadedAt': '2026-01-01T10:00:00Z',
+      'assetId': 'a1',
+      'signerName': 'Ana Ruiz',
+      'signerRole': 'Gerente',
+    });
+    expect(item.assetId, 'a1');
+    expect(item.signerLabel, 'Ana Ruiz - Gerente');
+    expect(
+      EvidenceItem.fromJson({
+        'id': '2',
+        'kind': 'Antes',
+        'uploadedAt': '2026-01-01T10:00:00Z',
+      }).signerLabel,
+      isNull,
     );
-    expect(confirm.onPressed, isNull);
+  });
 
-    await tester.dragFrom(const Offset(100, 200), const Offset(150, 60));
+  testWidgets('SignatureScreen: exige firma, nombre y cargo', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: SignatureScreen()));
+    bool enabled() =>
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Confirmar'),
+            )
+            .onPressed !=
+        null;
+    expect(enabled(), isFalse);
+
+    await tester.dragFrom(const Offset(100, 300), const Offset(150, 60));
     await tester.pump();
-    final after = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Confirmar'),
-    );
-    expect(after.onPressed, isNotNull);
+    expect(enabled(), isFalse);
+
+    await tester.enterText(find.byType(TextField).at(0), 'Ana Ruiz');
+    await tester.pump();
+    expect(enabled(), isFalse);
+
+    await tester.enterText(find.byType(TextField).at(1), '   ');
+    await tester.pump();
+    expect(enabled(), isFalse);
+
+    await tester.enterText(find.byType(TextField).at(1), 'Gerente');
+    await tester.pump();
+    expect(enabled(), isTrue);
   });
 }

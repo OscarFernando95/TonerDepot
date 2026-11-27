@@ -9,10 +9,13 @@ import * as assetBrandsApi from '../../api/assetBrands'
 import * as assetModelsApi from '../../api/assetModels'
 import * as locationsApi from '../../api/clientLocations'
 import * as ordersApi from '../../api/maintenanceOrders'
+import EvidenceGallery from '../../components/EvidenceGallery.vue'
+import { useAuthStore } from '../../stores/auth'
 import TonerDialog from '../../components/inventory/TonerDialog.vue'
 import MaintenanceChoiceDialog from '../../components/maintenance/MaintenanceChoiceDialog.vue'
 import type { MaintenanceChoice } from '../../composables/useMaintenanceChoice'
 import {
+  RoleNames,
   AssetAllowedTransitions,
   AssetLifecycleStatusLabels,
   AssetTypes,
@@ -31,6 +34,7 @@ import { rentalRetirementDisplay } from '../../composables/useRentalRetirement'
 const route = useRoute()
 const router = useRouter()
 const assetId = route.params.id as string
+const isStaff = useAuthStore().hasRole(RoleNames.Administrador, RoleNames.Coordinador)
 
 const asset = ref<AssetDto | null>(null)
 const brands = ref<AssetBrandDto[]>([])
@@ -300,6 +304,11 @@ useRealtimeUpdates(['Asset', 'MeterReading', 'Contract'], (e) => { if (e.entity 
           </el-button>
           <el-button type="primary" :loading="savingInfo" @click="saveInfo">Guardar cambios</el-button>
         </div>
+      </el-card>
+
+      <el-card v-if="isStaff" class="section-card">
+        <template #header>Evidencia de la instalación</template>
+        <EvidenceGallery :asset-id="assetId" />
       </el-card>
 
       <el-card class="section-card">

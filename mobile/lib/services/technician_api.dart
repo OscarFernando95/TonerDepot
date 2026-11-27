@@ -223,11 +223,15 @@ class TechnicianApi {
     orderId: orderId,
   );
 
-  /// Sube la firma del cliente (PNG en memoria) como evidencia de kind 'Firma'.
+  /// Sube la firma del cliente (PNG en memoria) como evidencia de kind 'Firma', con quién firmó.
+  /// El destino es exactamente uno: ticket, orden o (instalaciones) activo.
   Future<String> uploadSignature(
     Uint8List png, {
+    required String signerName,
+    required String signerRole,
     String? ticketId,
     String? orderId,
+    String? assetId,
   }) async => _postEvidence(
     MultipartFile.fromBytes(
       png,
@@ -237,6 +241,9 @@ class TechnicianApi {
     kind: 'Firma',
     ticketId: ticketId,
     orderId: orderId,
+    assetId: assetId,
+    signerName: signerName,
+    signerRole: signerRole,
   );
 
   Future<String> _postEvidence(
@@ -244,6 +251,9 @@ class TechnicianApi {
     required String kind,
     String? ticketId,
     String? orderId,
+    String? assetId,
+    String? signerName,
+    String? signerRole,
   }) async {
     try {
       final form = FormData.fromMap({
@@ -251,6 +261,9 @@ class TechnicianApi {
         'kind': kind,
         'ticketId': ?ticketId,
         'orderId': ?orderId,
+        'assetId': ?assetId,
+        'signerName': ?signerName,
+        'signerRole': ?signerRole,
       });
       final response = await _client.dio.post(
         '/technicians/me/evidence',

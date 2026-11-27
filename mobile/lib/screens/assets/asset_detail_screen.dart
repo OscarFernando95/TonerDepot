@@ -19,6 +19,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
 import '../../widgets/rental_retirement_badge.dart';
+import '../../widgets/evidence_gallery.dart';
 import '../../widgets/maintenance_choice_dialog.dart';
 import '../../widgets/status_chip.dart';
 
@@ -688,6 +689,15 @@ class _AssetDetailBody extends StatelessWidget {
                       ),
                     ),
                   ),
+              if (state.isStaff) ...[
+                const SizedBox(height: 20),
+                Text(
+                  'Evidencia de la instalación',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 8),
+                ClaySurface(child: EvidenceGallery(assetId: asset.id)),
+              ],
               if (state.isStaff) ...[
                 const SizedBox(height: 20),
                 Row(

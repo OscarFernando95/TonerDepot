@@ -11,11 +11,16 @@ public class EvidenceConfiguration : IEntityTypeConfiguration<Evidence>
         builder.ConfigureBaseEntity();
         builder.ToTable("Evidences", t => t.HasCheckConstraint(
             "CK_Evidences_ExactlyOneTarget",
-            "(\"ServiceTicketId\" IS NOT NULL) <> (\"MaintenanceOrderId\" IS NOT NULL)"));
+            "(CASE WHEN \"ServiceTicketId\" IS NOT NULL THEN 1 ELSE 0 END + " +
+            "CASE WHEN \"MaintenanceOrderId\" IS NOT NULL THEN 1 ELSE 0 END + " +
+            "CASE WHEN \"AssetId\" IS NOT NULL THEN 1 ELSE 0 END) = 1"));
 
         builder.Property(e => e.Kind).HasConversion<string>().HasMaxLength(20);
         builder.HasIndex(e => e.ClientId);
         builder.HasIndex(e => e.TimeLogId);
+        builder.HasIndex(e => e.AssetId);
+        builder.Property(e => e.SignerName).HasMaxLength(150);
+        builder.Property(e => e.SignerRole).HasMaxLength(100);
 
         builder.Property(e => e.FileUrl).IsRequired().HasMaxLength(1000);
         builder.Property(e => e.FileName).IsRequired().HasMaxLength(300);
@@ -29,6 +34,11 @@ public class EvidenceConfiguration : IEntityTypeConfiguration<Evidence>
         builder.HasOne(e => e.MaintenanceOrder)
             .WithMany(o => o.Evidences)
             .HasForeignKey(e => e.MaintenanceOrderId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.Asset)
+            .WithMany()
+            .HasForeignKey(e => e.AssetId)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(e => e.UploadedByUser)

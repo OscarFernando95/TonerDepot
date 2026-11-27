@@ -458,15 +458,16 @@ public class TechnicianCheckInService : ITechnicianCheckInService
                 technician.UserId, "la foto del resultado (después)", nameof(CheckOutRequest.AfterEvidenceId), cancellationToken);
         }
 
-        // Firma del cliente: obligatoria al resolver un ticket u orden (no en pausas ni instalaciones, que no llevan evidencia).
-        // Si llega en una pausa igual se ata. Se valida antes de mutar nada.
+        // Firma del cliente: obligatoria al resolver un ticket, una orden o una instalación (no en pausas). Si llega en una pausa
+        // igual se ata. En una instalación la evidencia cuelga del activo. Se valida antes de mutar nada.
         Evidence? signature = null;
-        if (isVisitCheckout && ((request.Resolved && _evidence.RequireSignature) || request.SignatureEvidenceId.HasValue))
+        var signatureAssetId = isVisitCheckout ? null : openLog.AssetId;
+        if ((isVisitCheckout || openLog.AssetId.HasValue) && ((request.Resolved && _evidence.RequireSignature) || request.SignatureEvidenceId.HasValue))
         {
             signature = await RequireEvidenceAsync(
                 request.SignatureEvidenceId, EvidenceKind.Firma, openLog.ServiceTicketId, openLog.MaintenanceOrderId,
                 technician.UserId, "la firma del cliente", nameof(CheckOutRequest.SignatureEvidenceId), cancellationToken,
-                action: "recoger", retake: "Pídele al cliente que firme de nuevo.");
+                action: "recoger", retake: "Pídele al cliente que firme de nuevo.", assetId: signatureAssetId);
         }
 
         // Foto del contador: si la visita (ticket u orden) registra una lectura, debe venir con su foto. Las
@@ -701,7 +702,7 @@ public class TechnicianCheckInService : ITechnicianCheckInService
     private async Task<Evidence> RequireEvidenceAsync(
         Guid? evidenceId, EvidenceKind kind, Guid? serviceTicketId, Guid? maintenanceOrderId, Guid uploaderUserId,
         string description, string property, CancellationToken cancellationToken,
-        string action = "tomar", string retake = "Vuelve a tomarla.")
+        string action = "tomar", string retake = "Vuelve a tomarla.", Guid? assetId = null)
     {
         if (!evidenceId.HasValue)
         {
@@ -714,7 +715,8 @@ public class TechnicianCheckInService : ITechnicianCheckInService
         if (evidence.UploadedByUserId != uploaderUserId
             || evidence.Kind != kind
             || evidence.ServiceTicketId != serviceTicketId
-            || evidence.MaintenanceOrderId != maintenanceOrderId)
+            || evidence.MaintenanceOrderId != maintenanceOrderId
+            || evidence.AssetId != assetId)
         {
             throw InvalidInput(property, $"La evidencia enviada no corresponde a {description} de esta visita.");
         }

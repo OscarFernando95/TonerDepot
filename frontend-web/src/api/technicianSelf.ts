@@ -134,15 +134,27 @@ export interface EvidenceDto {
   serviceTicketId: string | null
   maintenanceOrderId: string | null
   timeLogId: string | null
+  assetId?: string | null
+  signerName?: string | null
+  signerRole?: string | null
 }
 
 // Sube la foto de evidencia (antes / después) de un ticket u orden asignado; devuelve el id que se envía en el check-in/out.
-export function uploadEvidence(file: File, kind: 'Antes' | 'Despues' | 'Contador' | 'Firma', target: { ticketId?: string; orderId?: string }) {
+export function uploadEvidence(
+  file: File,
+  kind: 'Antes' | 'Despues' | 'Contador' | 'Firma',
+  // Exactamente un destino; assetId es solo para la firma de una instalación.
+  target: { ticketId?: string; orderId?: string; assetId?: string },
+  signer?: { name?: string; role?: string }
+) {
   const form = new FormData()
   form.append('file', file)
   form.append('kind', kind)
   if (target.ticketId) form.append('ticketId', target.ticketId)
   if (target.orderId) form.append('orderId', target.orderId)
+  if (target.assetId) form.append('assetId', target.assetId)
+  if (signer?.name) form.append('signerName', signer.name)
+  if (signer?.role) form.append('signerRole', signer.role)
   return http.post<EvidenceDto>('/technicians/me/evidence', form, { timeout: 60000 })
 }
 

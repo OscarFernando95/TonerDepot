@@ -21,8 +21,17 @@ export function isSignatureEmpty(strokes: SignaturePoint[][]): boolean {
   return !strokes.some((s) => strokeLength(s) >= MIN_STROKE_LENGTH)
 }
 
-// La firma es obligatoria con la misma condición que la foto "después": al resolver un ticket u orden.
-// Las pausas y las instalaciones no la llevan.
-export function signatureRequired(resolved: boolean, isTicketOrOrder: boolean): boolean {
-  return resolved && isTicketOrOrder
+// La firma es obligatoria al resolver (cerrar) un ticket, una orden o una instalación. Las pausas no la llevan.
+export function signatureRequired(resolved: boolean, isTicketOrOrder: boolean, isInstallation = false): boolean {
+  return resolved && (isTicketOrOrder || isInstallation)
+}
+
+export const SIGNER_NAME_MAX = 150
+export const SIGNER_ROLE_MAX = 100
+
+// Quien firma debe identificarse: nombre y cargo no vacíos tras recortar, y dentro del límite del servidor.
+export function isSignerValid(name: string, role: string): boolean {
+  const n = name.trim()
+  const r = role.trim()
+  return n.length > 0 && n.length <= SIGNER_NAME_MAX && r.length > 0 && r.length <= SIGNER_ROLE_MAX
 }

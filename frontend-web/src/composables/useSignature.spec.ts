@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MIN_STROKE_LENGTH, isSignatureEmpty, signatureRequired, strokeLength } from './useSignature'
+import { MIN_STROKE_LENGTH, isSignatureEmpty, isSignerValid, signatureRequired, strokeLength } from './useSignature'
 
 describe('strokeLength', () => {
   it('suma la distancia entre puntos consecutivos', () => {
@@ -39,9 +39,31 @@ describe('signatureRequired', () => {
     expect(signatureRequired(true, true)).toBe(true)
   })
 
-  it('no aplica a pausas ni a instalaciones', () => {
+  it('obligatoria al resolver una instalación', () => {
+    expect(signatureRequired(true, false, true)).toBe(true)
+  })
+
+  it('no aplica a pausas ni a visitas sin tipo', () => {
     expect(signatureRequired(false, true)).toBe(false)
+    expect(signatureRequired(false, false, true)).toBe(false)
     expect(signatureRequired(true, false)).toBe(false)
     expect(signatureRequired(false, false)).toBe(false)
+  })
+})
+
+describe('isSignerValid', () => {
+  it('acepta nombre y cargo con contenido', () => {
+    expect(isSignerValid('Ana Perez', 'Gerente')).toBe(true)
+  })
+
+  it('rechaza vacíos o solo espacios', () => {
+    expect(isSignerValid('', 'Gerente')).toBe(false)
+    expect(isSignerValid('Ana', '   ')).toBe(false)
+  })
+
+  it('respeta los máximos tras recortar', () => {
+    expect(isSignerValid(' ' + 'a'.repeat(150) + ' ', 'x'.repeat(100))).toBe(true)
+    expect(isSignerValid('a'.repeat(151), 'x')).toBe(false)
+    expect(isSignerValid('a', 'x'.repeat(101))).toBe(false)
   })
 })

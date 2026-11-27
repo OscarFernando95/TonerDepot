@@ -8,6 +8,7 @@ import '../models/technician_status.dart';
 
 import 'package:image_picker/image_picker.dart';
 
+import '../screens/signature_screen.dart';
 import '../services/api_client.dart';
 import '../services/device_capture.dart';
 import '../services/inventory_api.dart';
@@ -210,13 +211,18 @@ class MyWorkState extends ChangeNotifier {
     CheckOutRequest request, {
     XFile? photo,
     XFile? counterPhoto,
-    Uint8List? signature,
+    SignatureResult? signature,
   }) => _runAction(() async {
     if (signature != null) {
+      final installation = activeInstallation;
+      final onVisit = installation == null;
       request.signatureEvidenceId = await _technicianApi.uploadSignature(
-        signature,
-        ticketId: activeTicket?.id,
-        orderId: activeTicket == null ? activeOrder?.id : null,
+        signature.png,
+        signerName: signature.signerName,
+        signerRole: signature.signerRole,
+        ticketId: onVisit ? activeTicket?.id : null,
+        orderId: onVisit && activeTicket == null ? activeOrder?.id : null,
+        assetId: installation?.assetId,
       );
     }
     if (counterPhoto != null) {

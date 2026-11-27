@@ -4,12 +4,14 @@ import * as evidenceApi from '../api/evidence'
 import { useRealtimeUpdates } from '../composables/useRealtime'
 
 // Fotos de evidencia (antes / después / contador) y firma del cliente de un ticket u orden, solo para el staff.
-const props = defineProps<{ ticketId?: string; orderId?: string }>()
+const props = defineProps<{ ticketId?: string; orderId?: string; assetId?: string }>()
 
 interface Photo {
   id: string
   kind: 'Antes' | 'Despues' | 'Contador' | 'Firma'
   uploadedAt: string
+  signerName: string | null
+  signerRole: string | null
   // null = archivo borrado por la política de retención (AUDIT.md H-44): se muestra un recuadro en su lugar.
   url: string | null
 }
@@ -29,15 +31,15 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const { data } = await evidenceApi.listEvidence({ ticketId: props.ticketId, orderId: props.orderId })
+    const { data } = await evidenceApi.listEvidence({ ticketId: props.ticketId, orderId: props.orderId, assetId: props.assetId })
     photos.value = await Promise.all(
       data.map(async (e) => {
         // Una foto purgada no se pide: daría 404 y, con Promise.all, tumbaría la galería entera.
         if (e.contentPurgedAt) {
-          return { id: e.id, kind: e.kind, uploadedAt: e.uploadedAt, url: null }
+          return { id: e.id, kind: e.kind, uploadedAt: e.uploadedAt, signerName: e.signerName, signerRole: e.signerRole, url: null }
         }
         const blob = (await evidenceApi.getEvidenceContent(e.id)).data
-        return { id: e.id, kind: e.kind, uploadedAt: e.uploadedAt, url: URL.createObjectURL(blob) }
+        return { id: e.id, kind: e.kind, uploadedAt: e.uploadedAt, signerName: e.signerName, signerRole: e.signerRole, url: URL.createObjectURL(blob) }
       })
     )
   } catch (err: any) {
@@ -71,6 +73,9 @@ onBeforeUnmount(() => photos.value.forEach((p) => p.url && URL.revokeObjectURL(p
           <el-tag size="small" :type="KIND_TAG[p.kind].type">{{ KIND_TAG[p.kind].label }}</el-tag>
           <span class="when">{{ new Date(p.uploadedAt).toLocaleString() }}</span>
         </figcaption>
+        <div v-if="p.kind === 'Firma' && (p.signerName || p.signerRole)" class="signer">
+          {{ [p.signerName, p.signerRole].filter(Boolean).join(' - ') }}
+        </div>
       </figure>
     </div>
   </div>
@@ -109,6 +114,14 @@ onBeforeUnmount(() => photos.value.forEach((p) => p.url && URL.revokeObjectURL(p
   font-size: 0.8rem;
   color: var(--el-text-color-secondary);
   background: var(--el-fill-color-light);
+}
+
+.signer {
+  max-width: 180px;
+  margin-top: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--el-text-color-regular);
+  overflow-wrap: anywhere;
 }
 
 figcaption {

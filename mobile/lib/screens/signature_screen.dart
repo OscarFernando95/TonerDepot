@@ -5,13 +5,22 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../widgets/signature_pad.dart';
 
+/// Firma recogida: PNG más quién firmó y su cargo.
+class SignatureResult {
+  const SignatureResult(this.png, this.signerName, this.signerRole);
+
+  final Uint8List png;
+  final String signerName;
+  final String signerRole;
+}
+
 /// Pantalla completa para que el cliente firme en el teléfono del técnico.
-/// Devuelve los bytes PNG de la firma, o null si se cancela.
+/// Devuelve la firma con nombre y cargo, o null si se cancela.
 class SignatureScreen extends StatefulWidget {
   const SignatureScreen({super.key});
 
-  static Future<Uint8List?> show(BuildContext context) {
-    return Navigator.of(context).push<Uint8List>(
+  static Future<SignatureResult?> show(BuildContext context) {
+    return Navigator.of(context).push<SignatureResult>(
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (_) => const SignatureScreen(),
@@ -25,12 +34,16 @@ class SignatureScreen extends StatefulWidget {
 
 class _SignatureScreenState extends State<SignatureScreen> {
   final _controller = SignatureController();
+  final _nameController = TextEditingController();
+  final _roleController = TextEditingController();
   Size _canvasSize = Size.zero;
   bool _exporting = false;
 
   @override
   void dispose() {
     _controller.dispose();
+    _nameController.dispose();
+    _roleController.dispose();
     super.dispose();
   }
 
@@ -42,8 +55,20 @@ class _SignatureScreenState extends State<SignatureScreen> {
       setState(() => _exporting = false);
       return;
     }
-    Navigator.of(context).pop(bytes);
+    Navigator.of(context).pop(
+      SignatureResult(
+        bytes,
+        _nameController.text.trim(),
+        _roleController.text.trim(),
+      ),
+    );
   }
+
+  bool get _canConfirm =>
+      !_controller.isEmpty &&
+      _nameController.text.trim().isNotEmpty &&
+      _roleController.text.trim().isNotEmpty &&
+      !_exporting;
 
   @override
   Widget build(BuildContext context) {
@@ -59,6 +84,40 @@ class _SignatureScreenState extends State<SignatureScreen> {
               const Text(
                 'Entrega el teléfono al cliente para que firme aquí',
                 style: TextStyle(color: AppColors.inkSecondary),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      controller: _nameController,
+                      maxLength: 150,
+                      textCapitalization: TextCapitalization.words,
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(
+                        labelText: 'Nombre de quien firma *',
+                        counterText: '',
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: TextField(
+                      controller: _roleController,
+                      maxLength: 100,
+                      textCapitalization: TextCapitalization.sentences,
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(
+                        labelText: 'Cargo *',
+                        counterText: '',
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
               Expanded(
@@ -95,9 +154,7 @@ class _SignatureScreenState extends State<SignatureScreen> {
                     ),
                     const Spacer(),
                     FilledButton(
-                      onPressed: _controller.isEmpty || _exporting
-                          ? null
-                          : _confirm,
+                      onPressed: _canConfirm ? _confirm : null,
                       child: const Text('Confirmar'),
                     ),
                   ],

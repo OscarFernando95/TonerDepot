@@ -161,14 +161,16 @@ public class TechnicianSelfServiceController : ControllerBase
         return Ok(await _serviceTicketService.ClaimAsync(id, CurrentTechnicianId, cancellationToken));
     }
 
-    // Foto de evidencia (antes / después / contador). Se sube ANTES del check-in/out y su id viaja en esa petición.
-    // multipart/form-data: file + kind (Antes|Despues|Contador) + exactamente uno de ticketId / orderId.
+    // Evidencia (antes / después / contador / firma del cliente). Se sube ANTES del check-in/out y su id viaja en esa petición.
+    // multipart/form-data: file + kind (Antes|Despues|Contador|Firma) + exactamente uno de ticketId / orderId / assetId
+    // (assetId solo para la firma de una instalación). La firma exige además signerName y signerRole (quién firma y su cargo).
     [HttpPost("evidence")]
     [NoRequestScopedDbConnection] // no retener una conexión del pool mientras sube la foto (AUDIT.md H-14)
     [RequestSizeLimit(12 * 1024 * 1024)]
     [RequestFormLimits(MultipartBodyLengthLimit = 12 * 1024 * 1024)]
     public async Task<ActionResult<EvidenceDto>> UploadEvidence(
-        IFormFile file, [FromForm] string kind, [FromForm] Guid? ticketId, [FromForm] Guid? orderId, CancellationToken cancellationToken)
+        IFormFile file, [FromForm] string kind, [FromForm] Guid? ticketId, [FromForm] Guid? orderId, [FromForm] Guid? assetId,
+        [FromForm] string? signerName, [FromForm] string? signerRole, CancellationToken cancellationToken)
     {
         if (!Enum.TryParse<EvidenceKind>(kind, out var parsedKind) || !Enum.IsDefined(parsedKind))
         {
@@ -176,7 +178,8 @@ public class TechnicianSelfServiceController : ControllerBase
         }
 
         await using var stream = file.OpenReadStream();
-        return Ok(await _evidenceService.UploadAsync(CurrentTechnicianId, parsedKind, ticketId, orderId, stream, cancellationToken));
+        return Ok(await _evidenceService.UploadAsync(
+            CurrentTechnicianId, parsedKind, ticketId, orderId, assetId, stream, signerName, signerRole, cancellationToken));
     }
 
     [HttpPost("check-in")]

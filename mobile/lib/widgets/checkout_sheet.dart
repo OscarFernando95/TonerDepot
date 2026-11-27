@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -39,15 +37,16 @@ class CheckoutSubmission {
   final CheckOutRequest request;
   final XFile? photo;
   final XFile? counterPhoto;
-  final Uint8List? signature;
+  final SignatureResult? signature;
 }
 
-/// La firma del cliente se exige al resolver un ticket u orden (no instalaciones ni cierres parciales).
+/// La firma del cliente se exige al resolver un ticket, orden o instalación (no en cierres parciales).
 bool checkoutRequiresSignature({
   required bool resolved,
   required bool hasTicket,
   required bool hasOrder,
-}) => resolved && (hasTicket || hasOrder);
+  required bool hasInstallation,
+}) => resolved && (hasTicket || hasOrder || hasInstallation);
 
 class CheckoutSheet extends StatefulWidget {
   const CheckoutSheet({
@@ -113,7 +112,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
   bool? _unitsMaintenanceDone;
   XFile? _photo;
   XFile? _counterPhoto;
-  Uint8List? _signature;
+  SignatureResult? _signature;
   // Piezas cambiadas (kit base marcado + repuestos). Solo tickets y órdenes; nunca bloquea el cierre.
   final _parts = PartsSelection();
 
@@ -125,6 +124,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
     resolved: _resolved,
     hasTicket: widget.activeTicket != null,
     hasOrder: _hasOrder,
+    hasInstallation: _hasInstallation,
   );
 
   // Foto del contador: respalda la lectura obligatoria al completar una orden (las instalaciones no llevan fotos).
@@ -165,12 +165,12 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
 
   bool get _isValid {
     if (!_resolved) return true;
+    if (_requiresSignature && _signature == null) return false;
     if (_hasInstallation) {
       return _areaController.text.trim().isNotEmpty &&
           int.tryParse(_counterController.text.trim()) != null &&
           _unitsMaintenanceDone != null;
     }
-    if (_requiresSignature && _signature == null) return false;
     if (_hasOrder) {
       return int.tryParse(_counterController.text.trim()) != null &&
           _photo != null &&
@@ -570,14 +570,24 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: AppColors.neutralSoft),
                       ),
-                      child: Image.memory(_signature!, fit: BoxFit.contain),
+                      child: Image.memory(_signature!.png, fit: BoxFit.contain),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${_signature!.signerName} - ${_signature!.signerRole}',
+                      style: const TextStyle(
+                        color: AppColors.inkSecondary,
+                        fontSize: 12,
+                      ),
                     ),
                     const SizedBox(height: 8),
                   ],
                   OutlinedButton.icon(
                     onPressed: () async {
-                      final bytes = await SignatureScreen.show(context);
-                      if (bytes != null) setModalState(() => _signature = bytes);
+                      final result = await SignatureScreen.show(context);
+                      if (result != null) {
+                        setModalState(() => _signature = result);
+                      }
                     },
                     icon: const Icon(Icons.draw_outlined, size: 18),
                     label: Text(
@@ -600,7 +610,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
                       _hasInstallation
-                          ? 'Completa área, lectura de contador y tipo de mantenimiento para cerrar esta instalación.'
+                          ? 'Completa área, lectura de contador, tipo de mantenimiento y firma del cliente para cerrar esta instalación.'
                           : _hasOrder
                           ? 'Completa la lectura, las fotos y la firma del cliente para cerrar esta orden.'
                           : 'Recoge la firma del cliente para continuar.',
