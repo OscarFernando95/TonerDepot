@@ -11,6 +11,7 @@ import * as clientLocationsApi from '../../api/clientLocations'
 import * as assetsApi from '../../api/assets'
 import { useAuthStore } from '../../stores/auth'
 import CreateClientDialog from '../../components/CreateClientDialog.vue'
+import ClientTicketDialog from '../../components/portal/ClientTicketDialog.vue'
 import {
   RoleNames,
   ServiceTicketPriorities,
@@ -34,6 +35,7 @@ const assets = ref<AssetDto[]>([])
 const dialogVisible = ref(false)
 const saving = ref(false)
 const createClientDialogRef = ref<InstanceType<typeof CreateClientDialog> | null>(null)
+const clientTicketDialogRef = ref<InstanceType<typeof ClientTicketDialog> | null>(null)
 
 const priorityOptions = Object.values(ServiceTicketPriorities)
 
@@ -50,17 +52,7 @@ function assetOptionLabel(a: AssetDto) {
   return a.area ? `${base} · Área: ${a.area}` : base
 }
 
-// Área (opcional) para acotar los equipos de la sede: como en la app, solo para el Cliente y solo si hay áreas que elegir.
-const selectedArea = ref('')
-const areasAtLocation = computed(() =>
-  [...new Set(assets.value.map((a) => a.area).filter((a): a is string => !!a))].sort((a, b) => a.localeCompare(b, 'es'))
-)
-const assetsAtLocation = computed(() =>
-  selectedArea.value ? assets.value.filter((a) => a.area === selectedArea.value) : assets.value
-)
-watch(selectedArea, () => {
-  form.assetId = ''
-})
+const assetsAtLocation = computed(() => assets.value)
 
 // El selector de Activo solo aparece cuando el cliente elegido tiene contrato (sus equipos están
 // catalogados como Asset con hoja de vida). Para un cliente externo no tiene sentido — nunca tendrá
@@ -112,9 +104,14 @@ function clearFilters() {
 }
 
 async function openCreateDialog() {
+  // El Cliente reporta con su propio formulario (el mismo flujo de la app); este de abajo es el del personal.
+  if (isClient) {
+    await clientTicketDialogRef.value?.open()
+    return
+  }
+
   form.clientLocationId = ''
   form.assetId = ''
-  selectedArea.value = ''
   form.description = ''
   form.priority = ServiceTicketPriorities.Media
   locations.value = []
@@ -128,6 +125,11 @@ async function openCreateDialog() {
 
   // Set last so the watcher below fires once now that clients/locations are ready to load.
   form.clientId = isClient ? (auth.user?.clientId ?? '') : ''
+
+  if (isClient && form.clientId) {
+    const { data } = await clientsApi.getClient(form.clientId)
+    selectedClientIsContract.value = data.isContractClient
+  }
 
   dialogVisible.value = true
 }
@@ -152,7 +154,6 @@ watch(
   () => form.clientLocationId,
   async (locationId) => {
     form.assetId = ''
-    selectedArea.value = ''
     assets.value = []
     if (!locationId) return
     try {
@@ -226,7 +227,7 @@ useRealtimeUpdates(['Ticket'], () => loadTickets())
   <div>
     <div class="page-header">
       <h1>Tickets de soporte</h1>
-      <el-button type="primary" @click="openCreateDialog">Nuevo ticket</el-button>
+      <el-button type="primary" @click="openCreateDialog">{{ isClient ? 'Reportar' : 'Nuevo ticket' }}</el-button>
     </div>
 
     <div class="filters-bar">
@@ -306,27 +307,16 @@ useRealtimeUpdates(['Ticket'], () => loadTickets())
             placeholder="Selecciona una sede"
             :disabled="!isClient && !form.clientId"
           >
-            <el-option v-for="l in locations" :key="l.id" :label="l.cityName ? `${l.name} — ${l.cityName}` : l.name" :value="l.id" />
+            <el-option v-for="l in locations" :key="l.id" :label="l.name" :value="l.id" />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="isClient" label="Área (opcional)">
-          <el-select
-            v-model="selectedArea"
-            style="width: 100%"
-            clearable
-            placeholder="Todas las áreas"
-            :disabled="!form.clientLocationId || areasAtLocation.length === 0"
-          >
-            <el-option v-for="area in areasAtLocation" :key="area" :label="area" :value="area" />
-          </el-select>
-        </el-form-item>
-        <el-form-item v-if="isClient || selectedClientIsContract" :label="isClient ? 'Equipo (opcional)' : 'Activo (opcional)'">
+        <el-form-item v-if="selectedClientIsContract" label="Activo (opcional)">
           <el-select
             v-model="form.assetId"
             style="width: 100%"
             filterable
             clearable
-            :placeholder="isClient ? 'Equipo no catalogado / otro' : 'Selecciona un activo instalado en la sede'"
+            placeholder="Selecciona un activo instalado en la sede"
             :disabled="!form.clientLocationId"
           >
             <el-option
@@ -342,7 +332,7 @@ useRealtimeUpdates(['Ticket'], () => loadTickets())
             </el-option>
           </el-select>
         </el-form-item>
-        <el-form-item label="Descripción del problema">
+        <el-form-item label="Descripción de la falla">
           <el-input v-model="form.description" type="textarea" :rows="3" />
         </el-form-item>
         <el-form-item label="Prioridad">
@@ -358,6 +348,7 @@ useRealtimeUpdates(['Ticket'], () => loadTickets())
     </el-dialog>
 
     <CreateClientDialog ref="createClientDialogRef" @created="onClientCreatedFromTicket" />
+    <ClientTicketDialog v-if="isClient" ref="clientTicketDialogRef" @created="loadTickets()" />
   </div>
 </template>
 
