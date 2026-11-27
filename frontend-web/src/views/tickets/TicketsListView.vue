@@ -129,11 +129,6 @@ async function openCreateDialog() {
   // Set last so the watcher below fires once now that clients/locations are ready to load.
   form.clientId = isClient ? (auth.user?.clientId ?? '') : ''
 
-  if (isClient && form.clientId) {
-    const { data } = await clientsApi.getClient(form.clientId)
-    selectedClientIsContract.value = data.isContractClient
-  }
-
   dialogVisible.value = true
 }
 
@@ -311,21 +306,27 @@ useRealtimeUpdates(['Ticket'], () => loadTickets())
             placeholder="Selecciona una sede"
             :disabled="!isClient && !form.clientId"
           >
-            <el-option v-for="l in locations" :key="l.id" :label="l.name" :value="l.id" />
+            <el-option v-for="l in locations" :key="l.id" :label="l.cityName ? `${l.name} — ${l.cityName}` : l.name" :value="l.id" />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="isClient && selectedClientIsContract && areasAtLocation.length > 0" label="Área (opcional)">
-          <el-select v-model="selectedArea" style="width: 100%" clearable placeholder="Todas las áreas">
+        <el-form-item v-if="isClient" label="Área (opcional)">
+          <el-select
+            v-model="selectedArea"
+            style="width: 100%"
+            clearable
+            placeholder="Todas las áreas"
+            :disabled="!form.clientLocationId || areasAtLocation.length === 0"
+          >
             <el-option v-for="area in areasAtLocation" :key="area" :label="area" :value="area" />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="selectedClientIsContract" label="Activo (opcional)">
+        <el-form-item v-if="isClient || selectedClientIsContract" :label="isClient ? 'Equipo (opcional)' : 'Activo (opcional)'">
           <el-select
             v-model="form.assetId"
             style="width: 100%"
             filterable
             clearable
-            placeholder="Selecciona un activo instalado en la sede"
+            :placeholder="isClient ? 'Equipo no catalogado / otro' : 'Selecciona un activo instalado en la sede'"
             :disabled="!form.clientLocationId"
           >
             <el-option
@@ -341,7 +342,7 @@ useRealtimeUpdates(['Ticket'], () => loadTickets())
             </el-option>
           </el-select>
         </el-form-item>
-        <el-form-item label="Descripción de la falla">
+        <el-form-item label="Descripción del problema">
           <el-input v-model="form.description" type="textarea" :rows="3" />
         </el-form-item>
         <el-form-item label="Prioridad">
