@@ -210,7 +210,15 @@ class MyWorkState extends ChangeNotifier {
     CheckOutRequest request, {
     XFile? photo,
     XFile? counterPhoto,
+    Uint8List? signature,
   }) => _runAction(() async {
+    if (signature != null) {
+      request.signatureEvidenceId = await _technicianApi.uploadSignature(
+        signature,
+        ticketId: activeTicket?.id,
+        orderId: activeTicket == null ? activeOrder?.id : null,
+      );
+    }
     if (counterPhoto != null) {
       final (evidenceId, _) = await _uploadAndLocate(
         counterPhoto,

@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../screens/signature_screen.dart';
 import '../theme/app_theme.dart';
 import '../models/maintenance_order.dart';
 import '../models/pending_installation.dart';
@@ -24,13 +27,27 @@ import 'parts_section.dart';
 /// Lo que devuelve la hoja: los datos del cierre y la foto "después" (obligatoria al resolver un ticket u
 /// orden) y, en una orden, la foto del contador que respalda la lectura. Las fotos se suben en
 /// MyWorkState.checkOut, no acá.
+/// Además lleva la firma del cliente (PNG), obligatoria bajo la misma condición que la foto "después".
 class CheckoutSubmission {
-  const CheckoutSubmission(this.request, this.photo, [this.counterPhoto]);
+  const CheckoutSubmission(
+    this.request,
+    this.photo, [
+    this.counterPhoto,
+    this.signature,
+  ]);
 
   final CheckOutRequest request;
   final XFile? photo;
   final XFile? counterPhoto;
+  final Uint8List? signature;
 }
+
+/// La firma del cliente se exige al resolver un ticket u orden (no instalaciones ni cierres parciales).
+bool checkoutRequiresSignature({
+  required bool resolved,
+  required bool hasTicket,
+  required bool hasOrder,
+}) => resolved && (hasTicket || hasOrder);
 
 class CheckoutSheet extends StatefulWidget {
   const CheckoutSheet({
@@ -96,12 +113,19 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
   bool? _unitsMaintenanceDone;
   XFile? _photo;
   XFile? _counterPhoto;
+  Uint8List? _signature;
   // Piezas cambiadas (kit base marcado + repuestos). Solo tickets y órdenes; nunca bloquea el cierre.
   final _parts = PartsSelection();
 
   // Foto del resultado: obligatoria al resolver un ticket u orden (no una instalación).
   bool get _requiresPhoto =>
       _resolved && (widget.activeTicket != null || _hasOrder);
+
+  bool get _requiresSignature => checkoutRequiresSignature(
+    resolved: _resolved,
+    hasTicket: widget.activeTicket != null,
+    hasOrder: _hasOrder,
+  );
 
   // Foto del contador: respalda la lectura obligatoria al completar una orden (las instalaciones no llevan fotos).
   bool get _requiresCounterPhoto => _resolved && _hasOrder;
@@ -146,6 +170,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
           int.tryParse(_counterController.text.trim()) != null &&
           _unitsMaintenanceDone != null;
     }
+    if (_requiresSignature && _signature == null) return false;
     if (_hasOrder) {
       return int.tryParse(_counterController.text.trim()) != null &&
           _photo != null &&
@@ -218,6 +243,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
         (_requiresCounterPhoto || _offersOptionalCounterPhoto)
             ? _counterPhoto
             : null,
+        _requiresSignature ? _signature : null,
       ),
     );
   }
@@ -528,6 +554,37 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                     clientLocationId: _partsClientLocationId,
                     loadKit: _loadsKit,
                   ),
+                if (_requiresSignature) ...[
+                  const Divider(height: 24, color: AppColors.neutralSoft),
+                  const Text(
+                    'Firma del cliente *',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 8),
+                  if (_signature != null) ...[
+                    Container(
+                      height: 100,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.neutralSoft),
+                      ),
+                      child: Image.memory(_signature!, fit: BoxFit.contain),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final bytes = await SignatureScreen.show(context);
+                      if (bytes != null) setModalState(() => _signature = bytes);
+                    },
+                    icon: const Icon(Icons.draw_outlined, size: 18),
+                    label: Text(
+                      _signature == null ? 'Recoger firma' : 'Volver a firmar',
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 AnimatedGradientBorder(
                   child: SizedBox(
@@ -544,7 +601,9 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                     child: Text(
                       _hasInstallation
                           ? 'Completa área, lectura de contador y tipo de mantenimiento para cerrar esta instalación.'
-                          : 'Completa la lectura y la foto del contador para cerrar esta orden.',
+                          : _hasOrder
+                          ? 'Completa la lectura, las fotos y la firma del cliente para cerrar esta orden.'
+                          : 'Recoge la firma del cliente para continuar.',
                       style: const TextStyle(
                         color: AppColors.signalRed,
                         fontSize: 12,

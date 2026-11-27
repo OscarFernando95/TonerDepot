@@ -485,4 +485,87 @@ public class EvidenceAndLocationTests
         using var check = TonerTestDb.CreateContext(s.DbName);
         Assert.Single(await check.MeterReadings.ToListAsync());
     }
+
+    // ── Firma del cliente ────────────────────────────────────────────────────────────────────────
+    // La firma es obligatoria al RESOLVER un ticket u orden; una pausa no la exige. Estas pruebas aíslan la política de la
+    // firma (requireSignature) de la de las fotos para no depender de ellas.
+    private static async Task<Scenario> SeedTicketEnCursoSinFotosAsync()
+    {
+        var s = await SeedAsync();
+        using var db = TonerTestDb.CreateContext(s.DbName);
+        await TestCheckIn.Create(db).CheckInAsync(s.TechnicianId, new CheckInRequest { ServiceTicketId = s.TicketId });
+        return s;
+    }
+
+    [Fact]
+    public async Task CheckOut_ResolverSinFirmaDelCliente_SeRechazaConSuMensaje()
+    {
+        var s = await SeedTicketEnCursoSinFotosAsync();
+        using var db = TonerTestDb.CreateContext(s.DbName);
+
+        var ex = await Assert.ThrowsAsync<ValidationException>(() =>
+            TestCheckIn.Create(db, requireSignature: true).CheckOutAsync(s.TechnicianId, new CheckOutRequest { Resolved = true }));
+
+        Assert.Contains("Debes recoger la firma del cliente antes de continuar.", ex.Message);
+        Assert.Null((await db.TimeLogs.SingleAsync()).EndTime);
+    }
+
+    [Fact]
+    public async Task CheckOut_ResolverConFirmaDelCliente_LaAtaALaVisita()
+    {
+        var s = await SeedTicketEnCursoSinFotosAsync();
+        var firma = await UploadAsync(s, EvidenceKind.Firma, bytes: Png);
+
+        using (var db = TonerTestDb.CreateContext(s.DbName))
+        {
+            await TestCheckIn.Create(db, requireSignature: true).CheckOutAsync(s.TechnicianId, new CheckOutRequest
+            {
+                Resolved = true, SignatureEvidenceId = firma
+            });
+        }
+
+        using var check = TonerTestDb.CreateContext(s.DbName);
+        var log = await check.TimeLogs.SingleAsync();
+        var evidence = await check.Evidences.SingleAsync(e => e.Id == firma);
+        Assert.Equal(EvidenceKind.Firma, evidence.Kind);
+        Assert.Equal(log.Id, evidence.TimeLogId);
+        Assert.NotNull(log.EndTime);
+    }
+
+    [Fact]
+    public async Task CheckOut_PausarNoExigeLaFirma()
+    {
+        var s = await SeedTicketEnCursoSinFotosAsync();
+        using var db = TonerTestDb.CreateContext(s.DbName);
+
+        await TestCheckIn.Create(db, requireSignature: true).CheckOutAsync(s.TechnicianId, new CheckOutRequest { Resolved = false });
+
+        Assert.NotNull((await db.TimeLogs.SingleAsync()).EndTime);
+    }
+
+    [Fact]
+    public async Task CheckOut_ConUnaFotoComoFirma_SeRechaza()
+    {
+        var s = await SeedTicketEnCursoSinFotosAsync();
+        var foto = await UploadAsync(s, EvidenceKind.Despues);
+        using var db = TonerTestDb.CreateContext(s.DbName);
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            TestCheckIn.Create(db, requireSignature: true).CheckOutAsync(s.TechnicianId, new CheckOutRequest
+            {
+                Resolved = true, SignatureEvidenceId = foto
+            }));
+    }
+
+    [Fact]
+    public async Task CheckOut_SinLaPoliticaDeFirma_NoLaExige()
+    {
+        var s = await SeedTicketEnCursoSinFotosAsync();
+        using var db = TonerTestDb.CreateContext(s.DbName);
+
+        await TestCheckIn.Create(db, requireSignature: false).CheckOutAsync(s.TechnicianId, new CheckOutRequest { Resolved = true });
+
+        Assert.NotNull((await db.TimeLogs.SingleAsync()).EndTime);
+    }
 }
+

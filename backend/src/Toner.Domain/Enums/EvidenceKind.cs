@@ -7,5 +7,7 @@ public enum EvidenceKind
     // Foto del resultado al terminar (check-out).
     Despues = 1,
     // Foto del contador del equipo al cerrar la visita: respalda la lectura registrada en el check-out.
-    Contador = 2
+    Contador = 2,
+    // Firma del cliente (PNG) al finalizar el soporte: la dibuja él en el teléfono del técnico y viaja junto con las fotos.
+    Firma = 3
 }

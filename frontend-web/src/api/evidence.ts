@@ -2,7 +2,7 @@ import { http } from './http'
 
 export interface EvidenceDto {
   id: string
-  kind: 'Antes' | 'Despues' | 'Contador'
+  kind: 'Antes' | 'Despues' | 'Contador' | 'Firma'
   contentType: string
   sizeBytes: number
   uploadedAt: string

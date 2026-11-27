@@ -3,12 +3,12 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import * as evidenceApi from '../api/evidence'
 import { useRealtimeUpdates } from '../composables/useRealtime'
 
-// Fotos de evidencia (antes / después) de un ticket u orden, solo para el staff.
+// Fotos de evidencia (antes / después / contador) y firma del cliente de un ticket u orden, solo para el staff.
 const props = defineProps<{ ticketId?: string; orderId?: string }>()
 
 interface Photo {
   id: string
-  kind: 'Antes' | 'Despues' | 'Contador'
+  kind: 'Antes' | 'Despues' | 'Contador' | 'Firma'
   uploadedAt: string
   // null = archivo borrado por la política de retención (AUDIT.md H-44): se muestra un recuadro en su lugar.
   url: string | null
@@ -17,7 +17,8 @@ interface Photo {
 const KIND_TAG = {
   Antes: { label: 'Antes', type: 'warning' },
   Despues: { label: 'Después', type: 'success' },
-  Contador: { label: 'Contador', type: 'info' }
+  Contador: { label: 'Contador', type: 'info' },
+  Firma: { label: 'Firma del cliente', type: 'primary' }
 } as const
 
 const photos = ref<Photo[]>([])
@@ -64,7 +65,7 @@ onBeforeUnmount(() => photos.value.forEach((p) => p.url && URL.revokeObjectURL(p
     <p v-else-if="!loading && photos.length === 0" class="muted">Todavía no hay fotos de evidencia.</p>
     <div class="grid">
       <figure v-for="p in photos" :key="p.id" class="photo">
-        <el-image v-if="p.url" :src="p.url" :preview-src-list="previewUrls" fit="cover" class="thumb" preview-teleported />
+        <el-image v-if="p.url" :src="p.url" :preview-src-list="previewUrls" :fit="p.kind === 'Firma' ? 'contain' : 'cover'" :class="['thumb', { signature: p.kind === 'Firma' }]" preview-teleported />
         <div v-else class="thumb purged">Foto eliminada por la política de retención</div>
         <figcaption>
           <el-tag size="small" :type="KIND_TAG[p.kind].type">{{ KIND_TAG[p.kind].label }}</el-tag>
@@ -91,6 +92,11 @@ onBeforeUnmount(() => photos.value.forEach((p) => p.url && URL.revokeObjectURL(p
   height: 135px;
   border-radius: 8px;
   border: 1px solid var(--el-border-color);
+}
+
+.signature {
+  /* La firma es un PNG con fondo blanco: se muestra completa, sin recortar. */
+  background: #ffffff;
 }
 
 .purged {

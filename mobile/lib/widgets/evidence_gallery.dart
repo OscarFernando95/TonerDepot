@@ -142,6 +142,7 @@ class _EvidenceGalleryState extends State<EvidenceGallery> {
                   switch (item.kind) {
                     'Antes' => 'Antes',
                     'Contador' => 'Contador',
+                    'Firma' => 'Firma del cliente',
                     _ => 'Después',
                   },
                   style: const TextStyle(

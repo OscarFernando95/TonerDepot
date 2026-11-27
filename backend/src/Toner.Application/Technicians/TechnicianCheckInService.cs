@@ -458,6 +458,17 @@ public class TechnicianCheckInService : ITechnicianCheckInService
                 technician.UserId, "la foto del resultado (después)", nameof(CheckOutRequest.AfterEvidenceId), cancellationToken);
         }
 
+        // Firma del cliente: obligatoria al resolver un ticket u orden (no en pausas ni instalaciones, que no llevan evidencia).
+        // Si llega en una pausa igual se ata. Se valida antes de mutar nada.
+        Evidence? signature = null;
+        if (isVisitCheckout && ((request.Resolved && _evidence.RequireSignature) || request.SignatureEvidenceId.HasValue))
+        {
+            signature = await RequireEvidenceAsync(
+                request.SignatureEvidenceId, EvidenceKind.Firma, openLog.ServiceTicketId, openLog.MaintenanceOrderId,
+                technician.UserId, "la firma del cliente", nameof(CheckOutRequest.SignatureEvidenceId), cancellationToken,
+                action: "recoger", retake: "Pídele al cliente que firme de nuevo.");
+        }
+
         // Foto del contador: si la visita (ticket u orden) registra una lectura, debe venir con su foto. Las
         // instalaciones no entran: no tienen ticket/orden al que atar evidencia (ver CheckIn).
         // Obligatoria con equipo bajo contrato (órdenes siempre; tickets solo si el activo tiene contrato vigente).
@@ -524,6 +535,10 @@ public class TechnicianCheckInService : ITechnicianCheckInService
         if (counterPhoto is not null)
         {
             counterPhoto.TimeLogId = openLog.Id;
+        }
+        if (signature is not null)
+        {
+            signature.TimeLogId = openLog.Id;
         }
 
         technician.Status = TechnicianStatus.Disponible;
@@ -681,31 +696,32 @@ public class TechnicianCheckInService : ITechnicianCheckInService
         return (assetSite?.Latitude, assetSite?.Longitude);
     }
 
-    // La foto debe existir, ser de este técnico, del tipo esperado, del mismo ticket/orden y no estar ya
-    // atada a otro check-in/out (una foto no se reutiliza).
+    // La evidencia (foto o firma) debe existir, ser de este técnico, del tipo esperado, del mismo ticket/orden y no estar ya
+    // atada a otro check-in/out (no se reutiliza). `action`/`retake` ajustan el texto de los errores (tomar la foto / recoger la firma).
     private async Task<Evidence> RequireEvidenceAsync(
         Guid? evidenceId, EvidenceKind kind, Guid? serviceTicketId, Guid? maintenanceOrderId, Guid uploaderUserId,
-        string description, string property, CancellationToken cancellationToken)
+        string description, string property, CancellationToken cancellationToken,
+        string action = "tomar", string retake = "Vuelve a tomarla.")
     {
         if (!evidenceId.HasValue)
         {
-            throw InvalidInput(property, $"Debes tomar {description} antes de continuar.");
+            throw InvalidInput(property, $"Debes {action} {description} antes de continuar.");
         }
 
         var evidence = await _db.Evidences.FirstOrDefaultAsync(e => e.Id == evidenceId.Value, cancellationToken)
-            ?? throw InvalidInput(property, $"No se encontró {description}. Vuelve a tomarla.");
+            ?? throw InvalidInput(property, $"No se encontró {description}. {retake}");
 
         if (evidence.UploadedByUserId != uploaderUserId
             || evidence.Kind != kind
             || evidence.ServiceTicketId != serviceTicketId
             || evidence.MaintenanceOrderId != maintenanceOrderId)
         {
-            throw InvalidInput(property, $"La foto enviada no corresponde a {description} de esta visita.");
+            throw InvalidInput(property, $"La evidencia enviada no corresponde a {description} de esta visita.");
         }
 
         if (evidence.TimeLogId.HasValue)
         {
-            throw new ConflictException("Esa foto ya se usó en otra visita. Toma una nueva.");
+            throw new ConflictException("Esa evidencia ya se usó en otra visita. Vuelve a capturarla.");
         }
 
         return evidence;

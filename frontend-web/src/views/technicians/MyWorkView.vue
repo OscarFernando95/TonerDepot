@@ -14,6 +14,8 @@ import { canScheduleOrder, formatPlannedAt } from '../../composables/useMaintena
 import { orderHasNewComments } from '../../composables/useMaintenanceThread'
 import MachineInfoPanel from '../../components/MachineInfoPanel.vue'
 import PhotoPicker from '../../components/technicians/PhotoPicker.vue'
+import SignaturePad from '../../components/technicians/SignaturePad.vue'
+import { signatureRequired } from '../../composables/useSignature'
 import VisitPartsPicker from '../../components/inventory/VisitPartsPicker.vue'
 import { getCurrentPosition } from '../../composables/useGeolocation'
 import { apiErrorMessage } from '../../utils/apiError'
@@ -42,6 +44,9 @@ const afterPhoto = ref<File | null>(null)
 // Foto del contador: obligatoria cuando el cierre de un ticket u orden de un equipo bajo contrato registra una
 // lectura (la respalda); opcional en tickets de clientes sin contrato (equipo sin catalogar).
 const counterPhoto = ref<File | null>(null)
+// Firma del cliente (obligatoria con la misma condición que la foto "después"): el pad avisa si ya hay trazos.
+const signaturePad = ref<InstanceType<typeof SignaturePad> | null>(null)
+const signatureSigned = ref(false)
 // Piezas usadas en la visita (kit marcado + repuestos): descuentan del inventario de la zona del equipo.
 const usedParts = ref<{ itemId: string; quantity: number }[]>([])
 const visitAssetId = computed(() => activeTicket.value?.assetId ?? activeOrder.value?.assetId ?? null)
@@ -176,7 +181,11 @@ const counterPhotoRequired = computed(
 // Ticket de cliente sin contrato (equipo sin catalogar, o catalogado sin contrato vigente): la foto es opcional.
 const counterPhotoOptional = computed(() => !!activeTicket.value && !activeTicket.value.assetUnderContract)
 
-const checkoutFormValid = computed(() => baseCheckoutValid.value && (!counterPhotoRequired.value || !!counterPhoto.value))
+const signatureNeeded = computed(() => signatureRequired(checkoutForm.resolved, !!activeTicket.value || !!activeOrder.value))
+
+const checkoutFormValid = computed(
+  () => baseCheckoutValid.value && (!counterPhotoRequired.value || !!counterPhoto.value) && (!signatureNeeded.value || signatureSigned.value)
+)
 
 const baseCheckoutValid = computed(() => {
   if (!checkoutForm.resolved) {
@@ -369,10 +378,18 @@ async function doCheckOut() {
   try {
     // Foto "después" (solo al resolver un ticket u orden) + ubicación (se registra, no bloquea).
     const visitTarget = activeTicket.value ? { ticketId: activeTicket.value.id } : activeOrder.value ? { orderId: activeOrder.value.id } : null
+    // La firma se exporta antes de subir nada: si falla, no quedan evidencias a medias.
+    const signatureFile = signatureNeeded.value ? await signaturePad.value?.toFile() : null
+    if (signatureNeeded.value && !signatureFile) {
+      ElMessage.warning('Debes recoger la firma del cliente antes de continuar.')
+      return
+    }
     const [evidence, position] = await Promise.all([
       checkoutForm.resolved && visitTarget && afterPhoto.value ? selfApi.uploadEvidence(afterPhoto.value, 'Despues', visitTarget) : null,
       getCurrentPosition()
     ])
+    const signatureEvidence =
+      signatureFile && visitTarget ? await selfApi.uploadEvidence(signatureFile, 'Firma', visitTarget) : null
     const counterEvidence =
       (counterPhotoRequired.value || counterPhotoOptional.value) && visitTarget && counterPhoto.value
         ? await selfApi.uploadEvidence(counterPhoto.value, 'Contador', visitTarget)
@@ -381,6 +398,7 @@ async function doCheckOut() {
       afterEvidenceId: evidence?.data.id ?? null,
       parts: activeInstallation.value ? [] : usedParts.value,
       counterEvidenceId: counterEvidence?.data.id ?? null,
+      signatureEvidenceId: signatureEvidence?.data.id ?? null,
       latitude: position?.latitude ?? null,
       longitude: position?.longitude ?? null,
       accuracyMeters: position?.accuracyMeters ?? null,
@@ -418,6 +436,8 @@ async function doCheckOut() {
     checkoutForm.externalAssetCounter = undefined
     afterPhoto.value = null
     counterPhoto.value = null
+    signaturePad.value?.clear()
+    signatureSigned.value = false
     await loadAll()
   } catch (err: any) {
     ElMessage.error(apiErrorMessage(err, 'No se pudo hacer check-out.'))
@@ -558,6 +578,10 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
 
         <el-form-item v-if="checkoutForm.resolved && (activeTicket || activeOrder)" label="Foto del resultado (obligatoria)">
           <PhotoPicker v-model="afterPhoto" />
+        </el-form-item>
+
+        <el-form-item v-if="signatureNeeded" label="Firma del cliente (obligatoria)">
+          <SignaturePad ref="signaturePad" @update:signed="signatureSigned = $event" />
         </el-form-item>
 
         <el-form-item v-if="activeTicket || activeOrder" label="Piezas cambiadas">
