@@ -47,6 +47,8 @@ public class ClientRoleSurfaceTests
             "Auth.ChangePassword", "Auth.Logout", "Auth.Me",
             // Devices (push) y demás endpoints de cualquier usuario autenticado
             "Devices.Register", "Devices.Unregister",
+            // Su propia empresa (solo la suya): la web la lee al abrir "Nuevo ticket"
+            "Clients.GetById",
             // Sedes de su empresa, para elegir dónde reportar
             "ClientLocations.List",
             // Sus equipos (incluye las instalaciones pendientes en sus sedes)

@@ -100,7 +100,9 @@ public sealed class RlsFixture
                 -- RLS): hay que sembrarlo explícitamente, igual que lo hace ServiceTicketService.
                 INSERT INTO ""ServiceTickets"" (""Id"",""ClientLocationId"",""ClientId"",""ReportedByUserId"",""Description"",""Status"",""Priority"",""CreatedAt"")
                 VALUES (@ticketA, @locationA, @clientA, @userId, 'Ticket del cliente A', 'Abierto', 'Media', now())
-                ON CONFLICT (""Id"") DO NOTHING;
+                -- La base de pruebas es la de desarrollo: alguien puede haber cancelado/resuelto este ticket a mano desde la UI.
+                -- Los tests que cuentan los tickets abiertos del cliente A necesitan que siga abierto, así que se restablece.
+                ON CONFLICT (""Id"") DO UPDATE SET ""Status"" = 'Abierto', ""ResolvedAt"" = NULL, ""ClosedAt"" = NULL;
 
                 -- Evidencia (foto) del ticket del cliente A: la tabla lleva su propio ClientId y política.
                 INSERT INTO ""Evidences"" (""Id"",""ClientId"",""Kind"",""SizeBytes"",""ServiceTicketId"",""FileUrl"",""FileName"",""ContentType"",""UploadedByUserId"",""UploadedAt"",""CreatedAt"")
