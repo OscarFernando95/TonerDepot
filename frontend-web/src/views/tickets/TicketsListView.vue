@@ -50,7 +50,17 @@ function assetOptionLabel(a: AssetDto) {
   return a.area ? `${base} · Área: ${a.area}` : base
 }
 
-const assetsAtLocation = computed(() => assets.value)
+// Área (opcional) para acotar los equipos de la sede: como en la app, solo para el Cliente y solo si hay áreas que elegir.
+const selectedArea = ref('')
+const areasAtLocation = computed(() =>
+  [...new Set(assets.value.map((a) => a.area).filter((a): a is string => !!a))].sort((a, b) => a.localeCompare(b, 'es'))
+)
+const assetsAtLocation = computed(() =>
+  selectedArea.value ? assets.value.filter((a) => a.area === selectedArea.value) : assets.value
+)
+watch(selectedArea, () => {
+  form.assetId = ''
+})
 
 // El selector de Activo solo aparece cuando el cliente elegido tiene contrato (sus equipos están
 // catalogados como Asset con hoja de vida). Para un cliente externo no tiene sentido — nunca tendrá
@@ -104,6 +114,7 @@ function clearFilters() {
 async function openCreateDialog() {
   form.clientLocationId = ''
   form.assetId = ''
+  selectedArea.value = ''
   form.description = ''
   form.priority = ServiceTicketPriorities.Media
   locations.value = []
@@ -146,6 +157,7 @@ watch(
   () => form.clientLocationId,
   async (locationId) => {
     form.assetId = ''
+    selectedArea.value = ''
     assets.value = []
     if (!locationId) return
     try {
@@ -300,6 +312,11 @@ useRealtimeUpdates(['Ticket'], () => loadTickets())
             :disabled="!isClient && !form.clientId"
           >
             <el-option v-for="l in locations" :key="l.id" :label="l.name" :value="l.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="isClient && selectedClientIsContract && areasAtLocation.length > 0" label="Área (opcional)">
+          <el-select v-model="selectedArea" style="width: 100%" clearable placeholder="Todas las áreas">
+            <el-option v-for="area in areasAtLocation" :key="area" :label="area" :value="area" />
           </el-select>
         </el-form-item>
         <el-form-item v-if="selectedClientIsContract" label="Activo (opcional)">

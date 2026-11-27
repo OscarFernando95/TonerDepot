@@ -168,6 +168,11 @@ export const AssetTypes = {
 
 export type AssetTypeName = (typeof AssetTypes)[keyof typeof AssetTypes]
 
+export const AssetTypeLabels: Record<AssetTypeName, string> = {
+  Impresora: 'Impresora',
+  ComputoEquipo: 'Equipo de cómputo'
+}
+
 export const AssetLifecycleStatuses = {
   EnBodega: 'EnBodega',
   Instalado: 'Instalado',

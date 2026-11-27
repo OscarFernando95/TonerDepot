@@ -9,6 +9,8 @@ import '../../state/my_maintenance_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
+import '../../widgets/list_filter_dropdown.dart';
+import '../../widgets/list_search_field.dart';
 import '../../widgets/maintenance_order_thread.dart';
 import '../../widgets/status_chip.dart';
 import '../common/placeholder_screen.dart';
@@ -69,12 +71,21 @@ class _MyMaintenanceBody extends StatelessWidget {
         }
         final upcoming = state.upcoming;
         final finished = state.finished;
+        final shownCount = upcoming.length + finished.length;
         return RefreshIndicator(
           onRefresh: state.load,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
             children: [
+              _MaintenanceFilters(state: state, shownCount: shownCount),
+              if (shownCount == 0)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: Center(
+                    child: Text('Ningún mantenimiento coincide con los filtros.'),
+                  ),
+                ),
               if (upcoming.isNotEmpty) ...[
                 const _SectionTitle('Programados'),
                 for (final order in upcoming) _MaintenanceCard(order: order),
@@ -88,6 +99,59 @@ class _MyMaintenanceBody extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Buscador y filtro de estado (espejo de los de MyMaintenanceView.vue).
+class _MaintenanceFilters extends StatelessWidget {
+  const _MaintenanceFilters({required this.state, required this.shownCount});
+
+  final MyMaintenanceState state;
+  final int shownCount;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ListSearchField(
+            hint: 'Buscar por serie, modelo o marca',
+            initialValue: state.search,
+            onChanged: state.setSearch,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ListFilterDropdown(
+                label: 'Estado',
+                value: state.statusFilter,
+                options: [
+                  for (final e in StatusLabels.clientOrder.entries)
+                    (e.key, e.value),
+                ],
+                allLabel: 'Todos',
+                onChanged: state.setStatusFilter,
+              ),
+              if (state.hasFilters)
+                TextButton(
+                  onPressed: state.clearFilters,
+                  child: const Text('Limpiar filtros'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '$shownCount ${shownCount == 1 ? 'resultado' : 'resultados'}',
+            style: const TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+          ),
+        ],
+      ),
     );
   }
 }

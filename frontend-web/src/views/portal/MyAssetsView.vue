@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import { ElMessage } from 'element-plus'
 import * as assetsApi from '../../api/assets'
-import { AssetLifecycleStatuses, AssetLifecycleStatusLabels, type AssetDto } from '../../api/types'
+import { AssetLifecycleStatuses, AssetLifecycleStatusLabels, AssetTypeLabels, type AssetDto } from '../../api/types'
 import { useStatusTag } from '../../composables/useStatusTag'
 
 const assets = ref<AssetDto[]>([])
@@ -11,6 +11,8 @@ const loading = ref(false)
 const loaded = ref(false)
 
 const { tagType: statusTagType } = useStatusTag('asset')
+
+const counterFormat = new Intl.NumberFormat('es-CO')
 
 // Los equipos que un técnico aún no instala van aparte de los ya instalados: no son lo mismo que un cliente espera ver.
 const pendingInstallations = computed(() =>
@@ -54,6 +56,7 @@ useRealtimeUpdates(['Asset'], () => loadAssets(true))
               Serie {{ a.serialNumber }}
               <template v-if="a.currentClientLocationName"> · {{ a.currentClientLocationName }}</template>
               <template v-if="a.cityName"> · {{ a.cityName }}</template>
+              <template v-if="a.area"> · Área {{ a.area }}</template>
             </span>
           </div>
           <el-tag :type="statusTagType(a.lifecycleStatus)" size="small">Pendiente de instalar</el-tag>
@@ -67,9 +70,20 @@ useRealtimeUpdates(['Asset'], () => loadAssets(true))
         <template #default="{ row }">{{ row.assetBrandName }} {{ row.model }}</template>
       </el-table-column>
       <el-table-column prop="serialNumber" label="Número de serie" width="160" />
-      <el-table-column prop="type" label="Tipo" width="130" />
+      <el-table-column label="Tipo" width="140">
+        <template #default="{ row }">{{ AssetTypeLabels[row.type as keyof typeof AssetTypeLabels] ?? row.type }}</template>
+      </el-table-column>
       <el-table-column label="Sede" width="180">
         <template #default="{ row }">{{ row.currentClientLocationName ?? '—' }}</template>
+      </el-table-column>
+      <el-table-column label="Ciudad" width="140">
+        <template #default="{ row }">{{ row.cityName ?? '—' }}</template>
+      </el-table-column>
+      <el-table-column label="Área" width="140">
+        <template #default="{ row }">{{ row.area ?? '—' }}</template>
+      </el-table-column>
+      <el-table-column label="Último contador" width="150" align="right">
+        <template #default="{ row }">{{ row.lastMeterReading != null ? counterFormat.format(row.lastMeterReading) : 'Sin lecturas' }}</template>
       </el-table-column>
       <el-table-column label="Estado" width="150">
         <template #default="{ row }">

@@ -4,6 +4,7 @@ import '../models/assignment_history.dart';
 import '../models/paged_result.dart';
 import '../models/service_ticket.dart';
 import 'api_client.dart';
+import 'paging.dart';
 
 class TicketApi {
   TicketApi(this._client);
@@ -23,6 +24,25 @@ class TicketApi {
       return page.items;
     } catch (e, st) {
       debugPrint('TicketApi.listMine failed: $e\n$st');
+      throw ApiClient.translate(e);
+    }
+  }
+
+  /// Todas las páginas de tickets (el backend filtra por rol y por sedes de acceso).
+  Future<List<ServiceTicket>> listAll() async {
+    try {
+      return await fetchAllPages<ServiceTicket>((page, pageSize) async {
+        final response = await _client.dio.get(
+          '/tickets',
+          queryParameters: {'page': page, 'pageSize': pageSize},
+        );
+        return PagedResult<ServiceTicket>.fromJson(
+          response.data as Map<String, dynamic>,
+          ServiceTicket.fromJson,
+        );
+      });
+    } catch (e, st) {
+      debugPrint('TicketApi.listAll failed: $e\n$st');
       throw ApiClient.translate(e);
     }
   }

@@ -11,6 +11,8 @@ import '../../state/tickets_list_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
+import '../../widgets/list_filter_dropdown.dart';
+import '../../widgets/list_search_field.dart';
 import '../../widgets/status_chip.dart';
 import '../common/placeholder_screen.dart';
 import 'ticket_create_sheet.dart';
@@ -75,16 +77,91 @@ class _TicketsListBody extends StatelessWidget {
               message: 'No hay tickets para mostrar todavía.',
             );
           }
+          final shown = state.filtered;
           return RefreshIndicator(
             onRefresh: state.load,
             child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-              itemCount: state.tickets.length,
-              itemBuilder: (context, index) =>
-                  _TicketListItem(ticket: state.tickets[index]),
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+              itemCount: shown.length + 1,
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return _TicketFilters(state: state, shownCount: shown.length);
+                }
+                return _TicketListItem(ticket: shown[index - 1]);
+              },
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Buscador y filtros de la lista (espejo de los de TicketsListView.vue): texto, estado y prioridad.
+class _TicketFilters extends StatelessWidget {
+  const _TicketFilters({required this.state, required this.shownCount});
+
+  final TicketsListState state;
+  final int shownCount;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ListSearchField(
+            hint: 'Buscar por descripción, sede o serie',
+            initialValue: state.search,
+            onChanged: state.setSearch,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ListFilterDropdown(
+                label: 'Estado',
+                value: state.statusFilter,
+                options: [
+                  for (final e in StatusLabels.ticket.entries) (e.key, e.value),
+                ],
+                allLabel: 'Todos',
+                onChanged: state.setStatusFilter,
+              ),
+              ListFilterDropdown(
+                label: 'Prioridad',
+                value: state.priorityFilter,
+                options: [
+                  for (final e in StatusLabels.priority.entries)
+                    (e.key, e.value),
+                ],
+                allLabel: 'Todas',
+                onChanged: state.setPriorityFilter,
+              ),
+              if (state.hasFilters)
+                TextButton(
+                  onPressed: state.clearFilters,
+                  child: const Text('Limpiar filtros'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '$shownCount ${shownCount == 1 ? 'resultado' : 'resultados'}',
+            style: const TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+          ),
+          if (shownCount == 0)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(
+                child: Text('Ningún ticket coincide con los filtros.'),
+              ),
+            ),
+        ],
       ),
     );
   }

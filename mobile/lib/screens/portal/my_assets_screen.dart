@@ -189,7 +189,7 @@ class _InstalledAssetCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'Serie: ${asset.serialNumber}',
+            'Serie: ${asset.serialNumber} · ${_assetTypeLabel(asset.type)}',
             style: const TextStyle(color: AppColors.inkSecondary),
           ),
           if (asset.currentClientLocationName != null)
@@ -218,3 +218,10 @@ class _InstalledAssetCard extends StatelessWidget {
     );
   }
 }
+
+/// Tipo de equipo como lo muestra la web (AssetsView): Impresora | ComputoEquipo.
+String _assetTypeLabel(String type) => switch (type) {
+  'Impresora' => 'Impresora',
+  'ComputoEquipo' => 'Equipo de cómputo',
+  _ => type,
+};

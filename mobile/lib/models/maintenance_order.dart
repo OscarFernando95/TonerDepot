@@ -181,3 +181,23 @@ class MaintenanceOrder {
         commentCount: (json['commentCount'] as num?)?.toInt() ?? 0,
       );
 }
+
+/// Búsqueda y filtro de estado de los mantenimientos del cliente (espejo de MyMaintenanceView.vue). Puro, para poder probarlo.
+List<MaintenanceOrder> filterClientOrders(
+  List<MaintenanceOrder> orders, {
+  String search = '',
+  String? status,
+}) {
+  final term = search.trim().toLowerCase();
+  return orders.where((o) {
+    if (status != null && o.status != status) return false;
+    if (term.isEmpty) return true;
+    return [
+      o.assetSerialNumber,
+      o.assetModel,
+      o.assetBrandName,
+      o.clientLocationName,
+    ].any((v) => v != null && v.toLowerCase().contains(term));
+  }).toList();
+}
+

@@ -30,6 +30,43 @@ class TicketsListState extends ChangeNotifier {
   String? error;
   List<ServiceTicket> tickets = [];
 
+  // Búsqueda y filtros en el teléfono (como la lista de la web): se cargan todas las páginas y se filtra aquí.
+  String search = '';
+  String? statusFilter;
+  String? priorityFilter;
+
+  bool get hasFilters =>
+      search.trim().isNotEmpty || statusFilter != null || priorityFilter != null;
+
+  List<ServiceTicket> get filtered => filterTickets(
+    tickets,
+    search: search,
+    status: statusFilter,
+    priority: priorityFilter,
+  );
+
+  void setSearch(String value) {
+    search = value;
+    notifyListeners();
+  }
+
+  void setStatusFilter(String? value) {
+    statusFilter = value;
+    notifyListeners();
+  }
+
+  void setPriorityFilter(String? value) {
+    priorityFilter = value;
+    notifyListeners();
+  }
+
+  void clearFilters() {
+    search = '';
+    statusFilter = null;
+    priorityFilter = null;
+    notifyListeners();
+  }
+
   Future<void> load({bool silent = false}) async {
     if (!silent) {
       loading = true;
@@ -37,7 +74,7 @@ class TicketsListState extends ChangeNotifier {
       notifyListeners();
     }
     try {
-      tickets = await _api.listMine();
+      tickets = await _api.listAll();
     } catch (e, st) {
       debugPrint('TicketsListState.load failed: $e\n$st');
       if (!silent) {

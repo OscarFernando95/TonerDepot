@@ -103,3 +103,27 @@ class ServiceTicket {
         ?.toInt(),
   );
 }
+
+/// Búsqueda y filtros de la lista de tickets (espejo de TicketsListView.vue). Puro, para poder probarlo sin red.
+List<ServiceTicket> filterTickets(
+  List<ServiceTicket> tickets, {
+  String search = '',
+  String? status,
+  String? priority,
+}) {
+  final term = search.trim().toLowerCase();
+  return tickets.where((t) {
+    if (status != null && t.status != status) return false;
+    if (priority != null && t.priority != priority) return false;
+    if (term.isEmpty) return true;
+    return [
+      t.description,
+      t.clientName,
+      t.clientLocationName,
+      t.assetSerialNumber,
+      t.assetBrandName,
+      t.assetModel,
+    ].any((v) => v != null && v.toLowerCase().contains(term));
+  }).toList();
+}
+

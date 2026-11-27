@@ -6,6 +6,7 @@ import '../models/maintenance_order_comment.dart';
 import '../models/maintenance_thread_text.dart';
 import '../models/paged_result.dart';
 import 'api_client.dart';
+import 'paging.dart';
 
 /// Un solo endpoint para Tecnico y Staff: el backend filtra internamente por
 /// RequestingUser (Tecnico solo ve las suyas, Staff las ve todas) — no hay
@@ -24,6 +25,25 @@ class MaintenanceOrderApi {
       return page.items;
     } catch (e, st) {
       debugPrint('MaintenanceOrderApi.list failed: $e\n$st');
+      throw ApiClient.translate(e);
+    }
+  }
+
+  /// Todas las páginas de órdenes (para el portal Cliente, que filtra y busca en el teléfono).
+  Future<List<MaintenanceOrder>> listAll() async {
+    try {
+      return await fetchAllPages<MaintenanceOrder>((page, pageSize) async {
+        final response = await _client.dio.get(
+          '/maintenance-orders',
+          queryParameters: {'page': page, 'pageSize': pageSize},
+        );
+        return PagedResult<MaintenanceOrder>.fromJson(
+          response.data as Map<String, dynamic>,
+          MaintenanceOrder.fromJson,
+        );
+      });
+    } catch (e, st) {
+      debugPrint('MaintenanceOrderApi.listAll failed: $e\n$st');
       throw ApiClient.translate(e);
     }
   }
