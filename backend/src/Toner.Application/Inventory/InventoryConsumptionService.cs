@@ -10,7 +10,7 @@ using Toner.Domain.Enums;
 
 namespace Toner.Application.Inventory;
 
-public class InventoryConsumptionService : IInventoryConsumptionService
+public partial class InventoryConsumptionService : IInventoryConsumptionService
 {
     private const int MaxQuantityPerPart = 100;
 
@@ -54,6 +54,11 @@ public class InventoryConsumptionService : IInventoryConsumptionService
         if (merged.Any(kv => !revealerIds.Contains(kv.Key) && (kv.Value < 1 || kv.Value > MaxQuantityPerPart)))
         {
             throw new ConflictException($"La cantidad de cada pieza debe estar entre 1 y {MaxQuantityPerPart}.");
+        }
+
+        if (visit.AssetId.HasValue)
+        {
+            await EnsureCompatibleAsync(visit.AssetId.Value, ids, cancellationToken);
         }
 
         await EnsureRevealerGramsMatchKitAsync(visit.AssetId, merged, items.Where(i => revealerIds.Contains(i.Id)).ToDictionary(i => i.Id, i => i.Name), cancellationToken);
@@ -148,7 +153,7 @@ public class InventoryConsumptionService : IInventoryConsumptionService
         }
     }
 
-    public async Task<VisitKitDto> GetKitForAssetAsync(Guid? assetId, Guid? clientLocationId = null, CancellationToken cancellationToken = default)
+    public async Task<VisitKitDto> GetKitForAssetAsync(Guid? assetId, Guid? clientLocationId = null, CancellationToken cancellationToken = default, Guid? requesterUserId = null)
     {
         var source = await ResolveSourceAsync(assetId, clientLocationId, cancellationToken);
         var dto = new VisitKitDto { AssetId = assetId, LocationId = source.LocationId, LocationName = source.Name, UsesMainWarehouse = source.IsMain };
@@ -171,11 +176,17 @@ public class InventoryConsumptionService : IInventoryConsumptionService
                 Quantity = k.Quantity, Stock = balances.GetValueOrDefault(k.ItemId), GramsPerBag = k.GramsPerBag
             })
             .ToList();
+        var states = await RequestStatesAsync(requesterUserId, dto.Items.GroupBy(i => i.ItemId).ToDictionary(g => g.Key, g => g.First().Stock), cancellationToken);
+        foreach (var line in dto.Items)
+        {
+            (line.CanRequest, line.Requested) = states.GetValueOrDefault(line.ItemId);
+        }
+
         return dto;
     }
 
     public async Task<PagedResult<PartOptionDto>> SearchPartsAsync(
-        Guid? assetId, string? search, int? page, int? pageSize, CancellationToken cancellationToken = default, string? category = null, Guid? clientLocationId = null)
+        Guid? assetId, string? search, int? page, int? pageSize, CancellationToken cancellationToken = default, string? category = null, Guid? clientLocationId = null, Guid? requesterUserId = null)
     {
         var query = _db.InventoryItems.Where(i => i.IsActive && i.Category != InventoryCategory.Revelador);
         if (!string.IsNullOrWhiteSpace(category))
@@ -190,6 +201,12 @@ public class InventoryConsumptionService : IInventoryConsumptionService
             query = query.Where(i => i.Name.ToLower().Contains(term));
         }
 
+        // Equipo catalogado: solo lo compatible con su modelo. Sin catalogar no hay modelo y se ofrece todo.
+        if (assetId.HasValue)
+        {
+            query = await OnlyCompatibleAsync(query, assetId.Value, cancellationToken);
+        }
+
         var result = await query
             .OrderBy(i => i.Name)
             .Select(i => new PartOptionDto { ItemId = i.Id, Name = i.Name, Category = i.Category.ToString(), Unit = i.Unit })
@@ -200,6 +217,12 @@ public class InventoryConsumptionService : IInventoryConsumptionService
         foreach (var option in result.Items)
         {
             option.Stock = balances.GetValueOrDefault(option.ItemId);
+        }
+
+        var states = await RequestStatesAsync(requesterUserId, result.Items.ToDictionary(i => i.ItemId, i => i.Stock), cancellationToken);
+        foreach (var option in result.Items)
+        {
+            (option.CanRequest, option.Requested) = states.GetValueOrDefault(option.ItemId);
         }
 
         return result;
@@ -223,6 +246,8 @@ public class InventoryConsumptionService : IInventoryConsumptionService
         {
             throw new ConflictException("El tóner está desactivado.");
         }
+
+        await EnsureCompatibleAsync(asset.Id, new[] { item.Id }, cancellationToken);
 
         if (request.CounterValue is null)
         {
@@ -381,6 +406,30 @@ public class InventoryConsumptionService : IInventoryConsumptionService
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException(nameof(InventoryLocation), "principal");
         return new Source(main.Id, main.Name, true);
+    }
+
+    // Compatible = universal, con el modelo del equipo marcado, o parte del kit base efectivo de ese modelo.
+    private async Task<IQueryable<InventoryItem>> OnlyCompatibleAsync(IQueryable<InventoryItem> query, Guid assetId, CancellationToken cancellationToken)
+    {
+        var modelId = await _db.Assets.Where(a => a.Id == assetId).Select(a => (Guid?)a.AssetModelId).FirstOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundException(nameof(Asset), assetId);
+        var kitIds = (await _kits.GetModelKitAsync(modelId, cancellationToken)).Where(k => !k.Excluded).Select(k => k.ItemId).ToList();
+        return query.Where(i => i.IsUniversal
+            || kitIds.Contains(i.Id)
+            || _db.InventoryItemModels.Any(l => l.InventoryItemId == i.Id && l.AssetModelId == modelId));
+    }
+
+    private async Task EnsureCompatibleAsync(Guid assetId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken)
+    {
+        var requested = _db.InventoryItems.Where(i => itemIds.Contains(i.Id));
+        var compatible = await (await OnlyCompatibleAsync(requested, assetId, cancellationToken)).Select(i => i.Id).ToListAsync(cancellationToken);
+        var rejected = await requested.Where(i => !compatible.Contains(i.Id)).OrderBy(i => i.Name).Select(i => i.Name).ToListAsync(cancellationToken);
+        if (rejected.Count > 0)
+        {
+            throw new ConflictException(
+                $"No es compatible con el modelo de este equipo: {string.Join(", ", rejected)}. " +
+                "Si sí le sirve, pide que lo marquen en el catálogo de inventario.");
+        }
     }
 
     private async Task<Dictionary<Guid, int>> BalancesAsync(Guid locationId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken)

@@ -34,7 +34,7 @@ public class VisitInventoryController : ControllerBase
     [Authorize(Roles = RoleNames.StaffAndTechnicianRoles)]
     public async Task<ActionResult<VisitKitDto>> GetKit([FromQuery] Guid? assetId, [FromQuery] Guid? clientLocationId, CancellationToken cancellationToken)
     {
-        return Ok(await _consumption.GetKitForAssetAsync(assetId, clientLocationId, cancellationToken));
+        return Ok(await _consumption.GetKitForAssetAsync(assetId, clientLocationId, cancellationToken, User.ToRequestingUser().UserId));
     }
 
     [HttpGet("parts")]
@@ -42,7 +42,30 @@ public class VisitInventoryController : ControllerBase
     public async Task<ActionResult<PagedResult<PartOptionDto>>> SearchParts(
         [FromQuery] Guid? assetId, [FromQuery] string? search, [FromQuery] string? category, [FromQuery] int? page, [FromQuery] int? pageSize, [FromQuery] Guid? clientLocationId, CancellationToken cancellationToken)
     {
-        return Ok(await _consumption.SearchPartsAsync(assetId, search, page, pageSize, cancellationToken, category, clientLocationId));
+        return Ok(await _consumption.SearchPartsAsync(assetId, search, page, pageSize, cancellationToken, category, clientLocationId, User.ToRequestingUser().UserId));
+    }
+
+    [HttpPost("part-requests")]
+    [Authorize(Roles = RoleNames.Tecnico)]
+    public async Task<ActionResult<PartRequestDto>> RequestPart([FromBody] CreatePartRequest request, CancellationToken cancellationToken)
+    {
+        return Ok(await _consumption.RequestPartAsync(request, User.ToRequestingUser().UserId, cancellationToken));
+    }
+
+    [HttpGet("part-requests")]
+    [Authorize(Roles = RoleNames.StaffRoles)]
+    public async Task<ActionResult<PagedResult<PartRequestDto>>> ListPartRequests(
+        [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken cancellationToken)
+    {
+        return Ok(await _consumption.ListOpenPartRequestsAsync(page, pageSize, cancellationToken));
+    }
+
+    [HttpPost("part-requests/{id:guid}/attend")]
+    [Authorize(Roles = RoleNames.StaffRoles)]
+    public async Task<IActionResult> AttendPartRequest(Guid id, CancellationToken cancellationToken)
+    {
+        await _consumption.AttendPartRequestAsync(id, User.ToRequestingUser().UserId, cancellationToken);
+        return NoContent();
     }
 
     [HttpPost("toner")]

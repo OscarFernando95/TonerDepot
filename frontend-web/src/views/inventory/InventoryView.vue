@@ -107,7 +107,32 @@ const itemDialogVisible = ref(false)
 const editingItemId = ref<string | null>(null)
 const savingItem = ref(false)
 // Sin precio unitario por ahora (decisión de negocio): el campo existe en la base pero no se captura ni se muestra.
-const itemForm = reactive({ name: '', category: 'ConsumibleBase' as inventoryApi.InventoryCategory, unit: '', gramsPerBag: undefined as number | undefined, minimumStock: 0, isActive: true })
+const itemForm = reactive({ name: '', category: 'ConsumibleBase' as inventoryApi.InventoryCategory, unit: '', gramsPerBag: undefined as number | undefined, minimumStock: 0, isActive: true, isUniversal: false, compatibleModelIds: [] as string[] })
+
+const compatibilityModels = ref<inventoryApi.CompatibilityModelDto[]>([])
+const modelsByBrand = computed(() => {
+  const groups = new Map<string, { brandId: string; brandName: string; models: inventoryApi.CompatibilityModelDto[] }>()
+  for (const m of compatibilityModels.value) {
+    const group = groups.get(m.brandId) ?? { brandId: m.brandId, brandName: m.brandName, models: [] }
+    group.models.push(m)
+    groups.set(m.brandId, group)
+  }
+  return [...groups.values()]
+})
+
+async function loadCompatibilityModels() {
+  try {
+    compatibilityModels.value = (await inventoryApi.listCompatibilityModels()).data
+  } catch (err) {
+    console.error('InventoryView.loadCompatibilityModels failed', err)
+    ElMessage.error('No se pudieron cargar los modelos.')
+  }
+}
+
+function selectBrand(models: inventoryApi.CompatibilityModelDto[]) {
+  itemForm.compatibleModelIds = [...new Set([...itemForm.compatibleModelIds, ...models.map((m) => m.id)])]
+}
+
 const isRevealerForm = computed(() => itemForm.category === 'Revelador')
 
 // Al elegir Revelador la unidad queda fija en gramos y aparece el tamaño de bolsa; al salir de ahí se limpia.
@@ -123,11 +148,14 @@ function openItemDialog(item: InventoryItemDto | null) {
   editingItemId.value = item?.id ?? null
   itemForm.name = item?.name ?? ''
   itemForm.category = item?.category ?? 'ConsumibleBase'
-  itemForm.unit = item?.unit ?? ''
+  itemForm.unit = item ? item.unit ?? '' : 'und'
   itemForm.gramsPerBag = item?.gramsPerBag ?? undefined
   itemForm.minimumStock = item?.minimumStock ?? 0
   itemForm.isActive = item?.isActive ?? true
+  itemForm.isUniversal = item?.isUniversal ?? false
+  itemForm.compatibleModelIds = [...(item?.compatibleModelIds ?? [])]
   itemDialogVisible.value = true
+  void loadCompatibilityModels()
 }
 
 const itemFormValid = computed(() => !isRevealerForm.value || (!!itemForm.gramsPerBag && itemForm.gramsPerBag >= 1))
@@ -141,7 +169,9 @@ async function saveItem() {
     unit: isRevealerForm.value ? 'g' : itemForm.unit.trim() || null,
     gramsPerBag: isRevealerForm.value ? itemForm.gramsPerBag ?? null : null,
     minimumStock: itemForm.minimumStock,
-    isActive: itemForm.isActive
+    isActive: itemForm.isActive,
+    isUniversal: itemForm.isUniversal,
+    compatibleModelIds: itemForm.isUniversal ? [] : itemForm.compatibleModelIds
   }
   try {
     if (editingItemId.value) await inventoryApi.updateItem(editingItemId.value, request)
@@ -385,12 +415,20 @@ useRealtimeUpdates(['Inventory', 'Zone'], () => {
           <el-table-column label="Categoría" width="150">
             <template #default="{ row }">{{ InventoryCategoryLabels[row.category as inventoryApi.InventoryCategory] }}</template>
           </el-table-column>
-          <el-table-column prop="unit" label="Unidad" width="90" />
+          <el-table-column prop="unit" label="Unidad de medida" width="160" />
           <el-table-column label="Bolsa" width="100">
             <template #default="{ row }">{{ row.gramsPerBag ? `${row.gramsPerBag} g` : '—' }}</template>
           </el-table-column>
           <el-table-column label="Mínimo" width="150">
             <template #default="{ row }">{{ formatQuantity(row.minimumStock, row.gramsPerBag) }}</template>
+          </el-table-column>
+          <el-table-column label="Compatibilidad" width="170">
+            <template #default="{ row }">
+              <el-tag v-if="row.needsCompatibility" type="warning" size="small">Sin configurar</el-tag>
+              <span v-else-if="row.isUniversal">Cualquier equipo</span>
+              <span v-else-if="row.compatibleModelIds.length">{{ row.compatibleModelIds.length }} modelo(s)</span>
+              <span v-else>Por kit base</span>
+            </template>
           </el-table-column>
           <el-table-column label="Estado" width="110">
             <template #default="{ row }"><el-tag :type="row.isActive ? 'success' : 'info'" size="small">{{ row.isActive ? 'Activo' : 'Inactivo' }}</el-tag></template>
@@ -468,11 +506,23 @@ useRealtimeUpdates(['Inventory', 'Zone'], () => {
           </el-select>
         </el-form-item>
         <div class="form-grid">
-          <el-form-item label="Unidad"><el-input v-model="itemForm.unit" maxlength="30" placeholder="und" :disabled="isRevealerForm" /></el-form-item>
+          <el-form-item label="Unidad de medida"><el-input v-model="itemForm.unit" maxlength="30" placeholder="und" :disabled="isRevealerForm" /></el-form-item>
           <el-form-item v-if="isRevealerForm" label="Gramos por bolsa"><el-input-number v-model="itemForm.gramsPerBag" :min="1" :max="100000" :step="100" placeholder="500" style="width: 100%" /></el-form-item>
           <el-form-item :label="isRevealerForm ? 'Stock mínimo en gramos (0 = sin alerta)' : 'Stock mínimo (0 = sin alerta)'"><el-input-number v-model="itemForm.minimumStock" :min="0" style="width: 100%" /></el-form-item>
           <el-form-item v-if="editingItemId" label="Activo"><el-switch v-model="itemForm.isActive" /></el-form-item>
         </div>
+        <el-form-item label="Sirve para cualquier equipo"><el-switch v-model="itemForm.isUniversal" /></el-form-item>
+        <el-form-item v-if="!itemForm.isUniversal" label="Modelos compatibles">
+          <el-select v-model="itemForm.compatibleModelIds" multiple filterable placeholder="Elige uno o varios modelos" style="width: 100%">
+            <el-option-group v-for="g in modelsByBrand" :key="g.brandId" :label="g.brandName">
+              <el-option v-for="m in g.models" :key="m.id" :label="`${g.brandName} ${m.name}`" :value="m.id" />
+            </el-option-group>
+          </el-select>
+          <div class="brand-shortcuts">
+            <el-button v-for="g in modelsByBrand" :key="g.brandId" size="small" @click="selectBrand(g.models)">Todos {{ g.brandName }}</el-button>
+          </div>
+          <p class="op-hint">Los equipos cuyo kit base incluye el ítem ya cuentan como compatibles. Sin modelos ni kit, no aparece en ningún equipo catalogado.</p>
+        </el-form-item>
         <p v-if="isRevealerForm" class="op-hint">El revelador se maneja en gramos: las compras entran en bolsas y se convierten con este tamaño; el kit de cada modelo define los gramos por cambio.</p>
       </el-form>
       <template #footer>
@@ -495,5 +545,7 @@ useRealtimeUpdates(['Inventory', 'Zone'], () => {
 .neg { color: var(--el-color-danger); font-weight: 600; }
 .main-card { max-width: 560px; margin-bottom: 1.5rem; }
 .op-hint { margin-top: 0.25rem; font-size: 0.8rem; color: var(--el-text-color-secondary); }
+.brand-shortcuts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+.brand-shortcuts .el-button + .el-button { margin-left: 0; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
 </style>

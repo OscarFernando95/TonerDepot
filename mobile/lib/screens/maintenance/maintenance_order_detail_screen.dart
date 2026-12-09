@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/counter_rules.dart';
 import '../../models/assignment_history.dart';
 import '../../models/maintenance_order.dart';
 import '../../models/maintenance_thread_text.dart';
@@ -144,8 +145,14 @@ class _OrderDetailBody extends StatelessWidget {
               TextField(
                 controller: counterController,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
+                onChanged: (_) => setDialogState(() {}),
+                decoration: InputDecoration(
                   labelText: 'Lectura de contador',
+                  hintText: lastCounterText(state.order?.lastMeterReading),
+                  errorText: counterError(
+                    counterController.text,
+                    state.order?.lastMeterReading,
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -173,7 +180,12 @@ class _OrderDetailBody extends StatelessWidget {
               child: const Text('Cancelar'),
             ),
             FilledButton(
-              onPressed: int.tryParse(counterController.text.trim()) == null
+              onPressed:
+                  int.tryParse(counterController.text.trim()) == null ||
+                      isCounterBelowLast(
+                        counterController.text,
+                        state.order?.lastMeterReading,
+                      )
                   ? null
                   : () => Navigator.of(dialogContext).pop(true),
               child: const Text('Completar'),

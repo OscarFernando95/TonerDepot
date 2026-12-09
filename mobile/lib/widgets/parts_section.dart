@@ -3,16 +3,17 @@ import 'package:flutter/material.dart';
 import '../models/inventory.dart';
 import '../services/api_client.dart';
 import '../services/inventory_api.dart';
+import '../services/realtime_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/grams_display.dart';
 import 'grams_mode_switch.dart';
 import 'part_picker_sheet.dart';
+import 'part_request_button.dart';
 import 'quantity_stepper.dart';
 
 /// Sección "Piezas cambiadas" del check-out de tickets y órdenes. Con [loadKit] (orden que incluye consumibles)
-/// carga el kit base del equipo como checklist, todo marcado; siempre ofrece "Agregar repuesto". Solo informa
-/// el saldo de la zona (en rojo si no alcanza): nunca bloquea el cierre. Lo que el técnico deja marcado queda
-/// en [selection].
+/// carga el kit base del equipo como checklist, marcado lo que tiene saldo; siempre ofrece "Agregar repuesto". Lo
+/// sin saldo en la zona no se puede marcar ni agregar. Lo que el técnico deja marcado queda en [selection].
 class PartsSection extends StatefulWidget {
   const PartsSection({
     super.key,
@@ -41,11 +42,63 @@ class _PartsSectionState extends State<PartsSection> {
   String? _error;
   // Derivado del kit una sola vez (no por render).
   Map<String, List<VisitKitItem>> _groups = {};
+  // Aviso propio: un SnackBar quedaría tapado por la hoja del check-out.
+  String? _notice;
+  int _refreshId = 0;
+  late final VoidCallback _unsubscribe;
 
   @override
   void initState() {
     super.initState();
     if (widget.loadKit) _loadKit();
+    // Una reposición o un consumo desde otro dispositivo actualiza los saldos.
+    _unsubscribe = RealtimeService.instance.subscribe([
+      'Inventory',
+    ], (_) => _refreshStock());
+  }
+
+  @override
+  void dispose() {
+    _unsubscribe();
+    super.dispose();
+  }
+
+  Future<void> _refreshStock() async {
+    final id = ++_refreshId;
+    setState(() => _notice = null);
+    try {
+      if (widget.loadKit && widget.selection.kit != null) {
+        final kit = await widget.api.getKit(
+          widget.assetId,
+          clientLocationId: widget.clientLocationId,
+        );
+        if (!mounted || id != _refreshId) return;
+        _groups = kit.itemsByGroup;
+        widget.selection.refreshKit(kit);
+      }
+      for (final extra in widget.selection.extras) {
+        final page = await widget.api.searchParts(
+          assetId: widget.assetId,
+          clientLocationId: widget.clientLocationId,
+          search: extra.name,
+          pageSize: 100,
+        );
+        if (!mounted || id != _refreshId) return;
+        for (final option in page.items) {
+          if (option.itemId == extra.itemId) {
+            widget.selection.updateExtra(option);
+          }
+        }
+      }
+    } catch (e, st) {
+      debugPrint('PartsSection._refreshStock failed: $e\n$st');
+      if (!mounted || id != _refreshId) return;
+      setState(
+        () => _notice = e is ApiException
+            ? e.message
+            : 'No se pudo actualizar el stock.',
+      );
+    }
   }
 
   Future<void> _loadKit() async {
@@ -82,9 +135,33 @@ class _PartsSectionState extends State<PartsSection> {
       api: widget.api,
       assetId: widget.assetId,
       clientLocationId: widget.clientLocationId,
+      onRequested: widget.selection.markRequested,
     );
-    if (option != null) widget.selection.addExtra(option);
+    if (option == null || !mounted) return;
+    final added = widget.selection.addExtra(option);
+    setState(
+      () => _notice = added
+          ? null
+          : 'No hay más stock de ${option.name} para agregar.',
+    );
   }
+
+  Widget _requestButton(
+    String itemId, {
+    required bool canRequest,
+    required bool requested,
+  }) => PartRequestButton(
+    key: ValueKey('request-$itemId'),
+    api: widget.api,
+    itemId: itemId,
+    assetId: widget.assetId,
+    clientLocationId: widget.clientLocationId,
+    canRequest: canRequest,
+    requested: requested || widget.selection.wasRequested(itemId),
+    onRequested: () {
+      if (mounted) widget.selection.markRequested(itemId);
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -191,6 +268,24 @@ class _PartsSectionState extends State<PartsSection> {
               ),
               for (final extra in selection.extras) _extraRow(selection, extra),
             ],
+            if (_notice != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _notice!,
+                  style: const TextStyle(
+                    color: AppColors.signalRed,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            if (selection.shortages.isNotEmpty ||
+                (kit?.items.any((i) => !selection.canCheck(i)) ?? false))
+              TextButton.icon(
+                onPressed: _refreshStock,
+                icon: const Icon(Icons.refresh, size: 18),
+                label: const Text('Actualizar stock'),
+              ),
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerLeft,
@@ -222,27 +317,60 @@ class _PartsSectionState extends State<PartsSection> {
   Widget _kitRow(PartsSelection selection, VisitKitItem item) {
     final checked = selection.isChecked(item.itemId);
     final short = selection.kitItemShort(item);
+    // Desmarcar siempre se puede (así se destraba el check-out); marcar solo con saldo.
+    final enabled = checked || selection.canCheck(item);
+    final hint = short
+        ? 'Stock insuficiente: ${item.isRevealer ? 'quita la pieza' : 'baja la cantidad o quita la pieza'}'
+        : enabled
+        ? null
+        : item.stock <= 0
+        ? 'Sin stock'
+        : 'Stock insuficiente';
     return Row(
       children: [
         Checkbox(
           value: checked,
           visualDensity: VisualDensity.compact,
-          onChanged: (v) => selection.toggle(item.itemId, v ?? false),
+          onChanged: enabled
+              ? (v) => selection.toggle(item.itemId, v ?? false)
+              : null,
         ),
         Expanded(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => selection.toggle(item.itemId, !checked),
+            onTap: enabled
+                ? () => selection.toggle(item.itemId, !checked)
+                : null,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(item.itemName),
-                _stockLabel(item.stock, short: short, gramsPerBag: item.gramsPerBag),
-                if (short)
-                  const Text(
-                    'Stock insuficiente (igual se registra)',
-                    style: TextStyle(color: AppColors.signalRed, fontSize: 11),
+                _stockLabel(
+                  item.stock,
+                  short: short || !enabled,
+                  gramsPerBag: item.gramsPerBag,
+                ),
+                if (hint != null)
+                  Text(
+                    hint,
+                    style: const TextStyle(
+                      color: AppColors.signalRed,
+                      fontSize: 11,
+                    ),
+                  )
+                else if (!item.isRevealer && item.stock < item.quantity)
+                  Text(
+                    'El kit pide ${item.quantity}',
+                    style: const TextStyle(
+                      color: AppColors.signalRed,
+                      fontSize: 11,
+                    ),
                   ),
+                _requestButton(
+                  item.itemId,
+                  canRequest: item.canRequest,
+                  requested: item.requested,
+                ),
               ],
             ),
           ),
@@ -265,6 +393,7 @@ class _PartsSectionState extends State<PartsSection> {
         else if (checked)
           QuantityStepper(
             value: selection.quantityOf(item.itemId),
+            max: selection.maxKitQuantity(item).clamp(0, 999),
             onChanged: (q) => selection.setQuantity(item.itemId, q),
           ),
       ],
@@ -272,7 +401,7 @@ class _PartsSectionState extends State<PartsSection> {
   }
 
   Widget _extraRow(PartsSelection selection, ExtraPart extra) {
-    final short = extra.stock < extra.quantity;
+    final short = extra.stock < selection.totalOf(extra.itemId);
     return Row(
       children: [
         IconButton(
@@ -287,11 +416,22 @@ class _PartsSectionState extends State<PartsSection> {
             children: [
               Text(extra.name),
               _stockLabel(extra.stock, short: short),
+              if (short)
+                const Text(
+                  'Stock insuficiente: baja la cantidad o quita la pieza',
+                  style: TextStyle(color: AppColors.signalRed, fontSize: 11),
+                ),
+              _requestButton(
+                extra.itemId,
+                canRequest: extra.canRequest,
+                requested: extra.requested,
+              ),
             ],
           ),
         ),
         QuantityStepper(
           value: extra.quantity,
+          max: selection.maxExtraQuantity(extra).clamp(0, 999),
           onChanged: (q) => selection.setExtraQuantity(extra.itemId, q),
         ),
       ],

@@ -196,10 +196,20 @@ class _TicketListItem extends StatelessWidget {
                 ),
               ),
               StatusChip.priority(ticket.priority),
-              const SizedBox(width: 6),
-              StatusChip(value: ticket.status),
+              if (ticket.attendingTechnicianName == null) ...[
+                const SizedBox(width: 6),
+                StatusChip(value: ticket.status),
+              ],
             ],
           ),
+          if (ticket.attendingTechnicianName != null)
+            Text(
+              'Atención en curso | ${ticket.attendingTechnicianName}',
+              style: const TextStyle(
+                color: AppColors.signalBlue,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           const SizedBox(height: 4),
           Text(
             ticket.clientLocationName,

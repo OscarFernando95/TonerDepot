@@ -64,10 +64,18 @@ public class InstallationSignatureTests
             s.TechnicianId, kind, null, null, assetId ?? s.AssetId, new MemoryStream(Png), name, role);
     }
 
-    private static CheckOutRequest InstallationCheckOut(Guid? signatureId) => new()
+    private static Task<Toner.Application.Evidences.Dtos.EvidenceDto> UploadCounterPhotoAsync(Scenario s)
+    {
+        var db = TonerTestDb.CreateContext(s.DbName);
+        return BuildEvidence(db).UploadAsync(
+            s.TechnicianId, EvidenceKind.Contador, null, null, s.AssetId, new MemoryStream(Png));
+    }
+
+    private static CheckOutRequest InstallationCheckOut(Guid? signatureId, Guid? counterPhotoId = null) => new()
     {
         Resolved = true, Area = "Recepción", InitialCounterValue = 1200,
-        GeneralMaintenanceDone = true, UnitsMaintenanceDone = false, SignatureEvidenceId = signatureId
+        GeneralMaintenanceDone = true, UnitsMaintenanceDone = false, SignatureEvidenceId = signatureId,
+        CounterEvidenceId = counterPhotoId
     };
 
     [Fact]
@@ -89,20 +97,39 @@ public class InstallationSignatureTests
         var s = await SeedInstallationInCourseAsync();
         var firma = await UploadSignatureAsync(s, name: "  Marta Gómez  ", role: " Administradora ");
 
+        var foto = await UploadCounterPhotoAsync(s);
+
         using (var db = TonerTestDb.CreateContext(s.DbName))
         {
-            await TestCheckIn.Create(db, requireSignature: true).CheckOutAsync(s.TechnicianId, InstallationCheckOut(firma.Id));
+            await TestCheckIn.Create(db, requireSignature: true).CheckOutAsync(s.TechnicianId, InstallationCheckOut(firma.Id, foto.Id));
         }
 
         using var check = TonerTestDb.CreateContext(s.DbName);
-        var evidence = await check.Evidences.SingleAsync();
-        Assert.Equal(EvidenceKind.Firma, evidence.Kind);
+        Assert.Equal(2, await check.Evidences.CountAsync());
+        var evidence = await check.Evidences.SingleAsync(e => e.Kind == EvidenceKind.Firma);
         Assert.Equal(s.AssetId, evidence.AssetId);
         Assert.Equal(s.ClientId, evidence.ClientId);
         Assert.Equal("Marta Gómez", evidence.SignerName);
         Assert.Equal("Administradora", evidence.SignerRole);
-        Assert.Equal((await check.TimeLogs.SingleAsync()).Id, evidence.TimeLogId);
+        var timeLogId = (await check.TimeLogs.SingleAsync()).Id;
+        Assert.Equal(timeLogId, evidence.TimeLogId);
+        Assert.Equal(timeLogId, (await check.Evidences.SingleAsync(e => e.Kind == EvidenceKind.Contador)).TimeLogId);
         Assert.Equal(AssetLifecycleStatus.Instalado, (await check.Assets.SingleAsync()).LifecycleStatus);
+    }
+
+    [Fact]
+    public async Task CheckOut_InstalacionSinFotoDelContador_SeRechaza()
+    {
+        var s = await SeedInstallationInCourseAsync();
+        var firma = await UploadSignatureAsync(s);
+        using var db = TonerTestDb.CreateContext(s.DbName);
+
+        var ex = await Assert.ThrowsAsync<ValidationException>(() =>
+            TestCheckIn.Create(db, requirePhotos: true, requireSignature: true)
+                .CheckOutAsync(s.TechnicianId, InstallationCheckOut(firma.Id)));
+
+        Assert.Contains("la foto del contador", ex.Message);
+        Assert.Equal(AssetLifecycleStatus.PendienteInstalacion, (await db.Assets.SingleAsync()).LifecycleStatus);
     }
 
     [Fact]
@@ -150,7 +177,7 @@ public class InstallationSignatureTests
     }
 
     [Fact]
-    public async Task Upload_UnaInstalacionSoloAdmiteLaFirma_NoFotos()
+    public async Task Upload_UnaInstalacionSoloAdmiteContadorYFirma_NoOtrasFotos()
     {
         var s = await SeedInstallationInCourseAsync();
 

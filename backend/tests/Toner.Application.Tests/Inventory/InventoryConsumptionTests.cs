@@ -48,8 +48,8 @@ public class InventoryConsumptionTests
         ticket.AssetId = asset.Id;
         var fusor = new InventoryItem { Name = "Fusor", Category = InventoryCategory.ConsumibleBase };
         var presor = new InventoryItem { Name = "Presor", Category = InventoryCategory.ConsumibleBase };
-        var repuesto = new InventoryItem { Name = "Empaque", Category = InventoryCategory.Repuesto };
-        var toner = new InventoryItem { Name = "Tóner negro", Category = InventoryCategory.Toner };
+        var repuesto = new InventoryItem { Name = "Empaque", Category = InventoryCategory.Repuesto, IsUniversal = true };
+        var toner = new InventoryItem { Name = "Tóner negro", Category = InventoryCategory.Toner, IsUniversal = true };
 
         db.AddRange(zone, zoneLocation, main, city, client, location, brand, model, asset, reporterRole, reporter, techRole, techUser, technician, ticket, fusor, presor, repuesto, toner);
         db.Add(new TechnicianZone { TechnicianId = technician.Id, ZoneId = zone.Id });
@@ -194,6 +194,59 @@ public class InventoryConsumptionTests
         using var db = TonerTestDb.CreateContext(s.DbName);
         Assert.Null((await db.TimeLogs.SingleAsync()).EndTime);
         Assert.Empty(db.InventoryMovements);
+    }
+
+    [Fact]
+    public async Task CheckOut_CambiarTonerSinContador_SeRechazaYNoCierraLaVisita()
+    {
+        var s = await SeedAsync();
+        await CheckInAsync(s);
+        using var db = TonerTestDb.CreateContext(s.DbName);
+
+        var ex = await Assert.ThrowsAsync<FluentValidation.ValidationException>(() =>
+            TestCheckIn.Create(db).CheckOutAsync(s.TechnicianId, new CheckOutRequest
+            {
+                Resolved = true,
+                Parts = new List<UsedPartRequest> { new() { ItemId = s.TonerId, Quantity = 1 } }
+            }));
+
+        Assert.Contains("contador", ex.Message);
+        Assert.Null((await db.TimeLogs.SingleAsync()).EndTime);
+        Assert.Empty(db.InventoryMovements);
+    }
+
+    [Fact]
+    public async Task CheckOut_CambiarOtraPiezaSinContador_NoLoExige()
+    {
+        var s = await SeedAsync();
+        await StockAsync(s, s.ZoneLocationId, s.Repuesto, 5);
+        await CheckInAsync(s);
+        using var db = TonerTestDb.CreateContext(s.DbName);
+
+        await TestCheckIn.Create(db).CheckOutAsync(s.TechnicianId, new CheckOutRequest
+        {
+            Resolved = true,
+            Parts = new List<UsedPartRequest> { new() { ItemId = s.Repuesto, Quantity = 1 } }
+        });
+
+        Assert.NotNull((await db.TimeLogs.SingleAsync()).EndTime);
+    }
+
+    [Fact]
+    public async Task CheckOut_CierreParcialConToner_NoExigeContador()
+    {
+        var s = await SeedAsync();
+        await StockAsync(s, s.ZoneLocationId, s.TonerId, 5);
+        await CheckInAsync(s);
+        using var db = TonerTestDb.CreateContext(s.DbName);
+
+        await TestCheckIn.Create(db).CheckOutAsync(s.TechnicianId, new CheckOutRequest
+        {
+            Resolved = false,
+            Parts = new List<UsedPartRequest> { new() { ItemId = s.TonerId, Quantity = 1 } }
+        });
+
+        Assert.NotNull((await db.TimeLogs.SingleAsync()).EndTime);
     }
 
     [Fact]

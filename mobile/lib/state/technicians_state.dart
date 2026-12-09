@@ -10,6 +10,8 @@ class TechniciansState extends ChangeNotifier {
     // Disponibilidad, cobertura y estado del técnico cambian solos (check-in/out, fuera de la oficina).
     _unsubscribe = RealtimeService.instance.subscribe([
       'Technician',
+      'Zone',
+      'User',
     ], (_) => load(silent: true));
   }
 

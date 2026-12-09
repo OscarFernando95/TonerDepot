@@ -226,7 +226,7 @@ function goToDetail(asset: AssetDto) {
 }
 
 onMounted(loadCatalogs)
-useRealtimeUpdates(['Asset', 'Client'], () => loadAssets())
+useRealtimeUpdates(['Asset', 'Client', 'Contract', 'Visit'], () => loadAssets())
 </script>
 
 <template>
@@ -264,9 +264,12 @@ useRealtimeUpdates(['Asset', 'Client'], () => loadAssets())
       <el-table-column prop="model" label="Modelo" />
       <el-table-column prop="serialNumber" label="Serie" width="140" />
       <el-table-column prop="type" label="Tipo" width="120" />
-      <el-table-column prop="lifecycleStatus" label="Estado" width="160">
+      <el-table-column prop="lifecycleStatus" label="Estado" min-width="200">
         <template #default="{ row }">
-          <el-tag :type="statusTagType(row.lifecycleStatus)" size="small">
+          <el-tag v-if="row.installingTechnicianName" type="warning" size="small" class="installing-tag">
+            Instalación en curso | {{ row.installingTechnicianName }}
+          </el-tag>
+          <el-tag v-else :type="statusTagType(row.lifecycleStatus)" size="small">
             {{ AssetLifecycleStatusLabels[row.lifecycleStatus as keyof typeof AssetLifecycleStatusLabels] }}
           </el-tag>
         </template>
@@ -396,6 +399,13 @@ useRealtimeUpdates(['Asset', 'Client'], () => loadAssets())
 </template>
 
 <style scoped>
+.installing-tag {
+  height: auto;
+  white-space: normal;
+  line-height: 1.4;
+  padding-block: 0.15rem;
+}
+
 .page-header {
   display: flex;
   align-items: center;

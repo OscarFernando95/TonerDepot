@@ -39,9 +39,9 @@ public class EvidenceService : IEvidenceService
             throw new FluentValidation.ValidationException("Indica exactamente uno: ticket, orden de mantenimiento o activo (instalación).");
         }
 
-        if (assetId.HasValue && kind != EvidenceKind.Firma)
+        if (assetId.HasValue && kind is not (EvidenceKind.Firma or EvidenceKind.Contador))
         {
-            throw new FluentValidation.ValidationException("Una instalación solo lleva la firma del cliente como evidencia.");
+            throw new FluentValidation.ValidationException("Una instalación solo lleva la foto del contador y la firma del cliente como evidencia.");
         }
 
         // La firma dice quién la dio: nombre y cargo de quien firma por el cliente son obligatorios.

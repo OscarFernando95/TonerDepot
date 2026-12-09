@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/counter_rules.dart';
 import '../../models/asset.dart';
 import '../../models/asset_brand.dart';
 import '../../models/asset_model.dart';
@@ -467,10 +468,9 @@ class _AssetDetailBody extends StatelessWidget {
                     style: AppTextStyles.tabularNumber,
                     decoration: InputDecoration(
                       labelText: 'Valor del contador',
-                      hintText: asset.lastMeterReading != null
-                          ? '${asset.lastMeterReading}'
-                          : null,
+                      hintText: lastCounterText(asset.lastMeterReading),
                     ),
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
                     validator: (v) {
                       final value = int.tryParse(v ?? '');
                       if (value == null) {
@@ -486,13 +486,22 @@ class _AssetDetailBody extends StatelessWidget {
                   const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,
-                    child: FilledButton(
-                      onPressed: () {
-                        if (formKey.currentState!.validate()) {
-                          Navigator.of(sheetContext).pop(true);
-                        }
-                      },
-                      child: const Text('Registrar'),
+                    child: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: counterController,
+                      builder: (_, text, _) => FilledButton(
+                        onPressed:
+                            isCounterBelowLast(
+                              text.text,
+                              asset.lastMeterReading,
+                            )
+                            ? null
+                            : () {
+                                if (formKey.currentState!.validate()) {
+                                  Navigator.of(sheetContext).pop(true);
+                                }
+                              },
+                        child: const Text('Registrar'),
+                      ),
                     ),
                   ),
                 ],

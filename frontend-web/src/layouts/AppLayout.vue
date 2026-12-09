@@ -28,6 +28,8 @@ import {
 import { useAuthStore } from '../stores/auth'
 import * as authApi from '../api/auth'
 import { RoleNames } from '../api/types'
+import { useOpenPartRequests } from '../composables/usePartRequests'
+import { useRealtimeUpdates } from '../composables/useRealtime'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -45,6 +47,17 @@ const canSeeClientPortal = computed(() => auth.hasRole(RoleNames.Cliente))
 const canSeeMeterReadings = computed(() =>
   auth.hasRole(RoleNames.Administrador, RoleNames.Coordinador, RoleNames.Tecnico)
 )
+
+// Punto parpadeante en "Técnicos" mientras haya pedidos de repuestos sin atender. El layout es quien mantiene la
+// lista al día; TechniciansView lee el mismo estado.
+const partRequests = useOpenPartRequests()
+const isStaff = auth.hasRole(RoleNames.Administrador, RoleNames.Coordinador)
+if (isStaff && !auth.user?.mustChangePassword) {
+  void partRequests.refresh()
+  useRealtimeUpdates(['PartRequest'], () => void partRequests.refresh())
+}
+const hasOpenPartRequests = computed(() => isStaff && partRequests.requests.value.length > 0)
+const PART_REQUESTS_LABEL = 'Hay pedidos de repuestos sin atender'
 
 interface MenuItem {
   index: string
@@ -186,7 +199,16 @@ async function handleLogout() {
             class="rail-lane"
             :class="{ 'is-active': activeMenu === item.index }"
           >
-            <el-icon class="rail-lane-icon"><component :is="item.icon" /></el-icon>
+            <span class="rail-lane-icon-wrap">
+              <el-icon class="rail-lane-icon"><component :is="item.icon" /></el-icon>
+              <span
+                v-if="item.index === 'technicians' && hasOpenPartRequests"
+                class="notice-dot"
+                role="img"
+                :aria-label="PART_REQUESTS_LABEL"
+                :title="PART_REQUESTS_LABEL"
+              ></span>
+            </span>
             <span v-if="showLabels" class="rail-lane-label">{{ item.label }}</span>
           </router-link>
         </el-tooltip>
@@ -197,6 +219,7 @@ async function handleLogout() {
       <el-header class="board-strip">
         <el-button v-if="isNarrow" link class="board-strip-menu" @click="drawerOpen = true">
           <el-icon size="18"><MenuIcon /></el-icon>
+          <span v-if="hasOpenPartRequests" class="notice-dot" role="img" :aria-label="PART_REQUESTS_LABEL"></span>
         </el-button>
         <span class="board-strip-user">{{ auth.user?.fullName }}</span>
         <span class="board-strip-role">{{ auth.user?.role }}</span>
@@ -321,6 +344,35 @@ async function handleLogout() {
   flex: none;
 }
 
+.rail-lane-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.notice-dot {
+  position: absolute;
+  top: -0.25rem;
+  right: -0.3rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--signal-red);
+  animation: notice-blink 1.2s ease-in-out infinite;
+}
+
+@keyframes notice-blink {
+  50% {
+    opacity: 0.15;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notice-dot {
+    animation: none;
+  }
+}
+
 .rail-lane-label {
   font-size: var(--text-md);
   overflow: hidden;
@@ -350,6 +402,7 @@ async function handleLogout() {
 }
 
 .board-strip-menu {
+  position: relative;
   color: var(--flap-ink);
   margin-right: 0.25rem;
 }

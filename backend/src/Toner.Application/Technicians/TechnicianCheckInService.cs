@@ -428,6 +428,19 @@ public class TechnicianCheckInService : ITechnicianCheckInService
             throw InvalidInput(nameof(CheckOutRequest.InitialCounterValue), "Debes ingresar el contador para completar la orden de mantenimiento.");
         }
 
+        // Cambiar o entregar tóner deja constancia del contador: sin él el consumo no se puede ligar a una lectura (BI de tóner).
+        // Una pausa (cierre parcial) no exige nada.
+        if (request.Resolved && !isInstallationCheckout && !request.InitialCounterValue.HasValue && request.Parts.Count > 0)
+        {
+            var partItemIds = request.Parts.Select(p => p.ItemId).Distinct().ToList();
+            var deliversToner = await _db.InventoryItems
+                .AnyAsync(i => partItemIds.Contains(i.Id) && i.Category == InventoryCategory.Toner, cancellationToken);
+            if (deliversToner)
+            {
+                throw InvalidInput(nameof(CheckOutRequest.InitialCounterValue), "Debes ingresar el contador para registrar el cambio o la entrega de tóner.");
+            }
+        }
+
         if (assetForCounterCheck.HasValue && request.InitialCounterValue.HasValue)
         {
             var lastReading = await _db.MeterReadings
@@ -474,14 +487,16 @@ public class TechnicianCheckInService : ITechnicianCheckInService
         // instalaciones no entran: no tienen ticket/orden al que atar evidencia (ver CheckIn).
         // Obligatoria con equipo bajo contrato (órdenes siempre; tickets solo si el activo tiene contrato vigente).
         // En un ticket de cliente sin contrato —con o sin activo catalogado— es opcional: si llega, se ata igual.
+        // La instalación también la exige: su foto del contador cuelga del activo, como la firma.
         var counterPhotoRequired = request.InitialCounterValue.HasValue
-            && (isOrderCheckout || (ticketAssetId.HasValue && await IsUnderActiveContractAsync(ticketAssetId.Value, cancellationToken)));
+            && (isInstallationCheckout || isOrderCheckout || (ticketAssetId.HasValue && await IsUnderActiveContractAsync(ticketAssetId.Value, cancellationToken)));
         Evidence? counterPhoto = null;
-        if (isVisitCheckout && ((counterPhotoRequired && _evidence.RequirePhotos) || request.CounterEvidenceId.HasValue))
+        if ((isVisitCheckout || openLog.AssetId.HasValue) && ((counterPhotoRequired && _evidence.RequirePhotos) || request.CounterEvidenceId.HasValue))
         {
             counterPhoto = await RequireEvidenceAsync(
                 request.CounterEvidenceId, EvidenceKind.Contador, openLog.ServiceTicketId, openLog.MaintenanceOrderId,
-                technician.UserId, "la foto del contador", nameof(CheckOutRequest.CounterEvidenceId), cancellationToken);
+                technician.UserId, "la foto del contador", nameof(CheckOutRequest.CounterEvidenceId), cancellationToken,
+                assetId: signatureAssetId);
         }
 
         // Piezas usadas: solo en tickets y órdenes. Se descuentan del inventario de la zona del equipo dentro del mismo

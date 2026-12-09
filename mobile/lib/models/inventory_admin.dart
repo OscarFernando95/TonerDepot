@@ -39,12 +39,20 @@ class InventoryItem {
     this.gramsPerBag,
     required this.minimumStock,
     required this.isActive,
+    this.isUniversal = false,
+    this.compatibleModelIds = const [],
+    this.needsCompatibility = false,
   });
 
   final String id;
   final String name;
   final String category;
   final String? unit;
+  final bool isUniversal;
+  final List<String> compatibleModelIds;
+
+  /// No es universal, no tiene modelos ni está en un kit: no aparece en ningún equipo catalogado.
+  final bool needsCompatibility;
 
   /// Solo Revelador: gramos que trae cada bolsa (su saldo, mínimo y kit están en gramos).
   final int? gramsPerBag;
@@ -59,7 +67,32 @@ class InventoryItem {
     gramsPerBag: (json['gramsPerBag'] as num?)?.toInt(),
     minimumStock: (json['minimumStock'] as num?)?.toInt() ?? 0,
     isActive: json['isActive'] as bool? ?? true,
+    isUniversal: json['isUniversal'] as bool? ?? false,
+    compatibleModelIds:
+        (json['compatibleModelIds'] as List<dynamic>?)?.cast<String>() ??
+        const [],
+    needsCompatibility: json['needsCompatibility'] as bool? ?? false,
   );
+}
+
+/// Modelo de equipo que se puede marcar como compatible con un ítem.
+class CompatibilityModel {
+  const CompatibilityModel({
+    required this.id,
+    required this.name,
+    required this.brandName,
+  });
+
+  final String id;
+  final String name;
+  final String brandName;
+
+  factory CompatibilityModel.fromJson(Map<String, dynamic> json) =>
+      CompatibilityModel(
+        id: json['id'] as String,
+        name: json['name'] as String? ?? '',
+        brandName: json['brandName'] as String? ?? '',
+      );
 }
 
 class InventoryLocation {
@@ -220,6 +253,8 @@ class ItemDraft {
     this.gramsPerBag,
     this.minimumStock = 0,
     this.isActive = true,
+    this.isUniversal = false,
+    this.compatibleModelIds = const [],
   });
 
   factory ItemDraft.fromItem(InventoryItem item) => ItemDraft(
@@ -229,8 +264,12 @@ class ItemDraft {
     gramsPerBag: item.gramsPerBag,
     minimumStock: item.minimumStock,
     isActive: item.isActive,
+    isUniversal: item.isUniversal,
+    compatibleModelIds: item.compatibleModelIds,
   );
 
+  final bool isUniversal;
+  final List<String> compatibleModelIds;
   final String name;
   final String category;
   final String unit;
@@ -266,6 +305,8 @@ class ItemDraft {
     'gramsPerBag': isRevealerCategory(category) ? gramsPerBag : null,
     'minimumStock': minimumStock,
     if (editing) 'isActive': isActive,
+    'isUniversal': isUniversal,
+    'compatibleModelIds': isUniversal ? <String>[] : compatibleModelIds,
   };
 }
 

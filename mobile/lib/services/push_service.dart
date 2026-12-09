@@ -16,12 +16,14 @@ final _uuidPattern = RegExp(
 );
 
 /// A qué pantalla lleva tocar una notificación. El payload trae solo identificadores (type: ticket | order |
-/// installation, id, event: assigned | removed | cancelled | unassigned | available); el detalle se pide a la API con
+/// installation | partrequest, id, event: assigned | removed | cancelled | unassigned | available | requested); el detalle se pide a la API con
 /// la sesión del usuario. Devuelve null si el payload no es reconocible (no se navega a nada).
 String? pushTargetPath(Map<String, dynamic> data) {
   final type = data['type']?.toString();
   final id = data['id']?.toString();
   final event = data['event']?.toString();
+  // Pedido de repuesto (solo le llega al staff): se atiende en la pantalla de técnicos.
+  if (type == 'partrequest') return '/technicians';
   if (type != 'ticket' && type != 'order' && type != 'installation') return null;
   // Las instalaciones pendientes no tienen pantalla de detalle propia: viven en la lista de Mi trabajo.
   if (type == 'installation') return '/my-work';

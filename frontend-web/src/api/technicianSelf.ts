@@ -14,7 +14,7 @@ export interface TechnicianSelfStatusDto {
   activeMaintenanceOrderId: string | null
   activeAssetInstallationId: string | null
   checkedInAt: string | null
-  // Avisos del último check-out (p. ej. una pieza que dejó el stock de la zona en negativo). La visita se cerró igual.
+  // Siempre vacío (el inventario ya no queda en negativo); se conserva por compatibilidad del contrato.
   stockWarnings: string[]
 }
 

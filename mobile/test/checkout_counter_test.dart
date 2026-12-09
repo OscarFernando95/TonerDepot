@@ -1,0 +1,117 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:toner_tecnico/models/inventory.dart';
+import 'package:toner_tecnico/widgets/checkout_sheet.dart';
+
+void main() {
+  group('checkoutRequiresCounter', () {
+    bool r({
+      bool resolved = true,
+      bool order = false,
+      bool inst = false,
+      bool toner = false,
+    }) => checkoutRequiresCounter(
+      resolved: resolved,
+      hasOrder: order,
+      hasInstallation: inst,
+      includesToner: toner,
+    );
+
+    test('ticket sin tóner: opcional; con tóner: obligatorio', () {
+      expect(r(), isFalse);
+      expect(r(toner: true), isTrue);
+    });
+
+    test('orden e instalación resueltas siempre lo exigen', () {
+      expect(r(order: true), isTrue);
+      expect(r(inst: true), isTrue);
+    });
+
+    test('con pausa no se exige nada, ni con tóner', () {
+      expect(r(resolved: false, toner: true), isFalse);
+      expect(r(resolved: false, order: true), isFalse);
+      expect(r(resolved: false, inst: true), isFalse);
+    });
+  });
+
+  test('checkoutRequiresCounterPhoto: orden e instalación al resolver', () {
+    bool r(bool resolved, bool o, bool i) => checkoutRequiresCounterPhoto(
+      resolved: resolved,
+      hasOrder: o,
+      hasInstallation: i,
+    );
+    expect(r(true, true, false), isTrue);
+    expect(r(true, false, true), isTrue);
+    expect(r(true, false, false), isFalse);
+    expect(r(false, true, false), isFalse);
+    expect(r(false, false, true), isFalse);
+  });
+
+  group('partsIncludeToner / PartsSelection.includesToner', () {
+    test('función pura', () {
+      expect(partsIncludeToner(), isFalse);
+      expect(partsIncludeToner(kitCategories: ['Repuesto']), isFalse);
+      expect(partsIncludeToner(extraCategories: ['Toner']), isTrue);
+      expect(
+        partsIncludeToner(kitCategories: ['Toner'], extraCategories: ['x']),
+        isTrue,
+      );
+    });
+
+    VisitKit kit() => const VisitKit(
+      items: [
+        VisitKitItem(
+          itemId: 'toner1',
+          itemName: 'Tóner negro',
+          category: 'Toner',
+          groupName: 'Tóner',
+          quantity: 1,
+          stock: 5,
+        ),
+        VisitKitItem(
+          itemId: 'fusor',
+          itemName: 'Fusor',
+          category: 'ConsumibleBase',
+          groupName: 'Otros',
+          quantity: 1,
+          stock: 5,
+        ),
+      ],
+    );
+
+    test('kit con tóner marcado; desmarcado deja de contar', () {
+      final s = PartsSelection()..setKit(kit());
+      expect(s.includesToner, isTrue);
+      s.toggle('toner1', false);
+      expect(s.includesToner, isFalse);
+    });
+
+    test('repuesto agregado de categoría Toner cuenta; quitarlo no', () {
+      final s = PartsSelection();
+      expect(s.includesToner, isFalse);
+      s.addExtra(
+        const PartOption(
+          itemId: 't2',
+          name: 'Tóner cyan',
+          category: 'Toner',
+          stock: 3,
+        ),
+      );
+      expect(s.includesToner, isTrue);
+      s.removeExtra('t2');
+      expect(s.includesToner, isFalse);
+    });
+
+    test('repuesto no tóner no cuenta', () {
+      final s = PartsSelection()
+        ..addExtra(
+          const PartOption(
+            itemId: 'r',
+            name: 'Rodillo',
+            category: 'Repuesto',
+            stock: 1,
+          ),
+        );
+      expect(s.includesToner, isFalse);
+    });
+  });
+}

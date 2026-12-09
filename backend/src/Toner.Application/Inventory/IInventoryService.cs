@@ -6,6 +6,7 @@ namespace Toner.Application.Inventory;
 public interface IInventoryService
 {
     Task<PagedResult<InventoryItemDto>> ListItemsAsync(string? search, string? category, bool activeOnly, int? page, int? pageSize, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<CompatibilityModelDto>> ListCompatibilityModelsAsync(CancellationToken cancellationToken = default);
     Task<InventoryItemDto> CreateItemAsync(CreateInventoryItemRequest request, CancellationToken cancellationToken = default);
     Task<InventoryItemDto> UpdateItemAsync(Guid id, UpdateInventoryItemRequest request, CancellationToken cancellationToken = default);
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/counter_rules.dart';
 import '../models/inventory.dart';
 import '../models/meter_reading_asset.dart';
 import '../services/api_client.dart';
@@ -9,6 +10,7 @@ import '../theme/app_theme.dart';
 import 'clay_date_field.dart';
 import 'clay_segmented_control.dart';
 import 'part_picker_sheet.dart';
+import 'part_request_button.dart';
 import 'quantity_stepper.dart';
 
 String _formatDateTime(DateTime utc) {
@@ -68,7 +70,9 @@ class _TonerSheetState extends State<TonerSheet> {
     _loadHistory();
     // Cualquier movimiento de inventario (de otro dispositivo o de la web) refresca el historial en silencio.
     _unsubscribe = RealtimeService.instance.subscribe(['Inventory'], (_) {
-      if (!_submitting) _loadHistory(silent: true);
+      if (_submitting) return;
+      _loadHistory(silent: true);
+      _refreshItem();
     });
   }
 
@@ -115,8 +119,40 @@ class _TonerSheetState extends State<TonerSheet> {
       assetId: widget.asset.assetId,
       category: 'Toner',
       title: 'Elegir tóner',
+      onRequested: _markRequested,
     );
     if (option != null && mounted) setState(() => _item = option);
+  }
+
+  /// Vuelve a consultar el saldo del tóner elegido (reposición o consumo desde otro lado).
+  Future<void> _refreshItem() async {
+    final item = _item;
+    if (item == null) return;
+    try {
+      final page = await widget.api.searchParts(
+        assetId: widget.asset.assetId,
+        category: 'Toner',
+        search: item.name,
+        pageSize: 100,
+      );
+      if (!mounted || _item?.itemId != item.itemId) return;
+      for (final option in page.items) {
+        if (option.itemId == item.itemId) setState(() => _item = option);
+      }
+    } catch (e, st) {
+      debugPrint('TonerSheet._refreshItem failed: $e\n$st');
+      if (mounted) setState(() => _error = 'No se pudo actualizar el stock.');
+    }
+  }
+
+  // La cantidad elegida supera el saldo de la zona: no se puede registrar.
+  bool get _short => _item != null && _item!.stock < _quantity;
+
+  void _markRequested(String itemId) {
+    final item = _item;
+    if (mounted && item != null && item.itemId == itemId) {
+      setState(() => _item = item.markRequested());
+    }
   }
 
   Future<void> _pickDate() async {
@@ -128,6 +164,17 @@ class _TonerSheetState extends State<TonerSheet> {
       lastDate: now,
     );
     if (picked != null && mounted) setState(() => _date = picked);
+  }
+
+  // El último contador solo limita un registro fechado hoy: uno con fecha pasada lo compara el servidor con las
+  // lecturas de ese momento.
+  num? get _counterLimit {
+    final d = _date;
+    final now = DateTime.now();
+    final today =
+        d == null ||
+        (d.year == now.year && d.month == now.month && d.day == now.day);
+    return today ? widget.asset.lastMeterReading : null;
   }
 
   String get _dateLabel {
@@ -143,6 +190,7 @@ class _TonerSheetState extends State<TonerSheet> {
   Future<void> _submit() async {
     final item = _item;
     if (item == null || _submitting) return;
+    if (isCounterBelowLast(_counterController.text, _counterLimit)) return;
     final counterText = _counterController.text.trim();
     // Obligatorio: con el contador de cada cambio se mide cuánto dura un tóner en esa máquina.
     final counter = int.tryParse(counterText);
@@ -182,6 +230,8 @@ class _TonerSheetState extends State<TonerSheet> {
             : 'No se pudo registrar el tóner.';
         _submitting = false;
       });
+      // Un 409 por saldo: se refresca para que el formulario muestre lo que queda.
+      await _refreshItem();
     }
   }
 
@@ -210,6 +260,16 @@ class _TonerSheetState extends State<TonerSheet> {
               ),
             ),
             const SizedBox(height: 12),
+            if (_item case final item?)
+              PartRequestButton(
+                key: ValueKey('request-${item.itemId}'),
+                api: widget.api,
+                itemId: item.itemId,
+                assetId: asset.assetId,
+                canRequest: item.canRequest,
+                requested: item.requested,
+                onRequested: () => _markRequested(item.itemId),
+              ),
             OutlinedButton.icon(
               onPressed: _submitting ? null : _pickItem,
               icon: const Icon(Icons.search, size: 18),
@@ -227,10 +287,27 @@ class _TonerSheetState extends State<TonerSheet> {
                 const Spacer(),
                 QuantityStepper(
                   value: _quantity,
+                  max: _item == null ? 999 : _item!.stock.clamp(0, 999),
                   onChanged: (q) => setState(() => _quantity = q),
                 ),
               ],
             ),
+            if (_short) ...[
+              Text(
+                _item!.stock <= 0
+                    ? 'Sin stock: no se puede registrar hasta que repongan.'
+                    : 'Solo hay ${_item!.stock}: baja la cantidad o espera a que repongan.',
+                style: const TextStyle(
+                  color: AppColors.signalRed,
+                  fontSize: 12,
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _refreshItem,
+                icon: const Icon(Icons.refresh, size: 18),
+                label: const Text('Actualizar stock'),
+              ),
+            ],
             const SizedBox(height: 4),
             ClaySegmentedControl<bool>(
               selected: _deliveredToUser,
@@ -247,8 +324,11 @@ class _TonerSheetState extends State<TonerSheet> {
               controller: _counterController,
               keyboardType: TextInputType.number,
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Contador de la máquina *',
+                hintText: lastCounterText(widget.asset.lastMeterReading),
+                floatingLabelBehavior: FloatingLabelBehavior.always,
+                errorText: counterError(_counterController.text, _counterLimit),
               ),
             ),
             const SizedBox(height: 8),
@@ -276,7 +356,12 @@ class _TonerSheetState extends State<TonerSheet> {
                 onPressed:
                     _item == null ||
                         _submitting ||
-                        _counterController.text.trim().isEmpty
+                        _short ||
+                        _counterController.text.trim().isEmpty ||
+                        isCounterBelowLast(
+                          _counterController.text,
+                          _counterLimit,
+                        )
                     ? null
                     : _submit,
                 child: Text(_submitting ? 'Registrando…' : 'Registrar tóner'),

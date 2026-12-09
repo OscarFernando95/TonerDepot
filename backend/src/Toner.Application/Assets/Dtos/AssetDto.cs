@@ -25,4 +25,8 @@ public class AssetDto
     public string? RentalRetirementStatus { get; set; }
     public Guid? ActiveContractId { get; set; }
     public DateTime CreatedAt { get; set; }
+
+    // Primer nombre y primer apellido del técnico que tiene abierta la instalación de este equipo. Solo en el listado
+    // y nunca para el rol Cliente.
+    public string? InstallingTechnicianName { get; set; }
 }

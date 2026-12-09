@@ -256,6 +256,7 @@ export interface RentalRetirementInfoFields {
 }
 
 export interface AssetDto extends RentalRetirementInfoFields {
+  installingTechnicianName?: string | null
   id: string
   assetModelId: string
   assetBrandName: string
@@ -565,6 +566,7 @@ export const ServiceTicketPriorities = {
 export type ServiceTicketPriorityName = (typeof ServiceTicketPriorities)[keyof typeof ServiceTicketPriorities]
 
 export interface ServiceTicketDto {
+  attendingTechnicianName?: string | null
   id: string
   clientLocationId: string
   clientLocationName: string

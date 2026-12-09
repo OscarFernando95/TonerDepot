@@ -20,13 +20,18 @@ public interface IInventoryConsumptionService
     // Kit base (efectivo) del modelo del equipo, con el saldo de la ubicación de donde se descontaría.
     // clientLocationId es el respaldo cuando no hay assetId (ticket de equipo no catalogado): resuelve la zona por
     // la sede del ticket en vez de caer directo a la bodega principal.
-    Task<VisitKitDto> GetKitForAssetAsync(Guid? assetId, Guid? clientLocationId = null, CancellationToken cancellationToken = default);
+    Task<VisitKitDto> GetKitForAssetAsync(Guid? assetId, Guid? clientLocationId = null, CancellationToken cancellationToken = default, Guid? requesterUserId = null);
 
     // Búsqueda de repuestos con el saldo de esa misma ubicación.
-    Task<PagedResult<PartOptionDto>> SearchPartsAsync(Guid? assetId, string? search, int? page, int? pageSize, CancellationToken cancellationToken = default, string? category = null, Guid? clientLocationId = null);
+    Task<PagedResult<PartOptionDto>> SearchPartsAsync(Guid? assetId, string? search, int? page, int? pageSize, CancellationToken cancellationToken = default, string? category = null, Guid? clientLocationId = null, Guid? requesterUserId = null);
 
     // Tóner entregado o cambiado en una máquina. Un técnico solo puede en las máquinas que tiene vinculadas.
     Task<TonerEntryDto> RegisterTonerAsync(RegisterTonerRequest request, RequestingUser requester, CancellationToken cancellationToken = default);
     Task<PagedResult<TonerEntryDto>> ListTonerAsync(
         Guid assetId, DateTime? from, DateTime? to, string? cursor, int? pageSize, RequestingUser requester, CancellationToken cancellationToken = default);
+
+    // Idempotente: si el técnico ya tiene un pedido abierto del ítem, devuelve ese.
+    Task<PartRequestDto> RequestPartAsync(CreatePartRequest request, Guid userId, CancellationToken cancellationToken = default);
+    Task<PagedResult<PartRequestDto>> ListOpenPartRequestsAsync(int? page, int? pageSize, CancellationToken cancellationToken = default);
+    Task AttendPartRequestAsync(Guid id, Guid userId, CancellationToken cancellationToken = default);
 }

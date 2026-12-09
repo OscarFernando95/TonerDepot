@@ -674,6 +674,21 @@ class _ItemCard extends StatelessWidget {
                     fontSize: 12,
                   ),
                 ),
+                Text(
+                  item.needsCompatibility
+                      ? 'Compatibilidad: sin configurar'
+                      : item.isUniversal
+                      ? 'Compatibilidad: cualquier equipo'
+                      : item.compatibleModelIds.isNotEmpty
+                      ? 'Compatibilidad: ${item.compatibleModelIds.length} modelo(s)'
+                      : 'Compatibilidad: por kit base',
+                  style: TextStyle(
+                    color: item.needsCompatibility
+                        ? AppColors.signalRed
+                        : AppColors.inkSecondary,
+                    fontSize: 12,
+                  ),
+                ),
               ],
             ),
           ),
@@ -1365,18 +1380,100 @@ class _ItemSheetState extends State<_ItemSheet> {
   late final TextEditingController _minimum;
   String? _error;
   bool _submitting = false;
+  List<CompatibilityModel> _models = [];
+  String? _modelsError;
 
   bool get _editing => widget.item != null;
+
+  Future<void> _loadModels() async {
+    try {
+      final models = await context
+          .read<InventoryState>()
+          .listCompatibilityModels();
+      if (mounted) setState(() => _models = models);
+    } catch (e, st) {
+      debugPrint('_ItemSheet._loadModels failed: $e\n$st');
+      if (mounted) {
+        setState(() => _modelsError = 'No se pudieron cargar los modelos.');
+      }
+    }
+  }
+
+  void _setModels(Iterable<String> ids) =>
+      _update((_) => _with(compatibleModelIds: ids.toSet().toList()));
+
+  List<Widget> _compatibility() {
+    final selected = _draft.compatibleModelIds.toSet();
+    final brands = <String, List<CompatibilityModel>>{};
+    for (final m in _models) {
+      brands.putIfAbsent(m.brandName, () => []).add(m);
+    }
+    return [
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Sirve para cualquier equipo'),
+        value: _draft.isUniversal,
+        onChanged: (v) => _update((_) => _with(isUniversal: v)),
+      ),
+      if (!_draft.isUniversal) ...[
+        const Text(
+          'Modelos compatibles. Los equipos cuyo kit base incluye el ítem ya cuentan; sin modelos ni kit no aparece en ninguno.',
+          style: TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+        ),
+        if (_modelsError != null)
+          Text(
+            _modelsError!,
+            style: const TextStyle(color: AppColors.signalRed, fontSize: 12),
+          ),
+        for (final brand in brands.entries) ...[
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  brand.key,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              TextButton(
+                onPressed: () =>
+                    _setModels([...selected, ...brand.value.map((m) => m.id)]),
+                child: Text('Todos ${brand.key}'),
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final m in brand.value)
+                ClayChoiceChip(
+                  label: Text(m.name),
+                  selected: selected.contains(m.id),
+                  onSelected: (_) => _setModels(
+                    selected.contains(m.id)
+                        ? selected.where((id) => id != m.id)
+                        : [...selected, m.id],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    ];
+  }
 
   @override
   void initState() {
     super.initState();
     final item = widget.item;
-    _draft = item == null ? const ItemDraft() : ItemDraft.fromItem(item);
+    _draft = item == null
+        ? const ItemDraft(unit: 'und')
+        : ItemDraft.fromItem(item);
     _name = TextEditingController(text: _draft.name);
     _unit = TextEditingController(text: _draft.unit);
     _grams = TextEditingController(text: _draft.gramsPerBag?.toString() ?? '');
     _minimum = TextEditingController(text: '${_draft.minimumStock}');
+    _loadModels();
   }
 
   @override
@@ -1401,6 +1498,8 @@ class _ItemSheetState extends State<_ItemSheet> {
     bool clearGrams = false,
     int? minimumStock,
     bool? isActive,
+    bool? isUniversal,
+    List<String>? compatibleModelIds,
   }) => ItemDraft(
     name: name ?? _draft.name,
     category: category ?? _draft.category,
@@ -1408,6 +1507,8 @@ class _ItemSheetState extends State<_ItemSheet> {
     gramsPerBag: clearGrams ? null : (gramsPerBag ?? _draft.gramsPerBag),
     minimumStock: minimumStock ?? _draft.minimumStock,
     isActive: isActive ?? _draft.isActive,
+    isUniversal: isUniversal ?? _draft.isUniversal,
+    compatibleModelIds: compatibleModelIds ?? _draft.compatibleModelIds,
   );
 
   Future<void> _submit(InventoryState state) async {
@@ -1489,7 +1590,7 @@ class _ItemSheetState extends State<_ItemSheet> {
                 maxLength: inventoryUnitMax,
                 onChanged: (v) => _update((_) => _with(unit: v)),
                 decoration: const InputDecoration(
-                  labelText: 'Unidad',
+                  labelText: 'Unidad de medida',
                   hintText: 'und',
                 ),
               ),
@@ -1536,6 +1637,8 @@ class _ItemSheetState extends State<_ItemSheet> {
             value: _draft.isActive,
             onChanged: (v) => _update((_) => _with(isActive: v)),
           ),
+        const SizedBox(height: 8),
+        ..._compatibility(),
       ],
     );
   }

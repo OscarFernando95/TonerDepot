@@ -12,6 +12,18 @@ public class InventoryItemDto
     public decimal? UnitCost { get; set; }
     public int MinimumStock { get; set; }
     public bool IsActive { get; set; }
+    public bool IsUniversal { get; set; }
+    public IReadOnlyList<Guid> CompatibleModelIds { get; set; } = Array.Empty<Guid>();
+    // No es universal, no tiene modelos y ningún kit lo incluye: hoy no aparece en ningún equipo catalogado.
+    public bool NeedsCompatibility { get; set; }
+}
+
+public class CompatibilityModelDto
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public Guid BrandId { get; set; }
+    public string BrandName { get; set; } = string.Empty;
 }
 
 public class CreateInventoryItemRequest
@@ -22,6 +34,8 @@ public class CreateInventoryItemRequest
     public int? GramsPerBag { get; set; }
     public decimal? UnitCost { get; set; }
     public int MinimumStock { get; set; }
+    public bool IsUniversal { get; set; }
+    public List<Guid>? CompatibleModelIds { get; set; }
 }
 
 public class UpdateInventoryItemRequest
@@ -33,6 +47,9 @@ public class UpdateInventoryItemRequest
     public decimal? UnitCost { get; set; }
     public int MinimumStock { get; set; }
     public bool IsActive { get; set; } = true;
+    // null en cualquiera de los dos = no cambiar la compatibilidad actual.
+    public bool? IsUniversal { get; set; }
+    public List<Guid>? CompatibleModelIds { get; set; }
 }
 
 public class InventoryLocationDto
@@ -180,6 +197,9 @@ public class VisitKitItemDto
     // Saldo en la ubicación de inventario de la zona del equipo (gramos si es Revelador).
     public int Stock { get; set; }
     public int? GramsPerBag { get; set; }
+    // Solo para el técnico: el saldo está bajo el mínimo y puede pedirlo / ya lo pidió y sigue sin atender.
+    public bool CanRequest { get; set; }
+    public bool Requested { get; set; }
 }
 
 // Kit base del modelo del equipo + de dónde se descuenta.
@@ -200,6 +220,28 @@ public class PartOptionDto
     public string Category { get; set; } = string.Empty;
     public string? Unit { get; set; }
     public int Stock { get; set; }
+    public bool CanRequest { get; set; }
+    public bool Requested { get; set; }
+}
+
+public class CreatePartRequest
+{
+    public Guid ItemId { get; set; }
+    // De dónde sale la zona, igual que en el kit y la búsqueda de repuestos.
+    public Guid? AssetId { get; set; }
+    public Guid? ClientLocationId { get; set; }
+}
+
+public class PartRequestDto
+{
+    public Guid Id { get; set; }
+    public Guid TechnicianId { get; set; }
+    public string TechnicianName { get; set; } = string.Empty;
+    public Guid ItemId { get; set; }
+    public string ItemName { get; set; } = string.Empty;
+    public string LocationName { get; set; } = string.Empty;
+    public int StockAtRequest { get; set; }
+    public DateTime CreatedAt { get; set; }
 }
 
 public class RegisterTonerRequest

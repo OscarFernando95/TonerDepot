@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import * as assetBrandsApi from '../../api/assetBrands'
+import { useRealtimeUpdates } from '../../composables/useRealtime'
 import * as assetModelsApi from '../../api/assetModels'
 import * as inventoryApi from '../../api/inventory'
 import type { AssetBrandDto, AssetModelDto } from '../../api/types'
@@ -277,6 +278,8 @@ async function saveModelKit() {
     savingModelKit.value = false
   }
 }
+
+useRealtimeUpdates(['Catalog'], () => void loadAll())
 
 onMounted(async () => {
   await loadAll()

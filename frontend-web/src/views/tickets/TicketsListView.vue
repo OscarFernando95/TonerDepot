@@ -220,7 +220,7 @@ function goToDetail(ticket: ServiceTicketDto) {
 }
 
 // Se actualiza sola cuando algo cambia un ticket (asignación, check-in/out, cierre) — en cualquier pestaña o dispositivo.
-useRealtimeUpdates(['Ticket'], () => loadTickets())
+useRealtimeUpdates(['Ticket', 'Visit'], () => loadTickets())
 </script>
 
 <template>
@@ -267,9 +267,12 @@ useRealtimeUpdates(['Ticket'], () => loadTickets())
           <el-tag :type="priorityTagType(row.priority)" size="small">{{ row.priority }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="status" label="Estado" width="130">
+      <el-table-column prop="status" label="Estado" min-width="180">
         <template #default="{ row }">
-          <el-tag :type="statusTagType(row.status)" size="small">
+          <el-tag v-if="row.attendingTechnicianName" type="warning" size="small" class="attending-tag">
+            Atención en curso | {{ row.attendingTechnicianName }}
+          </el-tag>
+          <el-tag v-else :type="statusTagType(row.status)" size="small">
             {{ ServiceTicketStatusLabels[row.status] ?? row.status }}
           </el-tag>
         </template>
@@ -353,6 +356,13 @@ useRealtimeUpdates(['Ticket'], () => loadTickets())
 </template>
 
 <style scoped>
+.attending-tag {
+  height: auto;
+  white-space: normal;
+  line-height: 1.4;
+  padding-block: 0.15rem;
+}
+
 .page-header {
   display: flex;
   align-items: center;

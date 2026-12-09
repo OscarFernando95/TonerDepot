@@ -95,7 +95,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (ticker) clearInterval(ticker)
 })
-useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Zone', 'Inventory'], () => void load(true))
+useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Zone', 'Inventory', 'Asset'], () => void load(true))
 </script>
 
 <template>

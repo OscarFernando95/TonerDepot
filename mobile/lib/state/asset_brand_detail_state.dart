@@ -2,22 +2,47 @@ import 'package:flutter/foundation.dart';
 
 import '../models/asset_model.dart';
 import '../services/api_client.dart';
+import '../services/realtime_service.dart';
 import '../services/asset_model_api.dart';
 
 class AssetBrandDetailState extends ChangeNotifier {
   AssetBrandDetailState(ApiClient client, this.brandId)
-    : _api = AssetModelApi(client);
+    : _api = AssetModelApi(client) {
+    _subscribe();
+  }
 
   final AssetModelApi _api;
   final String brandId;
+
+  VoidCallback? _unsubscribe;
+  bool _disposed = false;
+
+  // Cambios del catálogo hechos desde otro dispositivo o la web: recarga sin tapar la lista.
+  void _subscribe() {
+    _unsubscribe = RealtimeService.instance.subscribe([
+      'Catalog',
+    ], (_) => load(silent: true));
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _unsubscribe?.call();
+    super.dispose();
+  }
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
 
   bool loading = false;
   bool busyWithAction = false;
   String? error;
   List<AssetModel> models = [];
 
-  Future<void> load() async {
-    loading = true;
+  Future<void> load({bool silent = false}) async {
+    if (!silent) loading = true;
     error = null;
     notifyListeners();
     try {

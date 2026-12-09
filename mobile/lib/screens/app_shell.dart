@@ -4,10 +4,14 @@ import 'package:provider/provider.dart';
 
 import '../models/role_names.dart';
 import '../router/app_destinations.dart';
+import '../services/api_client.dart';
 import '../services/biometric_login_service.dart';
+import '../services/inventory_api.dart';
 import '../state/auth_state.dart';
 import '../state/my_work_state.dart';
+import '../state/part_requests_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/blinking_dot.dart';
 import '../widgets/glass_panel.dart';
 
 /// Reemplaza a MainShell: ya no arma un IndexedStack fijo de 3 destinos —
@@ -23,10 +27,20 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
+const _technicians = 'technicians';
+
 class _AppShellState extends State<AppShell> {
   bool _bioAvailable = false;
   bool _bioEnabled = false;
   String _bioLabel = 'huella';
+  // Solo staff: pedidos de repuestos abiertos (punto en "Técnicos" y tarjetas en esa pantalla).
+  PartRequestsState? _partRequests;
+
+  @override
+  void dispose() {
+    _partRequests?.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -41,6 +55,10 @@ class _AppShellState extends State<AppShell> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         context.read<MyWorkState>().loadAll();
       });
+    }
+    if (context.read<AuthState>().hasAnyRole(RoleNames.staffRoles)) {
+      _partRequests = PartRequestsState(InventoryApi(ApiClient.instance))
+        ..load();
     }
   }
 
@@ -134,6 +152,19 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    final requests = _partRequests;
+    if (requests == null) return _buildShell(context, hasRequests: false);
+    return ChangeNotifierProvider<PartRequestsState>.value(
+      value: requests,
+      child: ListenableBuilder(
+        listenable: requests,
+        builder: (context, _) =>
+            _buildShell(context, hasRequests: requests.requests.isNotEmpty),
+      ),
+    );
+  }
+
+  Widget _buildShell(BuildContext context, {required bool hasRequests}) {
     final auth = context.watch<AuthState>();
     final currentPath = GoRouterState.of(context).matchedLocation;
     final visibleDestinations = kAppDestinations
@@ -147,6 +178,9 @@ class _AppShellState extends State<AppShell> {
             for (final name in pinnedNames)
               ...visibleDestinations.where((d) => d.name == name),
           ];
+    // Si "Técnicos" no está en la barra inferior, el aviso también va en el botón que abre el menú.
+    final dotOnMenu =
+        hasRequests && !bottomDestinations.any((d) => d.name == _technicians);
     AppDestination? current;
     for (final d in kAppDestinations) {
       if (d.path == currentPath) {
@@ -165,6 +199,15 @@ class _AppShellState extends State<AppShell> {
       drawerScrimColor: AppColors.inkPrimary.withValues(alpha: 0.12),
       appBar: GlassAppBar(
         title: current?.label ?? 'Toner',
+        leading: dotOnMenu
+            ? const Stack(
+                alignment: Alignment.center,
+                children: [
+                  DrawerButton(),
+                  Positioned(top: 12, right: 12, child: BlinkingDot()),
+                ],
+              )
+            : null,
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),
@@ -237,6 +280,7 @@ class _AppShellState extends State<AppShell> {
                             icon: destination.icon,
                             label: destination.label,
                             selected: destination.path == currentPath,
+                            dot: hasRequests && destination.name == _technicians,
                             onTap: () => _selectDestination(destination),
                           ),
                       ],
@@ -275,6 +319,7 @@ class _AppShellState extends State<AppShell> {
       bottomNavigationBar: _GlassBottomNav(
         destinations: bottomDestinations,
         currentPath: currentPath,
+        dotOn: hasRequests ? _technicians : null,
         onSelect: (d) => context.go(d.path),
       ),
     );
@@ -288,8 +333,11 @@ class _GlassBottomNav extends StatelessWidget {
     required this.destinations,
     required this.currentPath,
     required this.onSelect,
+    this.dotOn,
   });
 
+  /// Nombre del destino que lleva el punto de aviso.
+  final String? dotOn;
   final List<AppDestination> destinations;
   final String currentPath;
   final ValueChanged<AppDestination> onSelect;
@@ -309,6 +357,7 @@ class _GlassBottomNav extends StatelessWidget {
                     icon: d.icon,
                     label: d.shortLabel ?? d.label,
                     selected: d.path == currentPath,
+                    dot: d.name == dotOn,
                     onTap: () => onSelect(d),
                   ),
                 ),
@@ -326,7 +375,10 @@ class _BottomNavItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.dot = false,
   });
+
+  final bool dot;
 
   final IconData icon;
   final String label;
@@ -352,7 +404,14 @@ class _BottomNavItem extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, color: color, size: 24),
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(icon, color: color, size: 24),
+                  if (dot)
+                    const Positioned(top: -2, right: -4, child: BlinkingDot()),
+                ],
+              ),
               const SizedBox(height: 2),
               Text(
                 label,
@@ -427,7 +486,10 @@ class _DrawerItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.dot = false,
   });
+
+  final bool dot;
 
   final IconData icon;
   final String label;
@@ -436,9 +498,11 @@ class _DrawerItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: selected ? AppColors.signalBlueWash : null,
+    // Material (no Container con color): el ListTile pinta su fondo y el splash sobre el Material más cercano.
+    return Material(
+      color: selected ? AppColors.signalBlueWash : Colors.transparent,
       child: ListTile(
+        trailing: dot ? const BlinkingDot() : null,
         leading: Icon(
           icon,
           color: selected ? AppColors.signalBlueBright : AppColors.inkSecondary,

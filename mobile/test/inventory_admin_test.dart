@@ -124,6 +124,8 @@ void main() {
         'unit': null,
         'gramsPerBag': null,
         'minimumStock': 2,
+        'isUniversal': false,
+        'compatibleModelIds': <String>[],
       });
       final edit = draft.toJson(editing: true);
       expect(edit['isActive'], false);

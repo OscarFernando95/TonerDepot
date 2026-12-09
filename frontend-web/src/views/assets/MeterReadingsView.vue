@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { counterError, isCounterBelowLast, lastCounterText } from '../../composables/useCounterLimit'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import { usePagedList } from '../../composables/usePagedList'
@@ -97,7 +98,7 @@ const form = reactive({ counterValue: undefined as number | undefined, readingDa
 const tonerDialogRef = ref<InstanceType<typeof TonerDialog> | null>(null)
 
 function openToner(asset: MeterReadingAssetDto) {
-  tonerDialogRef.value?.open({ id: asset.assetId, label: `${asset.assetBrandName} ${asset.model} — ${asset.serialNumber}` })
+  tonerDialogRef.value?.open({ id: asset.assetId, label: `${asset.assetBrandName} ${asset.model} — ${asset.serialNumber}`, lastMeterReading: asset.lastMeterReading })
 }
 
 // Mantenimiento a demanda por iniciativa del técnico: elige qué va a hacer, el servidor crea la orden ya asignada a él
@@ -255,14 +256,14 @@ useRealtimeUpdates(['MeterReading', 'Asset', 'TechnicianAsset', 'Inventory', 'Te
         {{ registeringAsset.assetBrandName }} {{ registeringAsset.model }} — {{ registeringAsset.serialNumber }}
       </p>
       <el-form label-position="top">
-        <el-form-item>
+        <el-form-item :error="counterError(form.counterValue, registeringAsset?.lastMeterReading)">
           <template #label>
             Contador
             <span v-if="registeringAsset?.lastMeterReading != null" class="last-reading-hint">
               — Último: {{ registeringAsset.lastMeterReading }}
             </span>
           </template>
-          <el-input-number v-model="form.counterValue" :min="0" style="width: 100%" />
+          <el-input-number v-model="form.counterValue" :min="0" :placeholder="lastCounterText(registeringAsset?.lastMeterReading)" style="width: 100%" />
         </el-form-item>
         <el-form-item label="Fecha de la lectura (opcional, hoy por defecto)">
           <el-date-picker v-model="form.readingDate" type="date" style="width: 100%" value-format="YYYY-MM-DD" />
@@ -271,7 +272,7 @@ useRealtimeUpdates(['MeterReading', 'Asset', 'TechnicianAsset', 'Inventory', 'Te
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">Cancelar</el-button>
-        <el-button type="primary" :loading="saving" :disabled="form.counterValue === undefined" @click="handleSave">
+        <el-button type="primary" :loading="saving" :disabled="form.counterValue === undefined || isCounterBelowLast(form.counterValue, registeringAsset?.lastMeterReading)" @click="handleSave">
           Guardar
         </el-button>
       </template>

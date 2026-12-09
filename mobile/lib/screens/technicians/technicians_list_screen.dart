@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/inventory.dart';
 import '../../models/technician.dart';
 import '../../services/api_client.dart';
+import '../../state/part_requests_state.dart';
 import '../../state/technicians_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
+import '../../widgets/part_request_card.dart';
 import '../../utils/date_only.dart';
 import '../../widgets/status_chip.dart';
 import '../common/placeholder_screen.dart';
@@ -21,36 +24,76 @@ class TechniciansListScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (_) => TechniciansState(ApiClient.instance)..load(),
-      child: Consumer<TechniciansState>(
-        builder: (context, state, _) {
-          if (state.loading && state.technicians.isEmpty) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (state.error != null && state.technicians.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  state.error!,
-                  style: const TextStyle(color: AppColors.signalRed),
-                  textAlign: TextAlign.center,
+      child: Consumer2<TechniciansState, PartRequestsState>(
+        builder: (context, state, requests, _) {
+          final hasRequests =
+              requests.requests.isNotEmpty || requests.error != null;
+          if (!hasRequests) {
+            if (state.loading && state.technicians.isEmpty) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (state.error != null && state.technicians.isEmpty) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    state.error!,
+                    style: const TextStyle(color: AppColors.signalRed),
+                    textAlign: TextAlign.center,
+                  ),
                 ),
+              );
+            }
+            if (state.technicians.isEmpty) {
+              return const PlaceholderScreen(
+                title: 'Sin técnicos',
+                message: 'No hay técnicos registrados.',
+              );
+            }
+          }
+          final grouped = groupPartRequests(
+            requests.requests,
+            state.technicians.map((t) => t.id),
+          );
+          Widget card(PartRequest r) => PartRequestCard(
+            key: ValueKey(r.id),
+            request: r,
+            onAttend: () => requests.attend(r.id),
+          );
+          final children = <Widget>[
+            if (requests.error != null)
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      requests.error!,
+                      style: const TextStyle(color: AppColors.signalRed),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: requests.load,
+                    child: const Text('Reintentar'),
+                  ),
+                ],
               ),
-            );
-          }
-          if (state.technicians.isEmpty) {
-            return const PlaceholderScreen(
-              title: 'Sin técnicos',
-              message: 'No hay técnicos registrados.',
-            );
-          }
+            if (state.error != null && state.technicians.isEmpty)
+              Text(
+                state.error!,
+                style: const TextStyle(color: AppColors.signalRed),
+              ),
+            ...grouped.others.map(card),
+            for (final technician in state.technicians) ...[
+              ...?grouped.byTechnician[technician.id]?.map(card),
+              _TechnicianItem(technician: technician),
+            ],
+          ];
           return RefreshIndicator(
-            onRefresh: state.load,
+            onRefresh: () => Future.wait([state.load(), requests.load()]),
             child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
-              itemCount: state.technicians.length,
-              itemBuilder: (context, index) =>
-                  _TechnicianItem(technician: state.technicians[index]),
+              itemCount: children.length,
+              itemBuilder: (context, index) => children[index],
             ),
           );
         },

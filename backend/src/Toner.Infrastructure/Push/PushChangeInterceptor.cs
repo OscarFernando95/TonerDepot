@@ -19,6 +19,7 @@ namespace Toner.Infrastructure.Push;
 //   - Al técnico de una orden de mantenimiento (o al staff si no tiene): el cliente dejó un comentario en ella.
 //   - A los técnicos de la zona: un equipo queda pendiente de instalar (lista abierta, nadie lo tiene asignado).
 //   - Al staff: un ticket queda sin asignar (el motor no encontró técnico disponible).
+//   - Al staff: un técnico pide un repuesto o tóner.
 //
 // Aquí el mensaje es genérico y los datos van solo con ids; PushNotifier le agrega el resumen operativo (cliente y
 // ciudad, criticidad, equipo y área) al enviar — ver IPushNotifier y PushDetail.
@@ -31,6 +32,7 @@ public sealed class PushChangeInterceptor : SaveChangesInterceptor
     public const string EventUnassigned = "unassigned";
     public const string EventAvailable = "available";
     public const string EventCommented = "commented";
+    public const string EventRequested = "requested";
 
     // Se resuelve al publicar y no al construir: el notificador depende de la fábrica de DbContext, y la fábrica
     // construye sus opciones con este interceptor — resolverlo en el constructor sería una dependencia circular
@@ -119,6 +121,9 @@ public sealed class PushChangeInterceptor : SaveChangesInterceptor
                     break;
                 case Asset asset:
                     CaptureInstallation(events, entry, asset);
+                    break;
+                case PartRequest partRequest when entry.State == EntityState.Added:
+                    events.Add(new("partrequest", partRequest.Id, EventRequested, null));
                     break;
                 // Solo el comentario de un cliente avisa: lo que escribe el propio técnico o el staff no es para ellos.
                 case MaintenanceOrderComment comment when entry.State == EntityState.Added
@@ -273,6 +278,7 @@ public sealed class PushChangeInterceptor : SaveChangesInterceptor
             (_, EventUnassigned) => ("Ticket sin asignar", "Hay un ticket esperando técnico."),
             ("order", EventCommented) => ("Comentario del cliente", "Un cliente escribió sobre un mantenimiento."),
             ("installation", EventAvailable) => ("Instalación disponible", "Hay un equipo pendiente de instalar en tu zona."),
+            ("partrequest", EventRequested) => ("Pedido de repuesto", "Un técnico pidió un repuesto."),
             _ => ("Toner", "Tienes novedades.")
         };
 

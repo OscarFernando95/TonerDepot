@@ -216,11 +216,13 @@ class TechnicianApi {
     required String kind,
     String? ticketId,
     String? orderId,
+    String? assetId,
   }) async => _postEvidence(
     await MultipartFile.fromFile(photo.path, filename: 'evidencia.jpg'),
     kind: kind,
     ticketId: ticketId,
     orderId: orderId,
+    assetId: assetId,
   );
 
   /// Sube la firma del cliente (PNG en memoria) como evidencia de kind 'Firma', con quién firmó.

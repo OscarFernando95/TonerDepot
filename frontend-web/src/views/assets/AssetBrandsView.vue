@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import * as assetBrandsApi from '../../api/assetBrands'
+import { useRealtimeUpdates } from '../../composables/useRealtime'
 import type { AssetBrandDto } from '../../api/types'
 
 const router = useRouter()
@@ -48,6 +49,8 @@ async function handleSave() {
 function goToDetail(brand: AssetBrandDto) {
   router.push({ name: 'asset-brand-detail', params: { id: brand.id } })
 }
+
+useRealtimeUpdates(['Catalog'], () => void loadBrands())
 
 onMounted(loadBrands)
 </script>

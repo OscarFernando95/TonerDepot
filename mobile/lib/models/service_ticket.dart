@@ -19,6 +19,8 @@ class ServiceTicket {
   final String description;
   final String
   status; // Abierto|SinAsignar|Asignado|EnProceso|Resuelto|Cerrado|Cancelado
+  /// Técnico con la visita abierta en este ticket (solo en el listado).
+  final String? attendingTechnicianName;
   final String priority; // Baja|Media|Alta|Critica
   final String? technicianId;
   final String? technicianName;
@@ -50,6 +52,7 @@ class ServiceTicket {
     required this.reportedByUserName,
     required this.description,
     required this.status,
+    this.attendingTechnicianName,
     required this.priority,
     required this.technicianId,
     required this.technicianName,
@@ -92,6 +95,7 @@ class ServiceTicket {
     reportedByUserName: json['reportedByUserName'] as String,
     description: json['description'] as String,
     status: json['status'] as String,
+    attendingTechnicianName: json['attendingTechnicianName'] as String?,
     priority: json['priority'] as String,
     technicianId: json['technicianId'] as String?,
     technicianName: json['technicianName'] as String?,

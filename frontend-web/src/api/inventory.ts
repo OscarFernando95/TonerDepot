@@ -22,9 +22,26 @@ export interface InventoryItemDto {
   unitCost: number | null
   minimumStock: number
   isActive: boolean
+  isUniversal: boolean
+  compatibleModelIds: string[]
+  // No es universal, no tiene modelos ni está en un kit: no aparece en ningún equipo catalogado.
+  needsCompatibility: boolean
+}
+
+export interface CompatibilityModelDto {
+  id: string
+  name: string
+  brandId: string
+  brandName: string
+}
+
+export function listCompatibilityModels() {
+  return http.get<CompatibilityModelDto[]>('/inventory/compatibility-models')
 }
 
 export interface InventoryItemRequest {
+  isUniversal?: boolean
+  compatibleModelIds?: string[]
   name: string
   category: InventoryCategory
   unit?: string | null
@@ -167,6 +184,9 @@ export interface VisitKitItemDto {
   // Saldo en la ubicación de inventario de la zona del equipo (gramos si es Revelador).
   stock: number
   gramsPerBag: number | null
+  // Solo true para técnicos: puede pedirlo (stock bajo el mínimo) / ya lo pidió y sigue sin atender.
+  canRequest: boolean
+  requested: boolean
 }
 
 export interface VisitKitDto {
@@ -184,6 +204,19 @@ export interface PartOptionDto {
   category: InventoryCategory
   unit: string | null
   stock: number
+  canRequest: boolean
+  requested: boolean
+}
+
+export interface PartRequestDto {
+  id: string
+  technicianId: string
+  technicianName: string
+  itemId: string
+  itemName: string
+  locationName: string
+  stockAtRequest: number
+  createdAt: string
 }
 
 export interface TonerEntryDto {
@@ -219,6 +252,23 @@ export function searchParts(params: {
     assetId: params.assetId || undefined,
     clientLocationId: params.clientLocationId || undefined
   } as never)
+}
+
+// assetId / clientLocationId: los mismos con los que se pidió el saldo, para que el servidor mire la misma ubicación.
+export function createPartRequest(request: { itemId: string; assetId?: string | null; clientLocationId?: string | null }) {
+  return http.post<PartRequestDto>('/inventory/part-requests', {
+    itemId: request.itemId,
+    assetId: request.assetId || undefined,
+    clientLocationId: request.clientLocationId || undefined
+  })
+}
+
+export function listPartRequests(params: { page?: number; pageSize?: number }) {
+  return getPaged<PartRequestDto>('/inventory/part-requests', params)
+}
+
+export function attendPartRequest(id: string) {
+  return http.post<void>(`/inventory/part-requests/${id}/attend`)
 }
 
 export function registerToner(request: {

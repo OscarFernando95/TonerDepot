@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { counterError, isCounterBelowLast, lastCounterText } from '../../composables/useCounterLimit'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Calendar, Printer, Tickets, Tools } from '@element-plus/icons-vue'
@@ -16,6 +17,7 @@ import MachineInfoPanel from '../../components/MachineInfoPanel.vue'
 import PhotoPicker from '../../components/technicians/PhotoPicker.vue'
 import SignaturePad from '../../components/technicians/SignaturePad.vue'
 import { SIGNER_NAME_MAX, SIGNER_ROLE_MAX, isSignerValid, signatureRequired } from '../../composables/useSignature'
+import { counterValueRequired, installationCounterPhotoRequired } from '../../composables/useCheckoutCounter'
 import VisitPartsPicker from '../../components/inventory/VisitPartsPicker.vue'
 import { getCurrentPosition } from '../../composables/useGeolocation'
 import { apiErrorMessage } from '../../utils/apiError'
@@ -44,6 +46,11 @@ const afterPhoto = ref<File | null>(null)
 // Foto del contador: obligatoria cuando el cierre de un ticket u orden de un equipo bajo contrato registra una
 // lectura (la respalda); opcional en tickets de clientes sin contrato (equipo sin catalogar).
 const counterPhoto = ref<File | null>(null)
+// Lo reporta VisitPartsPicker: hay un ítem de categoría Toner entre las piezas marcadas.
+const partsHaveToner = ref(false)
+// También de VisitPartsPicker: motivo por el que lo marcado no alcanza con el saldo (bloquea el check-out).
+const partsShortage = ref<string | null>(null)
+const partsPicker = ref<InstanceType<typeof VisitPartsPicker> | null>(null)
 // Firma del cliente (obligatoria con la misma condición que la foto "después"): el pad avisa si ya hay trazos.
 const signaturePad = ref<InstanceType<typeof SignaturePad> | null>(null)
 const signatureSigned = ref(false)
@@ -108,15 +115,12 @@ const activeInstallation = computed(() =>
     : null
 )
 
-// Precarga "Lectura de contador" con el último contador registrado de la máquina (órdenes e instalaciones, donde es
-// obligatorio). En tickets no: el contador es opcional ahí y precargarlo forzaría foto y una lectura que el técnico no pidió.
-watch(
-  () => activeOrder.value?.lastMeterReading ?? activeInstallation.value?.lastMeterReading ?? null,
-  (last) => {
-    checkoutForm.initialCounterValue = last ?? undefined
-  },
-  { immediate: true }
+// Último contador registrado de la máquina del servicio en curso (instalación, orden o ticket). Se muestra como texto de
+// ayuda dentro del campo "Contador" (se borra al escribir); no se precarga, así el técnico siempre digita la lectura real.
+const lastCounter = computed(
+  () => activeInstallation.value?.lastMeterReading ?? activeOrder.value?.lastMeterReading ?? activeTicket.value?.lastMeterReading
 )
+const lastCounterHint = computed(() => lastCounterText(lastCounter.value))
 
 // Ticket de un cliente externo (sin Asset catalogado) — habilita los campos opcionales del equipo.
 const isExternalTicket = computed(() => !!activeTicket.value && !activeTicket.value.assetId)
@@ -172,12 +176,23 @@ function isCounterDateDisabled(date: Date) {
   return false
 }
 
-// Obligatoria con equipo bajo contrato: órdenes siempre; tickets solo si el activo tiene contrato vigente.
+// Contador obligatorio al resolver: instalaciones y órdenes siempre; tickets solo si entre las piezas hay tóner
+// (cambio/entrega de tóner). Pausar no pide nada. El servidor aplica la misma regla.
+const counterNeeded = computed(() =>
+  counterValueRequired(checkoutForm.resolved, !!activeInstallation.value, !!activeOrder.value, !!activeTicket.value && partsHaveToner.value)
+)
+
+// Instalación resuelta: la foto del contador es siempre obligatoria (cuelga del activo, como la firma).
+const installationCounterPhotoNeeded = computed(() => installationCounterPhotoRequired(checkoutForm.resolved, !!activeInstallation.value))
+
+// Obligatoria con equipo bajo contrato: órdenes siempre; tickets solo si el activo tiene contrato vigente;
+// instalaciones resueltas siempre.
 const counterPhotoRequired = computed(
   () =>
-    (!!activeOrder.value || !!activeTicket.value?.assetUnderContract) &&
-    (checkoutForm.resolved || !!activeTicket.value) &&
-    checkoutForm.initialCounterValue != null
+    installationCounterPhotoNeeded.value ||
+    ((!!activeOrder.value || !!activeTicket.value?.assetUnderContract) &&
+      (checkoutForm.resolved || !!activeTicket.value) &&
+      checkoutForm.initialCounterValue != null)
 )
 
 // Ticket de cliente sin contrato (equipo sin catalogar, o catalogado sin contrato vigente): la foto es opcional.
@@ -186,7 +201,7 @@ const counterPhotoOptional = computed(() => !!activeTicket.value && !activeTicke
 const signatureNeeded = computed(() => signatureRequired(checkoutForm.resolved, !!activeTicket.value || !!activeOrder.value, !!activeInstallation.value))
 
 const checkoutFormValid = computed(
-  () => baseCheckoutValid.value && (!counterPhotoRequired.value || !!counterPhoto.value) && (!signatureNeeded.value || (signatureSigned.value && isSignerValid(signerName.value, signerRole.value)))
+  () => baseCheckoutValid.value && !(checkoutForm.resolved && isCounterBelowLast(checkoutForm.initialCounterValue, lastCounter.value)) && (!(activeTicket.value || activeOrder.value) || !partsShortage.value) && (!counterNeeded.value || checkoutForm.initialCounterValue != null) && (!counterPhotoRequired.value || !!counterPhoto.value) && (!signatureNeeded.value || (signatureSigned.value && isSignerValid(signerName.value, signerRole.value)))
 )
 
 const baseCheckoutValid = computed(() => {
@@ -399,11 +414,13 @@ async function doCheckOut() {
             role: signerRole.value.trim()
           })
         : null
+    // Instalación: la foto del contador cuelga del activo (sin firmante), igual que su firma.
+    const counterTarget = visitTarget ?? (activeInstallation.value ? { assetId: activeInstallation.value.assetId } : null)
     const counterEvidence =
-      (counterPhotoRequired.value || counterPhotoOptional.value) && visitTarget && counterPhoto.value
-        ? await selfApi.uploadEvidence(counterPhoto.value, 'Contador', visitTarget)
+      (counterPhotoRequired.value || counterPhotoOptional.value) && counterTarget && counterPhoto.value
+        ? await selfApi.uploadEvidence(counterPhoto.value, 'Contador', counterTarget)
         : null
-    const { data: checkOutStatus } = await selfApi.checkOut({
+    await selfApi.checkOut({
       afterEvidenceId: evidence?.data.id ?? null,
       parts: activeInstallation.value ? [] : usedParts.value,
       counterEvidenceId: counterEvidence?.data.id ?? null,
@@ -427,10 +444,6 @@ async function doCheckOut() {
     ElMessage.success(
       checkoutForm.resolved ? 'Check-out registrado. Trabajo marcado como resuelto.' : 'Check-out registrado. Puedes retomarlo más tarde.'
     )
-    // La visita ya quedó cerrada; si alguna pieza dejó el stock de la zona en negativo, se avisa para que lo repongan.
-    for (const warning of checkOutStatus.stockWarnings ?? []) {
-      ElMessage({ message: warning, type: 'warning', duration: 8000, showClose: true })
-    }
     usedParts.value = []
     checkoutForm.notes = ''
     checkoutForm.resolved = true
@@ -445,20 +458,25 @@ async function doCheckOut() {
     checkoutForm.externalAssetCounter = undefined
     afterPhoto.value = null
     counterPhoto.value = null
+    partsHaveToner.value = false
+    partsShortage.value = null
     signaturePad.value?.clear()
     signatureSigned.value = false
     signerName.value = ''
     signerRole.value = ''
     await loadAll()
   } catch (err: any) {
+    console.error('MyWorkView.doCheckOut failed', err)
     ElMessage.error(apiErrorMessage(err, 'No se pudo hacer check-out.'))
+    // Otro pudo consumir el saldo mientras tanto: se vuelve a pedir para señalar qué pieza ya no alcanza.
+    if (err.response?.status === 409) void partsPicker.value?.refreshStock()
   } finally {
     checkingOut.value = false
   }
 }
 
 onMounted(loadAll)
-useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'TechnicianAsset'], () => loadAll(true))
+useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'TechnicianAsset', 'Asset', 'Zone'], () => loadAll(true))
 </script>
 
 <template>
@@ -530,8 +548,14 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
           </el-form-item>
 
           <template v-if="activeInstallation || activeOrder || activeTicket">
-            <el-form-item :label="activeTicket ? 'Contador (opcional)' : 'Contador'">
-              <el-input-number v-model="checkoutForm.initialCounterValue" :min="0" style="width: 100%" />
+            <el-form-item :label="counterNeeded ? 'Contador *' : 'Contador (opcional)'" :error="counterError(checkoutForm.initialCounterValue, lastCounter)">
+              <el-input-number
+                v-model="checkoutForm.initialCounterValue"
+                :min="0"
+                :controls="false"
+                :placeholder="lastCounterHint"
+                style="width: 100%"
+              />
             </el-form-item>
             <el-form-item label="Fecha de la lectura (opcional, hoy por defecto)">
               <el-date-picker
@@ -605,14 +629,17 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
 
         <el-form-item v-if="activeTicket || activeOrder" label="Piezas cambiadas">
           <VisitPartsPicker
+            ref="partsPicker"
             v-model="usedParts"
+            v-model:shortage="partsShortage"
+            v-model:has-toner="partsHaveToner"
             :asset-id="visitAssetId"
             :client-location-id="visitClientLocationId"
             :include-kit="!!activeOrder?.includesConsumables"
           />
         </el-form-item>
 
-        <el-form-item v-if="counterPhotoRequired" label="Foto del contador (obligatoria)">
+        <el-form-item v-if="counterPhotoRequired" label="Foto del contador *">
           <PhotoPicker v-model="counterPhoto" />
         </el-form-item>
         <el-form-item v-else-if="counterPhotoOptional" label="Foto del contador (opcional)">

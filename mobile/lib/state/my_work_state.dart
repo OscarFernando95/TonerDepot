@@ -37,6 +37,7 @@ class MyWorkState extends ChangeNotifier {
         'Technician',
         'TechnicianAsset',
         'Asset',
+        'Zone',
       ],
       (_) {
         if (!busyWithAction) loadAll(silent: true);
@@ -226,11 +227,16 @@ class MyWorkState extends ChangeNotifier {
       );
     }
     if (counterPhoto != null) {
+      // En una instalación no hay ticket/orden: la foto del contador cuelga del activo (como la firma).
+      final installation = activeInstallation;
       final (evidenceId, _) = await _uploadAndLocate(
         counterPhoto,
         'Contador',
-        ticketId: activeTicket?.id,
-        orderId: activeTicket == null ? activeOrder?.id : null,
+        ticketId: installation == null ? activeTicket?.id : null,
+        orderId: installation == null && activeTicket == null
+            ? activeOrder?.id
+            : null,
+        assetId: installation?.assetId,
       );
       request.counterEvidenceId = evidenceId;
     }
@@ -254,6 +260,7 @@ class MyWorkState extends ChangeNotifier {
     String kind, {
     String? ticketId,
     String? orderId,
+    String? assetId,
   }) async {
     final results = await Future.wait<Object?>([
       _technicianApi.uploadEvidence(
@@ -261,6 +268,7 @@ class MyWorkState extends ChangeNotifier {
         kind: kind,
         ticketId: ticketId,
         orderId: orderId,
+        assetId: assetId,
       ),
       DeviceCapture.currentPosition(),
     ]);

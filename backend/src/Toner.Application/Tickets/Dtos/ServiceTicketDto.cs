@@ -31,6 +31,10 @@ public class ServiceTicketDto
     public string Priority { get; set; } = string.Empty;
     public Guid? TechnicianId { get; set; }
     public string? TechnicianName { get; set; }
+
+    // Primer nombre y primer apellido del técnico con la visita abierta en este ticket. Solo en el listado y nunca
+    // para el rol Cliente.
+    public string? AttendingTechnicianName { get; set; }
     public DateTime? ResolvedAt { get; set; }
     public DateTime? ClosedAt { get; set; }
 

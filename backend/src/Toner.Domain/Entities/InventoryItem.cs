@@ -22,4 +22,17 @@ public class InventoryItem : BaseEntity
 
     // Un ítem con movimientos no se borra: se desactiva para que deje de ofrecerse.
     public bool IsActive { get; set; } = true;
+
+    // Sirve para cualquier equipo. Si es false, solo se ofrece en los modelos de InventoryItemModel o cuyo kit lo incluye.
+    public bool IsUniversal { get; set; }
+}
+
+// Modelo de equipo con el que es compatible un ítem (un tóner o repuesto puede servir para varios).
+public class InventoryItemModel : BaseEntity
+{
+    public Guid InventoryItemId { get; set; }
+    public InventoryItem InventoryItem { get; set; } = null!;
+
+    public Guid AssetModelId { get; set; }
+    public AssetModel AssetModel { get; set; } = null!;
 }

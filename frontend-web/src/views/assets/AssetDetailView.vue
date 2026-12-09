@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { counterError, isCounterBelowLast, lastCounterText } from '../../composables/useCounterLimit'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import { useRoute, useRouter } from 'vue-router'
@@ -295,7 +296,7 @@ useRealtimeUpdates(['Asset', 'MeterReading', 'Contract'], (e) => { if (e.entity 
           <el-button
             v-if="asset.lifecycleStatus === 'Instalado'"
             plain
-            @click="tonerDialogRef?.open({ id: asset.id, label: `${asset.assetBrandName} ${asset.model} — ${asset.serialNumber}` })"
+            @click="tonerDialogRef?.open({ id: asset.id, label: `${asset.assetBrandName} ${asset.model} — ${asset.serialNumber}`, lastMeterReading: asset.lastMeterReading })"
           >
             Tóner
           </el-button>
@@ -396,17 +397,17 @@ useRealtimeUpdates(['Asset', 'MeterReading', 'Contract'], (e) => { if (e.entity 
 
     <el-dialog v-model="readingDialogVisible" title="Registrar lectura" width="360px">
       <el-form label-position="top">
-        <el-form-item>
+        <el-form-item :error="counterError(readingForm.counterValue, asset?.lastMeterReading)">
           <template #label>
             Valor del contador
             <span v-if="asset?.lastMeterReading != null" class="last-reading-hint"> — Último: {{ asset.lastMeterReading }}</span>
           </template>
-          <el-input-number v-model="readingForm.counterValue" :min="0" style="width: 100%" />
+          <el-input-number v-model="readingForm.counterValue" :min="0" :placeholder="lastCounterText(asset?.lastMeterReading)" style="width: 100%" />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="readingDialogVisible = false">Cancelar</el-button>
-        <el-button type="primary" :loading="savingReading" @click="saveReading">Guardar</el-button>
+        <el-button type="primary" :loading="savingReading" :disabled="readingForm.counterValue === undefined || isCounterBelowLast(readingForm.counterValue, asset?.lastMeterReading)" @click="saveReading">Guardar</el-button>
       </template>
     </el-dialog>
   </div>

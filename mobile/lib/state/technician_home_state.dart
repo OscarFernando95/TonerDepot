@@ -16,6 +16,7 @@ class TechnicianHomeState extends ChangeNotifier {
       'Technician',
       'Zone',
       'Inventory',
+      'Asset',
     ], (_) => load(silent: true));
   }
 

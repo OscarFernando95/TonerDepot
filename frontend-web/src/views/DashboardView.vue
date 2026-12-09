@@ -104,7 +104,7 @@ onMounted(() => {
 // El dashboard es agregados (SLA, MTTR, utilización): no vale la pena recalcular en cada ticket que
 // cambia, así que se espacía un poco.
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
-useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit'], () => {
+useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Asset', 'Contract', 'Technician'], () => {
   if (!isStaff.value) return
   if (refreshTimer) clearTimeout(refreshTimer)
   refreshTimer = setTimeout(loadSummary, 3000)

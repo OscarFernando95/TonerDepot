@@ -175,7 +175,7 @@ async function backfill() {
   }
 }
 
-useRealtimeUpdates(['Schedule'], () => loadData())
+useRealtimeUpdates(['Schedule', 'Contract', 'MaintenanceOrder'], () => loadData())
 </script>
 
 <template>

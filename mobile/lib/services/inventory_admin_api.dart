@@ -42,6 +42,16 @@ class InventoryAdminApi {
     );
   });
 
+  Future<List<CompatibilityModel>> listCompatibilityModels() =>
+      _guard('listCompatibilityModels', () async {
+        final response = await _client.dio.get(
+          '/inventory/compatibility-models',
+        );
+        return (response.data as List<dynamic>)
+            .map((e) => CompatibilityModel.fromJson(e as Map<String, dynamic>))
+            .toList();
+      });
+
   Future<InventoryItem> createItem(ItemDraft draft) =>
       _guard('createItem', () async {
         final response = await _client.dio.post(

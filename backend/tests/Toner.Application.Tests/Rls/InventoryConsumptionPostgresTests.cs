@@ -64,7 +64,7 @@ public class InventoryConsumptionPostgresTests
         {
             await using var db = OwnerContext();
             var mainId = (await db.InventoryLocations.FirstAsync(l => l.Kind == InventoryLocationKind.Principal)).Id;
-            var item = new InventoryItem { Name = itemName, Category = InventoryCategory.Repuesto };
+            var item = new InventoryItem { Name = itemName, Category = InventoryCategory.Repuesto, IsUniversal = true };
             db.Add(item);
             db.InventoryMovements.AddRange(
                 new InventoryMovement { InventoryItemId = item.Id, InventoryLocationId = mainId, Type = InventoryMovementType.Entrada, Delta = 10 },
@@ -106,7 +106,7 @@ public class InventoryConsumptionPostgresTests
             await using var db = OwnerContext();
             var service = new InventoryConsumptionService(db, new BaseKitService(db), new PostgresStockLock(db), new MeterReadingRecorder(db, new MaintenanceScheduleEngine(db), TestAssignment.Create(db)));
             var staff = new RequestingUser(RlsFixture.FixtureUserId, RoleNames.Administrador, null, null);
-            var toner = new InventoryItem { Name = tonerName, Category = InventoryCategory.Toner };
+            var toner = new InventoryItem { Name = tonerName, Category = InventoryCategory.Toner, IsUniversal = true };
             db.Add(toner);
             await db.SaveChangesAsync();
 

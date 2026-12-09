@@ -16,7 +16,7 @@ class MaintenanceSchedulesState extends ChangeNotifier {
       _contractApi = ContractApi(client) {
     // Cambios hechos desde otro usuario/dispositivo (o un resync tras reconexión): recarga silenciosa.
     _unsubscribe = RealtimeService.instance.subscribe(
-      ['Schedule', 'Contract'],
+      ['Schedule', 'Contract', 'MaintenanceOrder'],
       (e) {
         if (busyWithAction || loadingMore) return;
         load(silent: true);

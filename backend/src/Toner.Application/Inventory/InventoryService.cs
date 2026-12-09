@@ -47,14 +47,17 @@ public class InventoryService : IInventoryService
             query = query.Where(i => i.Name.ToLower().Contains(term));
         }
 
-        return await query
+        var result = await query
             .OrderBy(i => i.Name)
             .Select(i => new InventoryItemDto
             {
                 Id = i.Id, Name = i.Name, Category = i.Category.ToString(), Unit = i.Unit, GramsPerBag = i.GramsPerBag,
-                UnitCost = i.UnitCost, MinimumStock = i.MinimumStock, IsActive = i.IsActive
+                UnitCost = i.UnitCost, MinimumStock = i.MinimumStock, IsActive = i.IsActive, IsUniversal = i.IsUniversal
             })
             .ToOffsetPageAsync(page, pageSize, cancellationToken);
+
+        await FillCompatibilityAsync(result.Items, cancellationToken);
+        return result;
     }
 
     public async Task<InventoryItemDto> CreateItemAsync(CreateInventoryItemRequest request, CancellationToken cancellationToken = default)
@@ -69,13 +72,15 @@ public class InventoryService : IInventoryService
             Unit = string.IsNullOrWhiteSpace(request.Unit) ? null : request.Unit.Trim(),
             GramsPerBag = request.GramsPerBag,
             UnitCost = request.UnitCost,
-            MinimumStock = request.MinimumStock
+            MinimumStock = request.MinimumStock,
+            IsUniversal = request.IsUniversal
         };
         ApplyRevealerRules(item);
         _db.InventoryItems.Add(item);
+        await PrepareCompatibilityAsync(item, request.CompatibleModelIds, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
 
-        return ToDto(item);
+        return await WithCompatibilityAsync(item, cancellationToken);
     }
 
     public async Task<InventoryItemDto> UpdateItemAsync(Guid id, UpdateInventoryItemRequest request, CancellationToken cancellationToken = default)
@@ -104,9 +109,11 @@ public class InventoryService : IInventoryService
         item.UnitCost = request.UnitCost;
         item.MinimumStock = request.MinimumStock;
         item.IsActive = request.IsActive;
+        item.IsUniversal = request.IsUniversal ?? item.IsUniversal;
+        await PrepareCompatibilityAsync(item, request.CompatibleModelIds, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
 
-        return ToDto(item);
+        return await WithCompatibilityAsync(item, cancellationToken);
     }
 
     // ── Ubicaciones ──────────────────────────────────────────────────────────────────────────────
@@ -412,6 +419,64 @@ public class InventoryService : IInventoryService
     private static InventoryItemDto ToDto(InventoryItem i) => new()
     {
         Id = i.Id, Name = i.Name, Category = i.Category.ToString(), Unit = i.Unit, GramsPerBag = i.GramsPerBag,
-        UnitCost = i.UnitCost, MinimumStock = i.MinimumStock, IsActive = i.IsActive
+        UnitCost = i.UnitCost, MinimumStock = i.MinimumStock, IsActive = i.IsActive, IsUniversal = i.IsUniversal
     };
+
+    public async Task<IReadOnlyList<CompatibilityModelDto>> ListCompatibilityModelsAsync(CancellationToken cancellationToken = default) =>
+        await _db.AssetModels
+            .OrderBy(m => m.AssetBrand.Name).ThenBy(m => m.Name)
+            .Select(m => new CompatibilityModelDto { Id = m.Id, Name = m.Name, BrandId = m.AssetBrandId, BrandName = m.AssetBrand.Name })
+            .ToListAsync(cancellationToken);
+
+    // Deja la lista de modelos del ítem igual a la pedida, sin guardar (lo hace quien llama). Un ítem universal no
+    // conserva lista; modelIds null = no tocarla.
+    private async Task PrepareCompatibilityAsync(InventoryItem item, List<Guid>? modelIds, CancellationToken cancellationToken)
+    {
+        if (modelIds is null && !item.IsUniversal)
+        {
+            return;
+        }
+
+        var wanted = item.IsUniversal ? new HashSet<Guid>() : modelIds!.ToHashSet();
+        if (wanted.Count > 0 && await _db.AssetModels.CountAsync(m => wanted.Contains(m.Id), cancellationToken) != wanted.Count)
+        {
+            throw new ConflictException("Alguno de los modelos elegidos ya no existe. Actualiza la lista e inténtalo de nuevo.");
+        }
+
+        var current = await _db.InventoryItemModels.Where(l => l.InventoryItemId == item.Id).ToListAsync(cancellationToken);
+        _db.InventoryItemModels.RemoveRange(current.Where(l => !wanted.Contains(l.AssetModelId)));
+        _db.InventoryItemModels.AddRange(wanted
+            .Where(id => current.All(l => l.AssetModelId != id))
+            .Select(id => new InventoryItemModel { InventoryItemId = item.Id, AssetModelId = id }));
+    }
+
+    private async Task<InventoryItemDto> WithCompatibilityAsync(InventoryItem item, CancellationToken cancellationToken)
+    {
+        var dto = ToDto(item);
+        await FillCompatibilityAsync(new[] { dto }, cancellationToken);
+        return dto;
+    }
+
+    private async Task FillCompatibilityAsync(IReadOnlyList<InventoryItemDto> items, CancellationToken cancellationToken)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        var ids = items.Select(i => i.Id).ToList();
+        var links = await _db.InventoryItemModels
+            .Where(l => ids.Contains(l.InventoryItemId))
+            .Select(l => new { l.InventoryItemId, l.AssetModelId })
+            .ToListAsync(cancellationToken);
+        var inKit = (await _db.BrandBaseItems.Where(b => ids.Contains(b.InventoryItemId)).Select(b => b.InventoryItemId).ToListAsync(cancellationToken))
+            .Concat(await _db.ModelBaseItems.Where(m => !m.Excluded && ids.Contains(m.InventoryItemId)).Select(m => m.InventoryItemId).ToListAsync(cancellationToken))
+            .ToHashSet();
+
+        foreach (var item in items)
+        {
+            item.CompatibleModelIds = links.Where(l => l.InventoryItemId == item.Id).Select(l => l.AssetModelId).ToList();
+            item.NeedsCompatibility = !item.IsUniversal && item.CompatibleModelIds.Count == 0 && !inKit.Contains(item.Id);
+        }
+    }
 }

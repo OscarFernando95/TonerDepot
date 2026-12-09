@@ -11,7 +11,7 @@ import '../services/ticket_api.dart';
 class TicketsListState extends ChangeNotifier {
   TicketsListState(ApiClient client) : _api = TicketApi(client) {
     // Cambios hechos desde otro usuario/dispositivo (o un resync tras reconexión): recarga silenciosa.
-    _unsubscribe = RealtimeService.instance.subscribe(['Ticket'], (e) {
+    _unsubscribe = RealtimeService.instance.subscribe(['Ticket', 'Visit'], (e) {
       load(silent: true);
     });
   }

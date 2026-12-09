@@ -141,11 +141,11 @@ void main() {
   });
 
   group('PartsSelection', () {
-    test('kit: todo marcado con cantidades por defecto', () {
+    test('kit: marcado con la cantidad por defecto, recortada al saldo', () {
       final s = PartsSelection()..setKit(_kit());
       expect(s.toUsedParts(), const [
         UsedPart(itemId: 'fusor', quantity: 1),
-        UsedPart(itemId: 'presor', quantity: 2),
+        UsedPart(itemId: 'presor', quantity: 1),
         UsedPart(itemId: 'cilindro', quantity: 1),
       ]);
     });
@@ -176,7 +176,7 @@ void main() {
           itemId: 'rodillo',
           name: 'Rodillo',
           category: 'Repuesto',
-          stock: 0,
+          stock: 2,
         ),
       );
       s.addExtra(
@@ -184,7 +184,7 @@ void main() {
           itemId: 'rodillo',
           name: 'Rodillo',
           category: 'Repuesto',
-          stock: 0,
+          stock: 2,
         ),
       );
       expect(s.extras, hasLength(2));
@@ -214,15 +214,21 @@ void main() {
       expect(s.toUsedParts(), const [UsedPart(itemId: 'x', quantity: 1)]);
     });
 
-    test('kitItemShort: solo si está marcada y el saldo no alcanza', () {
+    test('la cantidad del kit se recorta al saldo y no queda corta', () {
       final s = PartsSelection()..setKit(_kit());
-      final presor = _kit().items[1]; // cantidad 2, stock 1
-      expect(s.kitItemShort(presor), isTrue);
-      s.setQuantity('presor', 1);
-      expect(s.kitItemShort(presor), isFalse);
-      s.setQuantity('presor', 2);
-      s.toggle('presor', false);
-      expect(s.kitItemShort(presor), isFalse);
+      final fusor = _kit().items[0]; // cantidad 1, stock 5
+      s.setQuantity('fusor', 9);
+      expect(s.quantityOf('fusor'), 5);
+      expect(s.kitItemShort(fusor), isFalse);
+      s.addExtra(
+        const PartOption(
+          itemId: 'x',
+          name: 'X',
+          category: 'Repuesto',
+          stock: 1,
+        ),
+      );
+      expect(s.shortages, isEmpty);
     });
   });
 

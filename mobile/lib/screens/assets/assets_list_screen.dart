@@ -228,9 +228,18 @@ class _AssetItem extends StatelessWidget {
                   ),
                 ),
               ),
-              StatusChip.assetLifecycle(asset.lifecycleStatus),
+              if (asset.installingTechnicianName == null)
+                StatusChip.assetLifecycle(asset.lifecycleStatus),
             ],
           ),
+          if (asset.installingTechnicianName != null)
+            Text(
+              'Instalación en curso | ${asset.installingTechnicianName}',
+              style: const TextStyle(
+                color: AppColors.signalBlue,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           const SizedBox(height: 4),
           Text(
             'Serie: ${asset.serialNumber}',
