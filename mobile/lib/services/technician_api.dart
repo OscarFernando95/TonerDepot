@@ -71,6 +71,9 @@ class CheckOutRequest {
   /// Foto del contador ya subida: obligatoria al completar una orden (respalda la lectura).
   String? counterEvidenceId;
 
+  /// Firma del cliente ya subida (kind 'Firma'): obligatoria al resolver un ticket u orden.
+  String? signatureEvidenceId;
+
   CheckOutRequest({
     required this.resolved,
     this.notes,
@@ -87,6 +90,7 @@ class CheckOutRequest {
     this.position,
     this.afterEvidenceId,
     this.counterEvidenceId,
+    this.signatureEvidenceId,
   });
 
   Map<String, dynamic> toJson() => {
@@ -109,6 +113,7 @@ class CheckOutRequest {
     },
     if (afterEvidenceId != null) 'afterEvidenceId': afterEvidenceId,
     if (counterEvidenceId != null) 'counterEvidenceId': counterEvidenceId,
+    if (signatureEvidenceId != null) 'signatureEvidenceId': signatureEvidenceId,
   };
 }
 
@@ -211,16 +216,56 @@ class TechnicianApi {
     required String kind,
     String? ticketId,
     String? orderId,
+    String? assetId,
+  }) async => _postEvidence(
+    await MultipartFile.fromFile(photo.path, filename: 'evidencia.jpg'),
+    kind: kind,
+    ticketId: ticketId,
+    orderId: orderId,
+    assetId: assetId,
+  );
+
+  /// Sube la firma del cliente (PNG en memoria) como evidencia de kind 'Firma', con quién firmó.
+  /// El destino es exactamente uno: ticket, orden o (instalaciones) activo.
+  Future<String> uploadSignature(
+    Uint8List png, {
+    required String signerName,
+    required String signerRole,
+    String? ticketId,
+    String? orderId,
+    String? assetId,
+  }) async => _postEvidence(
+    MultipartFile.fromBytes(
+      png,
+      filename: 'firma.png',
+      contentType: DioMediaType('image', 'png'),
+    ),
+    kind: 'Firma',
+    ticketId: ticketId,
+    orderId: orderId,
+    assetId: assetId,
+    signerName: signerName,
+    signerRole: signerRole,
+  );
+
+  Future<String> _postEvidence(
+    MultipartFile file, {
+    required String kind,
+    String? ticketId,
+    String? orderId,
+    String? assetId,
+    String? signerName,
+    String? signerRole,
   }) async {
     try {
       final form = FormData.fromMap({
-        'file': await MultipartFile.fromFile(
-          photo.path,
-          filename: 'evidencia.jpg',
-        ),
+        'file': file,
         'kind': kind,
         'ticketId': ?ticketId,
         'orderId': ?orderId,
+        'assetId': ?assetId,
+        'signerName': ?signerName,
+        'signerRole': ?signerRole,
       });
       final response = await _client.dio.post(
         '/technicians/me/evidence',

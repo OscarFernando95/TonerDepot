@@ -33,9 +33,35 @@ class MyMaintenanceState extends ChangeNotifier {
   /// Abiertas primero (la más próxima arriba) y luego las cerradas.
   List<MaintenanceOrder> orders = [];
 
-  List<MaintenanceOrder> get upcoming => orders.where((o) => o.isOpen).toList();
+  // Búsqueda y filtro de estado en el teléfono (como MyMaintenanceView.vue): se cargan todas las páginas y se filtra aquí.
+  String search = '';
+  String? statusFilter;
+
+  bool get hasFilters => search.trim().isNotEmpty || statusFilter != null;
+
+  List<MaintenanceOrder> get filtered =>
+      filterClientOrders(orders, search: search, status: statusFilter);
+
+  List<MaintenanceOrder> get upcoming =>
+      filtered.where((o) => o.isOpen).toList();
   List<MaintenanceOrder> get finished =>
-      orders.where((o) => !o.isOpen).toList();
+      filtered.where((o) => !o.isOpen).toList();
+
+  void setSearch(String value) {
+    search = value;
+    notifyListeners();
+  }
+
+  void setStatusFilter(String? value) {
+    statusFilter = value;
+    notifyListeners();
+  }
+
+  void clearFilters() {
+    search = '';
+    statusFilter = null;
+    notifyListeners();
+  }
 
   Future<void> load({bool silent = false}) async {
     if (!silent) {
@@ -44,7 +70,7 @@ class MyMaintenanceState extends ChangeNotifier {
       notifyListeners();
     }
     try {
-      orders = MaintenanceOrder.sortForClient(await _api.list());
+      orders = MaintenanceOrder.sortForClient(await _api.listAll());
     } catch (e, st) {
       debugPrint('MyMaintenanceState.load failed: $e\n$st');
       if (!silent) {

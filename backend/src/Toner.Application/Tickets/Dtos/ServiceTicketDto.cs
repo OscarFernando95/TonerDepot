@@ -13,8 +13,14 @@ public class ServiceTicketDto
     public string? AssetModel { get; set; }
     public string? AssetSerialNumber { get; set; }
 
+    // Área donde está la máquina dentro de la sede.
+    public string? AssetArea { get; set; }
+
     // El activo tiene hoy un contrato vigente: de eso depende que la foto del contador sea obligatoria al cerrar.
     public bool AssetUnderContract { get; set; }
+
+    // Última lectura de contador del activo: precarga el campo de contador del check-out.
+    public long? LastMeterReading { get; set; }
     public string? ExternalAssetBrand { get; set; }
     public string? ExternalAssetModel { get; set; }
     public long? ExternalAssetCounter { get; set; }
@@ -25,6 +31,10 @@ public class ServiceTicketDto
     public string Priority { get; set; } = string.Empty;
     public Guid? TechnicianId { get; set; }
     public string? TechnicianName { get; set; }
+
+    // Primer nombre y primer apellido del técnico con la visita abierta en este ticket. Solo en el listado y nunca
+    // para el rol Cliente.
+    public string? AttendingTechnicianName { get; set; }
     public DateTime? ResolvedAt { get; set; }
     public DateTime? ClosedAt { get; set; }
 

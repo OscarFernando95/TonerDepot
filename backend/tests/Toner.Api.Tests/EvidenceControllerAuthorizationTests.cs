@@ -45,7 +45,7 @@ public class EvidenceControllerAuthorizationTests
         var service = new FakeEvidenceService();
         var controller = BuildController(service, RoleNames.Tecnico, technicianId);
 
-        await Assert.ThrowsAsync<ForbiddenException>(() => controller.List(null, null, CancellationToken.None));
+        await Assert.ThrowsAsync<ForbiddenException>(() => controller.List(null, null, null, CancellationToken.None));
 
         Assert.Equal(0, service.Calls);
     }
@@ -68,7 +68,7 @@ public class EvidenceControllerAuthorizationTests
         var technicianId = Guid.NewGuid();
         var controller = BuildController(service, RoleNames.Tecnico, technicianId.ToString());
 
-        await controller.List(null, null, CancellationToken.None);
+        await controller.List(null, null, null, CancellationToken.None);
 
         Assert.Equal(technicianId, service.LastRequesterTechnicianId);
     }
@@ -79,7 +79,7 @@ public class EvidenceControllerAuthorizationTests
         var service = new FakeEvidenceService();
         var controller = BuildController(service, RoleNames.Coordinador, technicianId: null);
 
-        await controller.List(null, null, CancellationToken.None);
+        await controller.List(null, null, null, CancellationToken.None);
 
         Assert.Equal(1, service.Calls);
         Assert.Null(service.LastRequesterTechnicianId);
@@ -90,10 +90,10 @@ public class EvidenceControllerAuthorizationTests
         public int Calls { get; private set; }
         public Guid? LastRequesterTechnicianId { get; private set; }
 
-        public Task<EvidenceDto> UploadAsync(Guid technicianId, EvidenceKind kind, Guid? serviceTicketId, Guid? maintenanceOrderId, Stream content, CancellationToken cancellationToken = default) =>
+        public Task<EvidenceDto> UploadAsync(Guid technicianId, EvidenceKind kind, Guid? serviceTicketId, Guid? maintenanceOrderId, Guid? assetId, Stream content, string? signerName = null, string? signerRole = null, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public Task<IReadOnlyList<EvidenceDto>> ListAsync(Guid? serviceTicketId, Guid? maintenanceOrderId, Guid? requesterTechnicianId, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<EvidenceDto>> ListAsync(Guid? serviceTicketId, Guid? maintenanceOrderId, Guid? assetId, Guid? requesterTechnicianId, CancellationToken cancellationToken = default)
         {
             Calls++;
             LastRequesterTechnicianId = requesterTechnicianId;

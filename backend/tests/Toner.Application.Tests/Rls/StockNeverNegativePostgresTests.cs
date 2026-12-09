@@ -80,7 +80,7 @@ public class StockNeverNegativePostgresTests
                 // El municipio del fixture no tiene zona: el consumo sale de la bodega principal.
                 mainId = (await owner.InventoryLocations.FirstAsync(l => l.Kind == InventoryLocationKind.Principal)).Id;
                 var role = await owner.Roles.FirstAsync(r => r.Name == RoleNames.Tecnico);
-                var item = new InventoryItem { Name = marker, Category = InventoryCategory.Repuesto };
+                var item = new InventoryItem { Name = marker, Category = InventoryCategory.Repuesto, IsUniversal = true };
                 owner.Add(item);
                 itemId = item.Id;
                 for (var i = 0; i < 2; i++)

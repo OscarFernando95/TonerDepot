@@ -1,12 +1,13 @@
 import { http } from './http'
 import { getPaged } from './paging'
 
-export type InventoryCategory = 'ConsumibleBase' | 'Repuesto' | 'Toner'
+export type InventoryCategory = 'ConsumibleBase' | 'Repuesto' | 'Toner' | 'Revelador'
 
 export const InventoryCategoryLabels: Record<InventoryCategory, string> = {
   ConsumibleBase: 'Consumible base',
   Repuesto: 'Repuesto',
-  Toner: 'Tóner'
+  Toner: 'Tóner',
+  Revelador: 'Revelador (gramos)'
 }
 
 export const InventoryCategories = Object.keys(InventoryCategoryLabels) as InventoryCategory[]
@@ -16,15 +17,35 @@ export interface InventoryItemDto {
   name: string
   category: InventoryCategory
   unit: string | null
+  // Solo Revelador: gramos por bolsa. Su saldo, mínimo y kit se expresan en gramos.
+  gramsPerBag: number | null
   unitCost: number | null
   minimumStock: number
   isActive: boolean
+  isUniversal: boolean
+  compatibleModelIds: string[]
+  // No es universal, no tiene modelos ni está en un kit: no aparece en ningún equipo catalogado.
+  needsCompatibility: boolean
+}
+
+export interface CompatibilityModelDto {
+  id: string
+  name: string
+  brandId: string
+  brandName: string
+}
+
+export function listCompatibilityModels() {
+  return http.get<CompatibilityModelDto[]>('/inventory/compatibility-models')
 }
 
 export interface InventoryItemRequest {
+  isUniversal?: boolean
+  compatibleModelIds?: string[]
   name: string
   category: InventoryCategory
   unit?: string | null
+  gramsPerBag?: number | null
   unitCost?: number | null
   minimumStock: number
   isActive?: boolean
@@ -47,6 +68,7 @@ export interface StockRowDto {
   locationId: string
   locationName: string
   quantity: number
+  gramsPerBag: number | null
   minimumStock: number
   isLow: boolean
 }
@@ -59,6 +81,7 @@ export interface InventoryMovementDto {
   locationName: string
   type: 'Entrada' | 'TraspasoSalida' | 'TraspasoEntrada' | 'Consumo' | 'Ajuste'
   delta: number
+  gramsPerBag: number | null
   notes: string | null
   createdByUserName: string | null
   occurredAt: string
@@ -77,7 +100,9 @@ export interface BaseKitItemDto {
   itemName: string
   category: InventoryCategory
   groupName: string
+  // Para un Revelador son gramos por cambio.
   quantity: number
+  gramsPerBag: number | null
 }
 
 export interface ModelKitItemDto extends BaseKitItemDto {
@@ -156,8 +181,12 @@ export interface VisitKitItemDto {
   category: InventoryCategory
   groupName: string
   quantity: number
-  // Saldo en la ubicación de inventario de la zona del equipo.
+  // Saldo en la ubicación de inventario de la zona del equipo (gramos si es Revelador).
   stock: number
+  gramsPerBag: number | null
+  // Solo true para técnicos: puede pedirlo (stock bajo el mínimo) / ya lo pidió y sigue sin atender.
+  canRequest: boolean
+  requested: boolean
 }
 
 export interface VisitKitDto {
@@ -175,6 +204,19 @@ export interface PartOptionDto {
   category: InventoryCategory
   unit: string | null
   stock: number
+  canRequest: boolean
+  requested: boolean
+}
+
+export interface PartRequestDto {
+  id: string
+  technicianId: string
+  technicianName: string
+  itemId: string
+  itemName: string
+  locationName: string
+  stockAtRequest: number
+  createdAt: string
 }
 
 export interface TonerEntryDto {
@@ -210,6 +252,23 @@ export function searchParts(params: {
     assetId: params.assetId || undefined,
     clientLocationId: params.clientLocationId || undefined
   } as never)
+}
+
+// assetId / clientLocationId: los mismos con los que se pidió el saldo, para que el servidor mire la misma ubicación.
+export function createPartRequest(request: { itemId: string; assetId?: string | null; clientLocationId?: string | null }) {
+  return http.post<PartRequestDto>('/inventory/part-requests', {
+    itemId: request.itemId,
+    assetId: request.assetId || undefined,
+    clientLocationId: request.clientLocationId || undefined
+  })
+}
+
+export function listPartRequests(params: { page?: number; pageSize?: number }) {
+  return getPaged<PartRequestDto>('/inventory/part-requests', params)
+}
+
+export function attendPartRequest(id: string) {
+  return http.post<void>(`/inventory/part-requests/${id}/attend`)
 }
 
 export function registerToner(request: {

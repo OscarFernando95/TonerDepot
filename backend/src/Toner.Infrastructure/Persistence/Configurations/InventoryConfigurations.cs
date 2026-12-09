@@ -17,6 +17,7 @@ public class InventoryItemConfiguration : IEntityTypeConfiguration<InventoryItem
         builder.Property(i => i.Name).IsRequired().HasMaxLength(150);
         builder.HasIndex(i => i.Name).IsUnique();
         builder.Property(i => i.Category).HasConversion<string>().HasMaxLength(20);
+        builder.Property(i => i.GramsPerBag);
         builder.Property(i => i.Unit).HasMaxLength(30);
         builder.Property(i => i.UnitCost).HasPrecision(14, 2);
     }
@@ -95,5 +96,34 @@ public class ModelBaseItemConfiguration : IEntityTypeConfiguration<ModelBaseItem
 
         builder.HasOne(m => m.AssetModel).WithMany().HasForeignKey(m => m.AssetModelId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(m => m.InventoryItem).WithMany().HasForeignKey(m => m.InventoryItemId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class InventoryItemModelConfiguration : IEntityTypeConfiguration<InventoryItemModel>
+{
+    public void Configure(EntityTypeBuilder<InventoryItemModel> builder)
+    {
+        builder.ConfigureBaseEntity();
+        builder.ToTable("InventoryItemModels");
+        builder.HasIndex(l => new { l.InventoryItemId, l.AssetModelId }).IsUnique();
+        builder.HasOne(l => l.InventoryItem).WithMany().HasForeignKey(l => l.InventoryItemId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(l => l.AssetModel).WithMany().HasForeignKey(l => l.AssetModelId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class PartRequestConfiguration : IEntityTypeConfiguration<PartRequest>
+{
+    public void Configure(EntityTypeBuilder<PartRequest> builder)
+    {
+        builder.ConfigureBaseEntity();
+        builder.ToTable("PartRequests");
+
+        // A lo sumo un pedido abierto por técnico e ítem: tocar dos veces el botón no duplica el aviso.
+        builder.HasIndex(r => new { r.TechnicianId, r.InventoryItemId }).IsUnique().HasFilter("\"AttendedAt\" IS NULL");
+        builder.HasIndex(r => r.CreatedAt);
+
+        builder.HasOne(r => r.Technician).WithMany().HasForeignKey(r => r.TechnicianId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(r => r.InventoryItem).WithMany().HasForeignKey(r => r.InventoryItemId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(r => r.InventoryLocation).WithMany().HasForeignKey(r => r.InventoryLocationId).OnDelete(DeleteBehavior.Restrict);
     }
 }

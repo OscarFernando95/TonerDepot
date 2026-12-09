@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { ArrowRight, ChatDotRound, Download, Printer, Refresh, Tickets, Tools, Warning } from '@element-plus/icons-vue'
 import * as clientPortalApi from '../../api/clientPortal'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import type { ClientHomeDto } from '../../api/types'
 import LaneStatus from '../board/LaneStatus.vue'
+import ClientTicketDialog from './ClientTicketDialog.vue'
 import {
   HOME_MAX_INSTALLATIONS,
   HOME_MAX_MAINTENANCE,
@@ -34,7 +35,7 @@ import {
 // Inicio del Cliente: cuatro tarjetas (tickets, mantenimientos, instalaciones y máquinas) que cuentan el estado de su
 // servicio de un vistazo. Cada tarjeta entera es un enlace a su sección (enlace "estirado" en el título) y las filas
 // dentro de ella llevan a su propio detalle. Un solo llamado (GET /client-portal/home); se refresca solo.
-const router = useRouter()
+const ticketDialogRef = ref<InstanceType<typeof ClientTicketDialog> | null>(null)
 const home = ref<ClientHomeDto | null>(null)
 const loading = ref(false)
 const error = ref('')
@@ -88,9 +89,14 @@ const machinesBarLabel = computed(() =>
     : ''
 )
 
-// "Reportar un problema" abre el diálogo de nuevo ticket de la lista de tickets (que ya sabe armar el del Cliente).
+// "Reportar un problema" abre el formulario encima del inicio (como la app), sin llevarte a otra pantalla.
 function reportProblem() {
-  router.push({ name: 'tickets', query: { nuevo: '1' } })
+  ticketDialogRef.value?.open()
+}
+
+function onTicketReported() {
+  ElMessage.success('Reportamos tu problema. Lo verás aquí en un momento.')
+  load(true)
 }
 </script>
 
@@ -111,6 +117,8 @@ function reportProblem() {
         Reportar un problema
       </el-button>
     </header>
+
+    <ClientTicketDialog ref="ticketDialogRef" @created="onTicketReported" />
 
     <div v-if="error && !home" class="home-error" role="alert">
       <p class="home-error-text">{{ error }}</p>

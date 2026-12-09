@@ -3,7 +3,8 @@ using Toner.Domain.Common;
 
 namespace Toner.Domain.Entities;
 
-// Evidencia fotográfica subida por el técnico. Exactamente uno de ServiceTicketId / MaintenanceOrderId debe estar presente.
+// Evidencia subida por el técnico (fotos y firma del cliente). Exactamente uno de ServiceTicketId / MaintenanceOrderId / AssetId debe
+// estar presente; AssetId es solo para la firma de una instalación, que no tiene ticket ni orden.
 public class Evidence : BaseEntity
 {
     // Denormalizado para la política RLS (mismo patrón que TimeLog): se CAPTURA AL ESCRIBIR desde el
@@ -21,6 +22,14 @@ public class Evidence : BaseEntity
 
     public Guid? MaintenanceOrderId { get; set; }
     public MaintenanceOrder? MaintenanceOrder { get; set; }
+
+    // Instalación de un activo (firma del cliente al instalar): el TimeLog de una instalación también cuelga del activo.
+    public Guid? AssetId { get; set; }
+    public Asset? Asset { get; set; }
+
+    // Solo en Kind = Firma: quién firmó por el cliente y su cargo (los escribe esa persona en la pantalla de firma).
+    public string? SignerName { get; set; }
+    public string? SignerRole { get; set; }
 
     // Ruta/clave dentro del contenedor de blobs, no una URL firmada (esa se genera al servir la evidencia).
     public string FileUrl { get; set; } = string.Empty;

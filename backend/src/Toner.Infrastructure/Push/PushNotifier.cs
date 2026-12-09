@@ -134,6 +134,15 @@ public sealed class PushNotifier : IPushNotifier
                 return message;
             }
 
+            if (type == "partrequest")
+            {
+                var request = await db.PartRequests
+                    .Where(r => r.Id == id)
+                    .Select(r => new { Technician = r.Technician.User.FullName, Item = r.InventoryItem.Name })
+                    .FirstOrDefaultAsync(cancellationToken);
+                return request is null ? message : message with { Body = $"{request.Technician} pidió {request.Item}" };
+            }
+
             PushDetail? detail = type switch
             {
                 "ticket" => await db.ServiceTickets

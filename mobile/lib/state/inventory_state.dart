@@ -320,6 +320,9 @@ class InventoryState extends ChangeNotifier {
   }
 
   // ── Mutaciones (devuelven null si salió bien, o el mensaje de error) ──────────────────────────
+  Future<List<CompatibilityModel>> listCompatibilityModels() =>
+      _api.listCompatibilityModels();
+
   Future<String?> saveItem(String? editingId, ItemDraft draft) {
     final invalid = draft.validate();
     if (invalid != null) return Future.value(invalid);

@@ -178,8 +178,8 @@ namespace Toner.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(30)");
 
                     b.Property<string>("Notes")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                        .HasMaxLength(1500)
+                        .HasColumnType("character varying(1500)");
 
                     b.Property<string>("PreviousStatus")
                         .IsRequired()
@@ -581,6 +581,9 @@ namespace Toner.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("AssetId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("ClientId")
                         .HasColumnType("uuid");
 
@@ -616,6 +619,14 @@ namespace Toner.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ServiceTicketId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("SignerName")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("SignerRole")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<long>("SizeBytes")
                         .HasColumnType("bigint");
 
@@ -633,6 +644,8 @@ namespace Toner.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AssetId");
+
                     b.HasIndex("ClientId");
 
                     b.HasIndex("MaintenanceOrderId");
@@ -645,7 +658,7 @@ namespace Toner.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Evidences", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Evidences_ExactlyOneTarget", "(\"ServiceTicketId\" IS NOT NULL) <> (\"MaintenanceOrderId\" IS NOT NULL)");
+                            t.HasCheckConstraint("CK_Evidences_ExactlyOneTarget", "(CASE WHEN \"ServiceTicketId\" IS NOT NULL THEN 1 ELSE 0 END + CASE WHEN \"MaintenanceOrderId\" IS NOT NULL THEN 1 ELSE 0 END + CASE WHEN \"AssetId\" IS NOT NULL THEN 1 ELSE 0 END) = 1");
                         });
                 });
 
@@ -716,7 +729,13 @@ namespace Toner.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("GramsPerBag")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsUniversal")
                         .HasColumnType("boolean");
 
                     b.Property<int>("MinimumStock")
@@ -744,6 +763,33 @@ namespace Toner.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("InventoryItems", (string)null);
+                });
+
+            modelBuilder.Entity("Toner.Domain.Entities.InventoryItemModel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AssetModelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("InventoryItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetModelId");
+
+                    b.HasIndex("InventoryItemId", "AssetModelId")
+                        .IsUnique();
+
+                    b.ToTable("InventoryItemModels", (string)null);
                 });
 
             modelBuilder.Entity("Toner.Domain.Entities.InventoryLocation", b =>
@@ -888,6 +934,10 @@ namespace Toner.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<bool>("IncludesConsumables")
                         .HasColumnType("boolean");
@@ -1142,6 +1192,50 @@ namespace Toner.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("ModelBaseItems", (string)null);
+                });
+
+            modelBuilder.Entity("Toner.Domain.Entities.PartRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("AttendedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("AttendedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("InventoryItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("InventoryLocationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("StockAtRequest")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TechnicianId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("InventoryItemId");
+
+                    b.HasIndex("InventoryLocationId");
+
+                    b.HasIndex("TechnicianId", "InventoryItemId")
+                        .IsUnique()
+                        .HasFilter("\"AttendedAt\" IS NULL");
+
+                    b.ToTable("PartRequests", (string)null);
                 });
 
             modelBuilder.Entity("Toner.Domain.Entities.PasswordEmailOutbox", b =>
@@ -1938,6 +2032,11 @@ namespace Toner.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Toner.Domain.Entities.Evidence", b =>
                 {
+                    b.HasOne("Toner.Domain.Entities.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Toner.Domain.Entities.MaintenanceOrder", "MaintenanceOrder")
                         .WithMany("Evidences")
                         .HasForeignKey("MaintenanceOrderId")
@@ -1954,11 +2053,32 @@ namespace Toner.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("Asset");
+
                     b.Navigation("MaintenanceOrder");
 
                     b.Navigation("ServiceTicket");
 
                     b.Navigation("UploadedByUser");
+                });
+
+            modelBuilder.Entity("Toner.Domain.Entities.InventoryItemModel", b =>
+                {
+                    b.HasOne("Toner.Domain.Entities.AssetModel", "AssetModel")
+                        .WithMany()
+                        .HasForeignKey("AssetModelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Toner.Domain.Entities.InventoryItem", "InventoryItem")
+                        .WithMany()
+                        .HasForeignKey("InventoryItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AssetModel");
+
+                    b.Navigation("InventoryItem");
                 });
 
             modelBuilder.Entity("Toner.Domain.Entities.InventoryLocation", b =>
@@ -2116,6 +2236,33 @@ namespace Toner.Infrastructure.Persistence.Migrations
                     b.Navigation("AssetModel");
 
                     b.Navigation("InventoryItem");
+                });
+
+            modelBuilder.Entity("Toner.Domain.Entities.PartRequest", b =>
+                {
+                    b.HasOne("Toner.Domain.Entities.InventoryItem", "InventoryItem")
+                        .WithMany()
+                        .HasForeignKey("InventoryItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Toner.Domain.Entities.InventoryLocation", "InventoryLocation")
+                        .WithMany()
+                        .HasForeignKey("InventoryLocationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Toner.Domain.Entities.Technician", "Technician")
+                        .WithMany()
+                        .HasForeignKey("TechnicianId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("InventoryItem");
+
+                    b.Navigation("InventoryLocation");
+
+                    b.Navigation("Technician");
                 });
 
             modelBuilder.Entity("Toner.Domain.Entities.ServiceTicket", b =>

@@ -24,13 +24,41 @@ public class EvidenceService : IEvidenceService
         _logger = logger;
     }
 
+    private const int SignerNameMax = 150;
+    private const int SignerRoleMax = 100;
+
+    private static int TargetCount(Guid? ticketId, Guid? orderId, Guid? assetId) =>
+        (ticketId.HasValue ? 1 : 0) + (orderId.HasValue ? 1 : 0) + (assetId.HasValue ? 1 : 0);
+
     public async Task<EvidenceDto> UploadAsync(
-        Guid technicianId, EvidenceKind kind, Guid? serviceTicketId, Guid? maintenanceOrderId, Stream content,
-        CancellationToken cancellationToken = default)
+        Guid technicianId, EvidenceKind kind, Guid? serviceTicketId, Guid? maintenanceOrderId, Guid? assetId, Stream content,
+        string? signerName = null, string? signerRole = null, CancellationToken cancellationToken = default)
     {
-        if (serviceTicketId.HasValue == maintenanceOrderId.HasValue)
+        if (TargetCount(serviceTicketId, maintenanceOrderId, assetId) != 1)
         {
-            throw new FluentValidation.ValidationException("Indica exactamente uno: ticket u orden de mantenimiento.");
+            throw new FluentValidation.ValidationException("Indica exactamente uno: ticket, orden de mantenimiento o activo (instalación).");
+        }
+
+        if (assetId.HasValue && kind is not (EvidenceKind.Firma or EvidenceKind.Contador))
+        {
+            throw new FluentValidation.ValidationException("Una instalación solo lleva la foto del contador y la firma del cliente como evidencia.");
+        }
+
+        // La firma dice quién la dio: nombre y cargo de quien firma por el cliente son obligatorios.
+        string? name = null, role = null;
+        if (kind == EvidenceKind.Firma)
+        {
+            name = signerName?.Trim();
+            role = signerRole?.Trim();
+            if (string.IsNullOrEmpty(name) || name.Length > SignerNameMax)
+            {
+                throw new FluentValidation.ValidationException($"Escribe el nombre de quien firma (máximo {SignerNameMax} caracteres).");
+            }
+
+            if (string.IsNullOrEmpty(role) || role.Length > SignerRoleMax)
+            {
+                throw new FluentValidation.ValidationException($"Escribe el cargo de quien firma (máximo {SignerRoleMax} caracteres).");
+            }
         }
 
         var technician = await _db.Technicians.FirstOrDefaultAsync(t => t.Id == technicianId, cancellationToken)
@@ -47,15 +75,34 @@ public class EvidenceService : IEvidenceService
             }
             clientId = ticket.ClientId;
         }
-        else
+        else if (maintenanceOrderId is { } orderId)
         {
-            var order = await _db.MaintenanceOrders.FirstOrDefaultAsync(o => o.Id == maintenanceOrderId!.Value, cancellationToken)
-                ?? throw new NotFoundException(nameof(MaintenanceOrder), maintenanceOrderId!.Value);
+            var order = await _db.MaintenanceOrders.FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken)
+                ?? throw new NotFoundException(nameof(MaintenanceOrder), orderId);
             if (order.TechnicianId != technicianId)
             {
                 throw new ForbiddenException("Esta orden no está asignada a ti.");
             }
             clientId = order.ClientId;
+        }
+        else
+        {
+            // Instalación: el técnico debe tenerla en curso (check-in abierto sobre ese activo) y el activo estar en una sede.
+            var installing = await _db.TimeLogs.AnyAsync(
+                tl => tl.AssetId == assetId && tl.TechnicianId == technicianId && tl.EndTime == null, cancellationToken);
+            if (!installing)
+            {
+                throw new ForbiddenException("No tienes una instalación en curso de este activo.");
+            }
+
+            clientId = await _db.Assets
+                .Where(a => a.Id == assetId!.Value && a.CurrentClientLocation != null)
+                .Select(a => a.CurrentClientLocation!.ClientId)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (clientId == Guid.Empty)
+            {
+                throw new ConflictException("El activo no está asignado a ninguna sede de un cliente.");
+            }
         }
 
         // Se lee con tope +1 byte: si excede el máximo se rechaza sin cargar un archivo arbitrariamente grande.
@@ -89,6 +136,9 @@ public class EvidenceService : IEvidenceService
             Kind = kind,
             ServiceTicketId = serviceTicketId,
             MaintenanceOrderId = maintenanceOrderId,
+            AssetId = assetId,
+            SignerName = name,
+            SignerRole = role,
             FileUrl = key,
             // Nombre generado, nunca el que manda el cliente.
             FileName = $"{kind.ToString().ToLowerInvariant()}-{id:N}.{image.Extension}",
@@ -117,19 +167,21 @@ public class EvidenceService : IEvidenceService
     }
 
     public async Task<IReadOnlyList<EvidenceDto>> ListAsync(
-        Guid? serviceTicketId, Guid? maintenanceOrderId, Guid? requesterTechnicianId, CancellationToken cancellationToken = default)
+        Guid? serviceTicketId, Guid? maintenanceOrderId, Guid? assetId, Guid? requesterTechnicianId, CancellationToken cancellationToken = default)
     {
-        if (serviceTicketId.HasValue == maintenanceOrderId.HasValue)
+        if (TargetCount(serviceTicketId, maintenanceOrderId, assetId) != 1)
         {
-            throw new FluentValidation.ValidationException("Indica exactamente uno: ticket u orden de mantenimiento.");
+            throw new FluentValidation.ValidationException("Indica exactamente uno: ticket, orden de mantenimiento o activo (instalación).");
         }
 
-        var query = _db.Evidences.Where(e => serviceTicketId != null ? e.ServiceTicketId == serviceTicketId : e.MaintenanceOrderId == maintenanceOrderId);
+        var query = _db.Evidences.Where(e => serviceTicketId != null ? e.ServiceTicketId == serviceTicketId
+            : maintenanceOrderId != null ? e.MaintenanceOrderId == maintenanceOrderId
+            : e.AssetId == assetId);
         var rows = await query.OrderBy(e => e.UploadedAt).ToListAsync(cancellationToken);
 
         if (requesterTechnicianId is { } techId)
         {
-            await EnsureTechnicianOwnsTargetAsync(techId, serviceTicketId, maintenanceOrderId, cancellationToken);
+            await EnsureTechnicianOwnsTargetAsync(techId, serviceTicketId, maintenanceOrderId, assetId, cancellationToken);
         }
 
         return rows.Select(ToDto).ToList();
@@ -142,7 +194,7 @@ public class EvidenceService : IEvidenceService
 
         if (requesterTechnicianId is { } techId)
         {
-            await EnsureTechnicianOwnsTargetAsync(techId, evidence.ServiceTicketId, evidence.MaintenanceOrderId, cancellationToken);
+            await EnsureTechnicianOwnsTargetAsync(techId, evidence.ServiceTicketId, evidence.MaintenanceOrderId, evidence.AssetId, cancellationToken);
         }
 
         // Archivo borrado por la política de retención (AUDIT.md H-44): ni se intenta ir a Blob.
@@ -158,11 +210,15 @@ public class EvidenceService : IEvidenceService
     }
 
     // Un técnico solo ve la evidencia de lo que tiene (o tuvo) asignado.
-    private async Task EnsureTechnicianOwnsTargetAsync(Guid technicianId, Guid? serviceTicketId, Guid? maintenanceOrderId, CancellationToken cancellationToken)
+    private async Task EnsureTechnicianOwnsTargetAsync(
+        Guid technicianId, Guid? serviceTicketId, Guid? maintenanceOrderId, Guid? assetId, CancellationToken cancellationToken)
     {
+        // Instalación: la ve quien la hizo o la tiene en curso (tiene un TimeLog suyo sobre ese activo).
         var owns = serviceTicketId.HasValue
             ? await _db.ServiceTickets.AnyAsync(t => t.Id == serviceTicketId && t.TechnicianId == technicianId, cancellationToken)
-            : await _db.MaintenanceOrders.AnyAsync(o => o.Id == maintenanceOrderId && o.TechnicianId == technicianId, cancellationToken);
+            : maintenanceOrderId.HasValue
+                ? await _db.MaintenanceOrders.AnyAsync(o => o.Id == maintenanceOrderId && o.TechnicianId == technicianId, cancellationToken)
+                : await _db.TimeLogs.AnyAsync(tl => tl.AssetId == assetId && tl.TechnicianId == technicianId, cancellationToken);
 
         if (!owns)
         {
@@ -179,6 +235,9 @@ public class EvidenceService : IEvidenceService
         UploadedAt = e.UploadedAt,
         ServiceTicketId = e.ServiceTicketId,
         MaintenanceOrderId = e.MaintenanceOrderId,
+        AssetId = e.AssetId,
+        SignerName = e.SignerName,
+        SignerRole = e.SignerRole,
         TimeLogId = e.TimeLogId,
         ContentPurgedAt = e.ContentPurgedAt
     };

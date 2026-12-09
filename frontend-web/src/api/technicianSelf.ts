@@ -14,7 +14,7 @@ export interface TechnicianSelfStatusDto {
   activeMaintenanceOrderId: string | null
   activeAssetInstallationId: string | null
   checkedInAt: string | null
-  // Avisos del último check-out (p. ej. una pieza que dejó el stock de la zona en negativo). La visita se cerró igual.
+  // Siempre vacío (el inventario ya no queda en negativo); se conserva por compatibilidad del contrato.
   stockWarnings: string[]
 }
 
@@ -36,6 +36,8 @@ export interface CheckOutRequest {
   accuracyMeters?: number | null
   // Foto "después" — obligatoria al resolver un ticket u orden.
   afterEvidenceId?: string | null
+  // Evidencia kind Firma (firma del cliente); obligatoria al resolver un ticket u orden.
+  signatureEvidenceId?: string | null
   // Foto del contador — obligatoria cuando el cierre de un ticket u orden registra una lectura.
   counterEvidenceId?: string | null
   // Piezas usadas (kit marcado + repuestos): salen del inventario de la zona del equipo. Solo tickets y órdenes.
@@ -68,7 +70,11 @@ export interface PendingInstallationDto {
   clientLocationId: string
   clientLocationName: string
   cityName: string | null
+  // Área de la máquina dentro de la sede, si ya se conoce.
+  area: string | null
   contractId: string | null
+  // Última lectura de contador del activo: precarga el contador inicial del check-out.
+  lastMeterReading: number | null
   // Vigencia del contrato activo del activo (null si no tiene contrato vinculado) — solo para
   // restringir el selector de fecha del check-out en la UI; la validación real vive en el backend.
   contractStartDate: string | null
@@ -121,22 +127,34 @@ export function claimTicket(id: string) {
 
 export interface EvidenceDto {
   id: string
-  kind: 'Antes' | 'Despues' | 'Contador'
+  kind: 'Antes' | 'Despues' | 'Contador' | 'Firma'
   contentType: string
   sizeBytes: number
   uploadedAt: string
   serviceTicketId: string | null
   maintenanceOrderId: string | null
   timeLogId: string | null
+  assetId?: string | null
+  signerName?: string | null
+  signerRole?: string | null
 }
 
 // Sube la foto de evidencia (antes / después) de un ticket u orden asignado; devuelve el id que se envía en el check-in/out.
-export function uploadEvidence(file: File, kind: 'Antes' | 'Despues' | 'Contador', target: { ticketId?: string; orderId?: string }) {
+export function uploadEvidence(
+  file: File,
+  kind: 'Antes' | 'Despues' | 'Contador' | 'Firma',
+  // Exactamente un destino; assetId es solo para la firma de una instalación.
+  target: { ticketId?: string; orderId?: string; assetId?: string },
+  signer?: { name?: string; role?: string }
+) {
   const form = new FormData()
   form.append('file', file)
   form.append('kind', kind)
   if (target.ticketId) form.append('ticketId', target.ticketId)
   if (target.orderId) form.append('orderId', target.orderId)
+  if (target.assetId) form.append('assetId', target.assetId)
+  if (signer?.name) form.append('signerName', signer.name)
+  if (signer?.role) form.append('signerRole', signer.role)
   return http.post<EvidenceDto>('/technicians/me/evidence', form, { timeout: 60000 })
 }
 

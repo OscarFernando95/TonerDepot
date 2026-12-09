@@ -29,6 +29,8 @@ public class TonerDbContext : DbContext, IApplicationDbContext
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
     public DbSet<InventoryLocation> InventoryLocations => Set<InventoryLocation>();
     public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
+    public DbSet<PartRequest> PartRequests => Set<PartRequest>();
+    public DbSet<InventoryItemModel> InventoryItemModels => Set<InventoryItemModel>();
     public DbSet<BrandBaseItem> BrandBaseItems => Set<BrandBaseItem>();
     public DbSet<ModelBaseItem> ModelBaseItems => Set<ModelBaseItem>();
     public DbSet<Zone> Zones => Set<Zone>();

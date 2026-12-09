@@ -11,6 +11,8 @@ namespace Toner.Application.Inventory;
 
 public class InventoryService : IInventoryService
 {
+    private const int MaxBagsPerEntry = 1000;
+
     private readonly IApplicationDbContext _db;
 
     private readonly IStockLock _stockLock;
@@ -45,14 +47,17 @@ public class InventoryService : IInventoryService
             query = query.Where(i => i.Name.ToLower().Contains(term));
         }
 
-        return await query
+        var result = await query
             .OrderBy(i => i.Name)
             .Select(i => new InventoryItemDto
             {
-                Id = i.Id, Name = i.Name, Category = i.Category.ToString(), Unit = i.Unit,
-                UnitCost = i.UnitCost, MinimumStock = i.MinimumStock, IsActive = i.IsActive
+                Id = i.Id, Name = i.Name, Category = i.Category.ToString(), Unit = i.Unit, GramsPerBag = i.GramsPerBag,
+                UnitCost = i.UnitCost, MinimumStock = i.MinimumStock, IsActive = i.IsActive, IsUniversal = i.IsUniversal
             })
             .ToOffsetPageAsync(page, pageSize, cancellationToken);
+
+        await FillCompatibilityAsync(result.Items, cancellationToken);
+        return result;
     }
 
     public async Task<InventoryItemDto> CreateItemAsync(CreateInventoryItemRequest request, CancellationToken cancellationToken = default)
@@ -65,13 +70,17 @@ public class InventoryService : IInventoryService
             Name = name,
             Category = EnumParsing.ParseOrThrow<InventoryCategory>(request.Category, nameof(request.Category)),
             Unit = string.IsNullOrWhiteSpace(request.Unit) ? null : request.Unit.Trim(),
+            GramsPerBag = request.GramsPerBag,
             UnitCost = request.UnitCost,
-            MinimumStock = request.MinimumStock
+            MinimumStock = request.MinimumStock,
+            IsUniversal = request.IsUniversal
         };
+        ApplyRevealerRules(item);
         _db.InventoryItems.Add(item);
+        await PrepareCompatibilityAsync(item, request.CompatibleModelIds, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
 
-        return ToDto(item);
+        return await WithCompatibilityAsync(item, cancellationToken);
     }
 
     public async Task<InventoryItemDto> UpdateItemAsync(Guid id, UpdateInventoryItemRequest request, CancellationToken cancellationToken = default)
@@ -82,15 +91,29 @@ public class InventoryService : IInventoryService
         var name = request.Name.Trim();
         await EnsureNameAvailableAsync(name, id, cancellationToken);
 
+        var newCategory = EnumParsing.ParseOrThrow<InventoryCategory>(request.Category, nameof(request.Category));
+        if (newCategory != item.Category && (newCategory == InventoryCategory.Revelador || item.Category == InventoryCategory.Revelador)
+            && await HasHistoryAsync(id, cancellationToken))
+        {
+            // El saldo y el kit de un ítem con historia están en otra unidad: cambiarlo a/desde gramos los reinterpretaría.
+            throw new ConflictException(
+                "Un ítem con movimientos o en un kit no puede pasar a (o dejar de ser) Revelador porque su saldo cambiaría de unidad. " +
+                "Crea un ítem nuevo con la categoría correcta y desactiva este.");
+        }
+
         item.Name = name;
-        item.Category = EnumParsing.ParseOrThrow<InventoryCategory>(request.Category, nameof(request.Category));
+        item.Category = newCategory;
         item.Unit = string.IsNullOrWhiteSpace(request.Unit) ? null : request.Unit.Trim();
+        item.GramsPerBag = request.GramsPerBag;
+        ApplyRevealerRules(item);
         item.UnitCost = request.UnitCost;
         item.MinimumStock = request.MinimumStock;
         item.IsActive = request.IsActive;
+        item.IsUniversal = request.IsUniversal ?? item.IsUniversal;
+        await PrepareCompatibilityAsync(item, request.CompatibleModelIds, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
 
-        return ToDto(item);
+        return await WithCompatibilityAsync(item, cancellationToken);
     }
 
     // ── Ubicaciones ──────────────────────────────────────────────────────────────────────────────
@@ -173,6 +196,7 @@ public class InventoryService : IInventoryService
                 LocationId = r.Location.Id,
                 LocationName = r.Location.Zone != null ? r.Location.Zone.Name : (r.Location.Name ?? "Bodega principal"),
                 Quantity = r.Quantity,
+                GramsPerBag = r.Item.GramsPerBag,
                 MinimumStock = r.Item.MinimumStock,
                 IsLow = r.Quantity < 0 || (r.Item.MinimumStock > 0 && r.Quantity <= r.Item.MinimumStock)
             })
@@ -201,10 +225,25 @@ public class InventoryService : IInventoryService
 
     public async Task<InventoryMovementDto> RegisterEntryAsync(RegisterEntryRequest request, Guid userId, CancellationToken cancellationToken = default)
     {
-        await EnsureItemAvailableAsync(request.ItemId, cancellationToken);
+        var gramsPerBag = await EnsureItemAvailableAsync(request.ItemId, cancellationToken);
         await EnsureLocationExistsAsync(request.LocationId, cancellationToken);
 
-        var movement = NewMovement(request.ItemId, request.LocationId, InventoryMovementType.Entrada, request.Quantity, request.Notes, userId, null);
+        // Revelador: la compra se captura en bolsas y el saldo vive en gramos.
+        var delta = request.Quantity;
+        var notes = request.Notes;
+        if (gramsPerBag.HasValue)
+        {
+            if (request.Quantity > MaxBagsPerEntry)
+            {
+                throw new ConflictException($"Una entrada de revelador admite hasta {MaxBagsPerEntry} bolsas.");
+            }
+
+            delta = checked(request.Quantity * gramsPerBag.Value);
+            var detail = $"{request.Quantity} bolsa(s) de {gramsPerBag.Value} g = {delta} g";
+            notes = string.IsNullOrWhiteSpace(notes) ? detail : $"{detail}. {notes.Trim()}";
+        }
+
+        var movement = NewMovement(request.ItemId, request.LocationId, InventoryMovementType.Entrada, delta, notes, userId, null);
         _db.InventoryMovements.Add(movement);
         await _db.SaveChangesAsync(cancellationToken);
 
@@ -304,16 +343,42 @@ public class InventoryService : IInventoryService
             .Where(m => m.InventoryLocationId == locationId && m.InventoryItemId == itemId)
             .SumAsync(m => m.Delta, cancellationToken);
 
-    private async Task EnsureItemAvailableAsync(Guid itemId, CancellationToken cancellationToken)
+    // Devuelve los gramos por bolsa del ítem (solo Revelador) para que la entrada convierta bolsas a gramos.
+    private async Task<int?> EnsureItemAvailableAsync(Guid itemId, CancellationToken cancellationToken)
     {
-        var item = await _db.InventoryItems.Where(i => i.Id == itemId).Select(i => new { i.IsActive }).FirstOrDefaultAsync(cancellationToken)
+        var item = await _db.InventoryItems.Where(i => i.Id == itemId).Select(i => new { i.IsActive, i.GramsPerBag }).FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException(nameof(InventoryItem), itemId);
 
         if (!item.IsActive)
         {
             throw new ConflictException("El ítem está desactivado: reactívalo para registrar movimientos.");
         }
+
+        return item.GramsPerBag;
     }
+
+    // Revelador: unidad fija en gramos y tamaño de bolsa obligatorio; el resto de categorías no lleva bolsa.
+    private static void ApplyRevealerRules(InventoryItem item)
+    {
+        if (item.Category == InventoryCategory.Revelador)
+        {
+            if (item.GramsPerBag is null or < 1)
+            {
+                throw new ConflictException("Un revelador necesita los gramos que trae cada bolsa.");
+            }
+
+            item.Unit = "g";
+        }
+        else
+        {
+            item.GramsPerBag = null;
+        }
+    }
+
+    private async Task<bool> HasHistoryAsync(Guid itemId, CancellationToken cancellationToken) =>
+        await _db.InventoryMovements.AnyAsync(m => m.InventoryItemId == itemId, cancellationToken)
+        || await _db.BrandBaseItems.AnyAsync(b => b.InventoryItemId == itemId, cancellationToken)
+        || await _db.ModelBaseItems.AnyAsync(m => m.InventoryItemId == itemId, cancellationToken);
 
     private async Task EnsureLocationExistsAsync(Guid locationId, CancellationToken cancellationToken)
     {
@@ -345,6 +410,7 @@ public class InventoryService : IInventoryService
             LocationName = m.InventoryLocation.Zone != null ? m.InventoryLocation.Zone.Name : (m.InventoryLocation.Name ?? "Bodega principal"),
             Type = m.Type.ToString(),
             Delta = m.Delta,
+            GramsPerBag = m.InventoryItem.GramsPerBag,
             Notes = m.Notes,
             CreatedByUserName = _db.Users.Where(u => u.Id == m.CreatedByUserId).Select(u => u.FullName).FirstOrDefault(),
             OccurredAt = m.OccurredAt
@@ -352,7 +418,65 @@ public class InventoryService : IInventoryService
 
     private static InventoryItemDto ToDto(InventoryItem i) => new()
     {
-        Id = i.Id, Name = i.Name, Category = i.Category.ToString(), Unit = i.Unit,
-        UnitCost = i.UnitCost, MinimumStock = i.MinimumStock, IsActive = i.IsActive
+        Id = i.Id, Name = i.Name, Category = i.Category.ToString(), Unit = i.Unit, GramsPerBag = i.GramsPerBag,
+        UnitCost = i.UnitCost, MinimumStock = i.MinimumStock, IsActive = i.IsActive, IsUniversal = i.IsUniversal
     };
+
+    public async Task<IReadOnlyList<CompatibilityModelDto>> ListCompatibilityModelsAsync(CancellationToken cancellationToken = default) =>
+        await _db.AssetModels
+            .OrderBy(m => m.AssetBrand.Name).ThenBy(m => m.Name)
+            .Select(m => new CompatibilityModelDto { Id = m.Id, Name = m.Name, BrandId = m.AssetBrandId, BrandName = m.AssetBrand.Name })
+            .ToListAsync(cancellationToken);
+
+    // Deja la lista de modelos del ítem igual a la pedida, sin guardar (lo hace quien llama). Un ítem universal no
+    // conserva lista; modelIds null = no tocarla.
+    private async Task PrepareCompatibilityAsync(InventoryItem item, List<Guid>? modelIds, CancellationToken cancellationToken)
+    {
+        if (modelIds is null && !item.IsUniversal)
+        {
+            return;
+        }
+
+        var wanted = item.IsUniversal ? new HashSet<Guid>() : modelIds!.ToHashSet();
+        if (wanted.Count > 0 && await _db.AssetModels.CountAsync(m => wanted.Contains(m.Id), cancellationToken) != wanted.Count)
+        {
+            throw new ConflictException("Alguno de los modelos elegidos ya no existe. Actualiza la lista e inténtalo de nuevo.");
+        }
+
+        var current = await _db.InventoryItemModels.Where(l => l.InventoryItemId == item.Id).ToListAsync(cancellationToken);
+        _db.InventoryItemModels.RemoveRange(current.Where(l => !wanted.Contains(l.AssetModelId)));
+        _db.InventoryItemModels.AddRange(wanted
+            .Where(id => current.All(l => l.AssetModelId != id))
+            .Select(id => new InventoryItemModel { InventoryItemId = item.Id, AssetModelId = id }));
+    }
+
+    private async Task<InventoryItemDto> WithCompatibilityAsync(InventoryItem item, CancellationToken cancellationToken)
+    {
+        var dto = ToDto(item);
+        await FillCompatibilityAsync(new[] { dto }, cancellationToken);
+        return dto;
+    }
+
+    private async Task FillCompatibilityAsync(IReadOnlyList<InventoryItemDto> items, CancellationToken cancellationToken)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        var ids = items.Select(i => i.Id).ToList();
+        var links = await _db.InventoryItemModels
+            .Where(l => ids.Contains(l.InventoryItemId))
+            .Select(l => new { l.InventoryItemId, l.AssetModelId })
+            .ToListAsync(cancellationToken);
+        var inKit = (await _db.BrandBaseItems.Where(b => ids.Contains(b.InventoryItemId)).Select(b => b.InventoryItemId).ToListAsync(cancellationToken))
+            .Concat(await _db.ModelBaseItems.Where(m => !m.Excluded && ids.Contains(m.InventoryItemId)).Select(m => m.InventoryItemId).ToListAsync(cancellationToken))
+            .ToHashSet();
+
+        foreach (var item in items)
+        {
+            item.CompatibleModelIds = links.Where(l => l.InventoryItemId == item.Id).Select(l => l.AssetModelId).ToList();
+            item.NeedsCompatibility = !item.IsUniversal && item.CompatibleModelIds.Count == 0 && !inKit.Contains(item.Id);
+        }
+    }
 }

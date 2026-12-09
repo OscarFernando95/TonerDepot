@@ -5,6 +5,7 @@ import '../models/asset_status_log.dart';
 import '../models/meter_reading.dart';
 import '../models/paged_result.dart';
 import 'api_client.dart';
+import 'paging.dart';
 
 /// Espejo de frontend-web/src/api/assets.ts. GET /assets no tiene filtros
 /// server-side (ni por marca, ciudad, cliente ni estado) — el catálogo de
@@ -15,14 +16,20 @@ class AssetApi {
   AssetApi(this._client);
   final ApiClient _client;
 
+  /// Todos los equipos del portal Cliente: pide todas las páginas (antes solo la primera, y un cliente con muchos
+  /// equipos perdía los demás en silencio; la web ya los traía todos).
   Future<List<Asset>> listMine() async {
     try {
-      final response = await _client.dio.get('/assets');
-      final page = PagedResult<Asset>.fromJson(
-        response.data as Map<String, dynamic>,
-        Asset.fromJson,
-      );
-      return page.items;
+      return await fetchAllPages<Asset>((page, pageSize) async {
+        final response = await _client.dio.get(
+          '/assets',
+          queryParameters: {'page': page, 'pageSize': pageSize},
+        );
+        return PagedResult<Asset>.fromJson(
+          response.data as Map<String, dynamic>,
+          Asset.fromJson,
+        );
+      });
     } catch (e, st) {
       debugPrint('AssetApi.listMine failed: $e\n$st');
       throw ApiClient.translate(e);

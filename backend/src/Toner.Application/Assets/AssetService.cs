@@ -142,6 +142,10 @@ public class AssetService : IAssetService
             .ToOffsetPageAsync(page, pageSize, cancellationToken);
 
         await AttachLastMeterReadingsAsync(result.Items, cancellationToken);
+        if (!requestingUser.IsClient)
+        {
+            await AttachInstallingTechniciansAsync(result.Items, cancellationToken);
+        }
 
         if (requestingUser.IsClient)
         {
@@ -153,6 +157,44 @@ public class AssetService : IAssetService
         }
 
         return result;
+    }
+
+    // Instalación en curso = visita abierta (check-in sin check-out) sobre un equipo todavía pendiente de instalar.
+    private async Task AttachInstallingTechniciansAsync(IReadOnlyList<AssetDto> items, CancellationToken cancellationToken)
+    {
+        var pendingIds = items
+            .Where(i => i.LifecycleStatus == nameof(AssetLifecycleStatus.PendienteInstalacion))
+            .Select(i => i.Id)
+            .ToList();
+        if (pendingIds.Count == 0)
+        {
+            return;
+        }
+
+        var open = await _db.TimeLogs
+            .Where(t => t.EndTime == null && t.AssetId != null && pendingIds.Contains(t.AssetId.Value))
+            .Select(t => new { AssetId = t.AssetId!.Value, t.Technician.User.FullName })
+            .ToListAsync(cancellationToken);
+
+        foreach (var item in items)
+        {
+            var names = open.Where(o => o.AssetId == item.Id).Select(o => ShortName(o.FullName)).Order().ToList();
+            item.InstallingTechnicianName = names.Count == 0 ? null : string.Join(", ", names);
+        }
+    }
+
+    // El nombre se guarda en un solo campo. Con cuatro palabras o más se asume "nombre nombre apellido apellido"
+    // (primera y tercera); con menos, las dos primeras.
+    public static string ShortName(string fullName)
+    {
+        var parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length switch
+        {
+            0 => string.Empty,
+            1 => parts[0],
+            2 or 3 => $"{parts[0]} {parts[1]}",
+            _ => $"{parts[0]} {parts[2]}"
+        };
     }
 
     private async Task AttachLastMeterReadingsAsync(IReadOnlyList<AssetDto> items, CancellationToken cancellationToken)
@@ -520,7 +562,8 @@ public class AssetService : IAssetService
                 ClientName = a.CurrentClientLocation!.Client.Name,
                 ClientLocationId = a.CurrentClientLocation!.Id,
                 ClientLocationName = a.CurrentClientLocation!.Name,
-                CityName = a.CurrentClientLocation!.City.Name
+                CityName = a.CurrentClientLocation!.City.Name,
+                Area = a.Area
             })
             .OrderBy(p => p.ClientName)
             .ToOffsetPageAsync(page, pageSize, cancellationToken);
@@ -553,8 +596,11 @@ public class AssetService : IAssetService
             .ToListAsync(cancellationToken);
         var takenSet = takenAssetIds.ToHashSet();
 
+        var lastReadingByAsset = await MeterReadingQueries.GetLastReadingsByAssetAsync(_db, assetIds, cancellationToken);
+
         foreach (var item in pending)
         {
+            item.LastMeterReading = lastReadingByAsset.TryGetValue(item.AssetId, out var lastReading) ? lastReading : null;
             item.ContractId = contractByAsset.TryGetValue(item.AssetId, out var contractId) ? contractId : null;
             if (item.ContractId.HasValue && contractDatesById.TryGetValue(item.ContractId.Value, out var contractDates))
             {

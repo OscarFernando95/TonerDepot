@@ -11,6 +11,7 @@ import * as clientLocationsApi from '../../api/clientLocations'
 import * as assetsApi from '../../api/assets'
 import { useAuthStore } from '../../stores/auth'
 import CreateClientDialog from '../../components/CreateClientDialog.vue'
+import ClientTicketDialog from '../../components/portal/ClientTicketDialog.vue'
 import {
   RoleNames,
   ServiceTicketPriorities,
@@ -34,6 +35,7 @@ const assets = ref<AssetDto[]>([])
 const dialogVisible = ref(false)
 const saving = ref(false)
 const createClientDialogRef = ref<InstanceType<typeof CreateClientDialog> | null>(null)
+const clientTicketDialogRef = ref<InstanceType<typeof ClientTicketDialog> | null>(null)
 
 const priorityOptions = Object.values(ServiceTicketPriorities)
 
@@ -102,6 +104,12 @@ function clearFilters() {
 }
 
 async function openCreateDialog() {
+  // El Cliente reporta con su propio formulario (el mismo flujo de la app); este de abajo es el del personal.
+  if (isClient) {
+    await clientTicketDialogRef.value?.open()
+    return
+  }
+
   form.clientLocationId = ''
   form.assetId = ''
   form.description = ''
@@ -212,14 +220,14 @@ function goToDetail(ticket: ServiceTicketDto) {
 }
 
 // Se actualiza sola cuando algo cambia un ticket (asignación, check-in/out, cierre) — en cualquier pestaña o dispositivo.
-useRealtimeUpdates(['Ticket'], () => loadTickets())
+useRealtimeUpdates(['Ticket', 'Visit'], () => loadTickets())
 </script>
 
 <template>
   <div>
     <div class="page-header">
       <h1>Tickets de soporte</h1>
-      <el-button type="primary" @click="openCreateDialog">Nuevo ticket</el-button>
+      <el-button type="primary" @click="openCreateDialog">{{ isClient ? 'Reportar' : 'Nuevo ticket' }}</el-button>
     </div>
 
     <div class="filters-bar">
@@ -259,9 +267,12 @@ useRealtimeUpdates(['Ticket'], () => loadTickets())
           <el-tag :type="priorityTagType(row.priority)" size="small">{{ row.priority }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="status" label="Estado" width="130">
+      <el-table-column prop="status" label="Estado" min-width="180">
         <template #default="{ row }">
-          <el-tag :type="statusTagType(row.status)" size="small">
+          <el-tag v-if="row.attendingTechnicianName" type="warning" size="small" class="attending-tag">
+            Atención en curso | {{ row.attendingTechnicianName }}
+          </el-tag>
+          <el-tag v-else :type="statusTagType(row.status)" size="small">
             {{ ServiceTicketStatusLabels[row.status] ?? row.status }}
           </el-tag>
         </template>
@@ -340,10 +351,18 @@ useRealtimeUpdates(['Ticket'], () => loadTickets())
     </el-dialog>
 
     <CreateClientDialog ref="createClientDialogRef" @created="onClientCreatedFromTicket" />
+    <ClientTicketDialog v-if="isClient" ref="clientTicketDialogRef" @created="loadTickets()" />
   </div>
 </template>
 
 <style scoped>
+.attending-tag {
+  height: auto;
+  white-space: normal;
+  line-height: 1.4;
+  padding-block: 0.15rem;
+}
+
 .page-header {
   display: flex;
   align-items: center;

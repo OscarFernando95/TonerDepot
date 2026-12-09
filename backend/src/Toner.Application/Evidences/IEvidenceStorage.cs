@@ -6,6 +6,9 @@ public class EvidenceOptions
     // "después". Es el interruptor de la política; el valor por defecto es exigirlas.
     public bool RequirePhotos { get; set; } = true;
 
+    // Si es true, el check-out que resuelve un ticket u orden exige la firma del cliente. Por defecto se exige.
+    public bool RequireSignature { get; set; } = true;
+
     public long MaxBytes { get; set; } = 10 * 1024 * 1024;
 }
 

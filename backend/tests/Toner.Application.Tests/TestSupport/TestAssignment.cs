@@ -41,10 +41,10 @@ public static class TestCalendar
 public static class TestCheckIn
 {
     // requirePhotos = false por defecto: los tests históricos del check-in no cubren la política de fotos;
-    // los de la política (EvidenceAndLocationTests) la activan explícitamente.
+    // los de la política (EvidenceAndLocationTests) la activan explícitamente. Igual con la firma del cliente (requireSignature).
     public static TechnicianCheckInService Create(
         Infrastructure.Persistence.TonerDbContext db, bool requirePhotos = false, double radiusMeters = 250, TimeProvider? time = null,
-        Toner.Application.Common.Interfaces.IStockLock? stockLock = null)
+        Toner.Application.Common.Interfaces.IStockLock? stockLock = null, bool requireSignature = false)
     {
         var scheduleEngine = new MaintenanceScheduleEngine(db);
         var assignmentEngine = TestAssignment.Create(db);
@@ -56,10 +56,10 @@ public static class TestCheckIn
             scheduleEngine,
             assignmentEngine,
             Options.Create(new GeoOptions { SiteRadiusMeters = radiusMeters }),
-            Options.Create(new EvidenceOptions { RequirePhotos = requirePhotos }),
+            Options.Create(new EvidenceOptions { RequirePhotos = requirePhotos, RequireSignature = requireSignature }),
             TestCalendar.For(db),
             time ?? FixedTimeProvider.WorkingHours,
-            new Toner.Application.Inventory.InventoryConsumptionService(db, new Toner.Application.Inventory.BaseKitService(db), stockLock ?? new PassThroughStockLock()),
+            new Toner.Application.Inventory.InventoryConsumptionService(db, new Toner.Application.Inventory.BaseKitService(db), stockLock ?? new PassThroughStockLock(), new MeterReadingRecorder(db, scheduleEngine, assignmentEngine)),
             stockLock ?? new PassThroughStockLock(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<TechnicianCheckInService>.Instance);
     }

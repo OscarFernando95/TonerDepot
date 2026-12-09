@@ -6,6 +6,7 @@ import '../models/inventory.dart';
 import '../services/api_client.dart';
 import '../services/inventory_api.dart';
 import '../theme/app_theme.dart';
+import 'part_request_button.dart';
 
 /// Hoja con búsqueda (con debounce) sobre /inventory/parts para elegir un ítem. Devuelve la opción elegida.
 /// Con [category] = 'Toner' la usa el formulario de tóner; sin categoría, el "Agregar repuesto" del check-out.
@@ -17,7 +18,11 @@ class PartPickerSheet extends StatefulWidget {
     this.clientLocationId,
     this.category,
     this.title = 'Agregar repuesto',
+    this.onRequested,
   });
+
+  /// Avisa que se pidió un ítem desde la búsqueda (aunque no se elija).
+  final ValueChanged<String>? onRequested;
 
   final InventoryApi api;
   final String? assetId;
@@ -32,6 +37,7 @@ class PartPickerSheet extends StatefulWidget {
     String? clientLocationId,
     String? category,
     String title = 'Agregar repuesto',
+    ValueChanged<String>? onRequested,
   }) {
     return showModalBottomSheet<PartOption>(
       context: context,
@@ -46,6 +52,7 @@ class PartPickerSheet extends StatefulWidget {
         clientLocationId: clientLocationId,
         category: category,
         title: title,
+        onRequested: onRequested,
       ),
     );
   }
@@ -113,6 +120,16 @@ class _PartPickerSheetState extends State<PartPickerSheet> {
     }
   }
 
+  void _markRequested(String itemId) {
+    widget.onRequested?.call(itemId);
+    if (!mounted) return;
+    setState(() {
+      _results = [
+        for (final o in _results) o.itemId == itemId ? o.markRequested() : o,
+      ];
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
@@ -173,14 +190,39 @@ class _PartPickerSheetState extends State<PartPickerSheet> {
         for (final option in _results)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(option.name),
-            subtitle: Text(
-              option.category == 'Toner'
-                  ? 'Tóner'
-                  : option.category == 'ConsumibleBase'
-                  ? 'Consumible base'
-                  : option.category,
-              style: const TextStyle(fontSize: 12),
+            title: Text(
+              option.name,
+              style: option.stock > 0
+                  ? null
+                  : const TextStyle(color: AppColors.inkSecondary),
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  option.category == 'Toner'
+                      ? 'Tóner'
+                      : option.category == 'ConsumibleBase'
+                      ? 'Consumible base'
+                      : option.category,
+                  style: const TextStyle(fontSize: 12),
+                ),
+                if (option.stock <= 0)
+                  const Text(
+                    'Sin stock',
+                    style: TextStyle(color: AppColors.signalRed, fontSize: 12),
+                  ),
+                PartRequestButton(
+                  key: ValueKey('request-${option.itemId}'),
+                  api: widget.api,
+                  itemId: option.itemId,
+                  assetId: widget.assetId,
+                  clientLocationId: widget.clientLocationId,
+                  canRequest: option.canRequest,
+                  requested: option.requested,
+                  onRequested: () => _markRequested(option.itemId),
+                ),
+              ],
             ),
             trailing: Text(
               'Stock: ${option.stock}',
@@ -191,7 +233,10 @@ class _PartPickerSheetState extends State<PartPickerSheet> {
                 fontWeight: FontWeight.w600,
               ),
             ),
-            onTap: () => Navigator.of(context).pop(option),
+            // Sin saldo no se puede elegir (el botón de pedirlo sigue activo).
+            onTap: option.stock > 0
+                ? () => Navigator.of(context).pop(option)
+                : null,
           ),
         if (_hasMore)
           const Padding(

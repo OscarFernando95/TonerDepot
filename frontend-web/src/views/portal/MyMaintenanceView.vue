@@ -101,6 +101,7 @@ useRealtimeUpdates(['MaintenanceOrder'], () => loadOrders())
       <el-table-column label="Visita" min-width="190">
         <template #default="{ row }">
           <span :class="row.plannedAt ? 'planned' : 'planned-none'">{{ plannedAtLabel(row.plannedAt, row.status) }}</span>
+          <div v-if="row.status === 'Completada' && row.completedAt" class="done-at">Realizada: {{ formatScheduledDate(row.completedAt) }}</div>
         </template>
       </el-table-column>
       <el-table-column label="Técnico" width="160">
@@ -153,6 +154,10 @@ useRealtimeUpdates(['MaintenanceOrder'], () => loadOrders())
 </template>
 
 <style scoped>
+.done-at {
+  font-size: 0.8rem;
+  color: var(--el-text-color-secondary);
+}
 .hint {
   color: var(--el-text-color-secondary);
   font-size: 0.85rem;

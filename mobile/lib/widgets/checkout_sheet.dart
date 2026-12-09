@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../models/counter_rules.dart';
+import '../screens/signature_screen.dart';
 import '../theme/app_theme.dart';
 import '../models/maintenance_order.dart';
 import '../models/pending_installation.dart';
@@ -16,21 +18,57 @@ import 'parts_section.dart';
 /// Hoja modal de check-out. Reglas de campos obligatorios espejo de
 /// checkoutFormValid en MyWorkView.vue:
 ///   - Si "resolved" está apagado: no se exige nada, es un cierre parcial.
-///   - Instalación + resolved: área, lectura de contador y "mantenimiento de
-///     unidades realizado" (sí/no) son obligatorios.
-///   - Orden + resolved: lectura de contador es obligatoria.
-///   - Ticket: nada es obligatorio; si es de un cliente externo (sin activo
-///     catalogado), se ofrecen los campos opcionales de marca/modelo/contador.
+///   - Instalación + resolved: área, lectura de contador, FOTO DEL CONTADOR (se
+///     sube como evidencia 'Contador' del activo), "mantenimiento de unidades
+///     realizado" (sí/no) y firma del cliente son obligatorios.
+///   - Orden + resolved: lectura de contador, foto del contador, foto "después"
+///     y firma son obligatorias.
+///   - Ticket + resolved: foto "después" y firma son obligatorias; el contador es
+///     opcional salvo que entre las piezas haya un ítem de categoría Toner (ver
+///     [checkoutRequiresCounter]), caso en que es obligatorio (también en órdenes
+///     e instalaciones, donde ya lo es). Si el ticket es de un cliente externo
+///     (sin activo catalogado), se ofrecen los campos opcionales de marca/modelo/contador.
 /// Lo que devuelve la hoja: los datos del cierre y la foto "después" (obligatoria al resolver un ticket u
 /// orden) y, en una orden, la foto del contador que respalda la lectura. Las fotos se suben en
 /// MyWorkState.checkOut, no acá.
+/// Además lleva la firma del cliente (PNG), obligatoria bajo la misma condición que la foto "después".
 class CheckoutSubmission {
-  const CheckoutSubmission(this.request, this.photo, [this.counterPhoto]);
+  const CheckoutSubmission(
+    this.request,
+    this.photo, [
+    this.counterPhoto,
+    this.signature,
+  ]);
 
   final CheckOutRequest request;
   final XFile? photo;
   final XFile? counterPhoto;
+  final SignatureResult? signature;
 }
+
+/// La firma del cliente se exige al resolver un ticket, orden o instalación (no en cierres parciales).
+bool checkoutRequiresSignature({
+  required bool resolved,
+  required bool hasTicket,
+  required bool hasOrder,
+  required bool hasInstallation,
+}) => resolved && (hasTicket || hasOrder || hasInstallation);
+
+/// La lectura de contador es obligatoria al resolver una orden o instalación, y en un ticket solo si entre las
+/// piezas hay tóner (cambio o entrega de tóner). Con cierre parcial (resolved=false) nunca se exige.
+bool checkoutRequiresCounter({
+  required bool resolved,
+  required bool hasOrder,
+  required bool hasInstallation,
+  required bool includesToner,
+}) => resolved && (hasOrder || hasInstallation || includesToner);
+
+/// La foto del contador se exige al resolver una orden o una instalación (en tickets es opcional).
+bool checkoutRequiresCounterPhoto({
+  required bool resolved,
+  required bool hasOrder,
+  required bool hasInstallation,
+}) => resolved && (hasOrder || hasInstallation);
 
 class CheckoutSheet extends StatefulWidget {
   const CheckoutSheet({
@@ -96,15 +134,45 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
   bool? _unitsMaintenanceDone;
   XFile? _photo;
   XFile? _counterPhoto;
-  // Piezas cambiadas (kit base marcado + repuestos). Solo tickets y órdenes; nunca bloquea el cierre.
+  SignatureResult? _signature;
+  // Piezas cambiadas (kit base marcado + repuestos). Solo tickets y órdenes; sin piezas se cierra normal.
   final _parts = PartsSelection();
 
   // Foto del resultado: obligatoria al resolver un ticket u orden (no una instalación).
   bool get _requiresPhoto =>
       _resolved && (widget.activeTicket != null || _hasOrder);
 
-  // Foto del contador: respalda la lectura obligatoria al completar una orden (las instalaciones no llevan fotos).
-  bool get _requiresCounterPhoto => _resolved && _hasOrder;
+  bool get _requiresSignature => checkoutRequiresSignature(
+    resolved: _resolved,
+    hasTicket: widget.activeTicket != null,
+    hasOrder: _hasOrder,
+    hasInstallation: _hasInstallation,
+  );
+
+  // Foto del contador: respalda la lectura obligatoria al completar una orden o instalación.
+  bool get _requiresCounterPhoto => checkoutRequiresCounterPhoto(
+    resolved: _resolved,
+    hasOrder: _hasOrder,
+    hasInstallation: _hasInstallation,
+  );
+
+  // Contador obligatorio: orden/instalación, o ticket con tóner entre las piezas (si hay piezas que ofrecer).
+  bool get _requiresCounter => checkoutRequiresCounter(
+    resolved: _resolved,
+    hasOrder: _hasOrder,
+    hasInstallation: _hasInstallation,
+    includesToner: _offersParts && _parts.includesToner,
+  );
+
+  // En tickets el contador es opcional (se ofrece salvo en equipos no catalogados, que ya tienen su bloque
+  // propio) y se muestra siempre que el tóner lo vuelva obligatorio.
+  bool get _showsCounterField =>
+      _hasOrder ||
+      _hasInstallation ||
+      (widget.activeTicket != null && (!_isExternalTicket || _requiresCounter));
+
+  bool get _counterOk =>
+      !_requiresCounter || int.tryParse(_counterController.text.trim()) != null;
 
   // Tickets de clientes sin contrato (equipo sin catalogar): la foto del contador es opcional.
   bool get _offersOptionalCounterPhoto => _isExternalTicket;
@@ -139,19 +207,45 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
       widget.activeInstallation?.contractEndDate ??
       DateTime.now().add(const Duration(days: 1));
 
+  // Piezas seleccionadas sin saldo suficiente (también en un cierre parcial, que las descuenta igual).
+  List<String> get _shortages => _offersParts ? _parts.shortages : const [];
+
   bool get _isValid {
+    if (_shortages.isNotEmpty) return false;
     if (!_resolved) return true;
+    if (_requiresSignature && _signature == null) return false;
+    if (!_counterOk) return false;
+    if (_showsCounterField &&
+        isCounterBelowLast(_counterController.text, _lastCounter)) {
+      return false;
+    }
+    if (_requiresCounterPhoto && _counterPhoto == null) return false;
     if (_hasInstallation) {
       return _areaController.text.trim().isNotEmpty &&
-          int.tryParse(_counterController.text.trim()) != null &&
           _unitsMaintenanceDone != null;
     }
-    if (_hasOrder) {
-      return int.tryParse(_counterController.text.trim()) != null &&
-          _photo != null &&
-          _counterPhoto != null;
-    }
+    if (_hasOrder) return _photo != null;
     return !_requiresPhoto || _photo != null;
+  }
+
+  // Último contador registrado de la máquina del servicio (instalación, orden o ticket). Se muestra como texto de ayuda
+  // dentro del campo (se borra al escribir); no se precarga, así el técnico siempre digita la lectura real.
+  num? get _lastCounter =>
+      widget.activeInstallation?.lastMeterReading ??
+      widget.activeOrder?.lastMeterReading ??
+      widget.activeTicket?.lastMeterReading;
+
+  String get _lastCounterHint => lastCounterText(_lastCounter);
+
+  @override
+  void initState() {
+    super.initState();
+    // Marcar/agregar piezas puede volver obligatorio el contador (tóner): refresca el botón y las etiquetas.
+    _parts.addListener(_onPartsChanged);
+  }
+
+  void _onPartsChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -163,6 +257,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
     _externalBrandController.dispose();
     _externalModelController.dispose();
     _externalCounterController.dispose();
+    _parts.removeListener(_onPartsChanged);
     _parts.dispose();
     super.dispose();
   }
@@ -208,6 +303,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
         (_requiresCounterPhoto || _offersOptionalCounterPhoto)
             ? _counterPhoto
             : null,
+        _requiresSignature ? _signature : null,
       ),
     );
   }
@@ -302,16 +398,22 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                     ),
                   ),
                 ],
-                if (_hasOrder || _hasInstallation) ...[
+                if (_showsCounterField) ...[
                   const SizedBox(height: 12),
                   TextField(
                     controller: _counterController,
                     keyboardType: TextInputType.number,
                     onChanged: (_) => setModalState(() {}),
                     decoration: InputDecoration(
-                      labelText: _resolved
+                      labelText: _requiresCounter
                           ? 'Lectura de contador *'
                           : 'Lectura de contador (opcional)',
+                      hintText: _lastCounterHint,
+                      errorText: counterError(
+                        _counterController.text,
+                        _lastCounter,
+                      ),
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
                     ),
                   ),
                   if (_requiresCounterPhoto) ...[
@@ -518,6 +620,47 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                     clientLocationId: _partsClientLocationId,
                     loadKit: _loadsKit,
                   ),
+                if (_requiresSignature) ...[
+                  const Divider(height: 24, color: AppColors.neutralSoft),
+                  const Text(
+                    'Firma del cliente *',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 8),
+                  if (_signature != null) ...[
+                    Container(
+                      height: 100,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.neutralSoft),
+                      ),
+                      child: Image.memory(_signature!.png, fit: BoxFit.contain),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${_signature!.signerName} - ${_signature!.signerRole}',
+                      style: const TextStyle(
+                        color: AppColors.inkSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final result = await SignatureScreen.show(context);
+                      if (result != null) {
+                        setModalState(() => _signature = result);
+                      }
+                    },
+                    icon: const Icon(Icons.draw_outlined, size: 18),
+                    label: Text(
+                      _signature == null ? 'Recoger firma' : 'Volver a firmar',
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 AnimatedGradientBorder(
                   child: SizedBox(
@@ -532,9 +675,15 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
-                      _hasInstallation
-                          ? 'Completa área, lectura de contador y tipo de mantenimiento para cerrar esta instalación.'
-                          : 'Completa la lectura y la foto del contador para cerrar esta orden.',
+                      _shortages.isNotEmpty
+                          ? 'Sin stock suficiente de: ${_shortages.join(', ')}. Quita esas piezas, baja la cantidad o espera a que repongan.'
+                          : _hasInstallation
+                          ? 'Completa área, lectura y foto del contador, tipo de mantenimiento y firma del cliente para cerrar esta instalación.'
+                          : _hasOrder
+                          ? 'Completa la lectura, las fotos y la firma del cliente para cerrar esta orden.'
+                          : _requiresCounter
+                          ? 'Ingresa la lectura del contador (obligatoria con tóner) y recoge la firma del cliente.'
+                          : 'Recoge la firma del cliente para continuar.',
                       style: const TextStyle(
                         color: AppColors.signalRed,
                         fontSize: 12,

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../models/counter_rules.dart';
 import '../models/maintenance_thread_text.dart';
 import '../models/meter_reading_asset.dart';
 import '../models/role_names.dart';
@@ -114,8 +115,10 @@ class _MeterReadingsScreenState extends State<MeterReadingsScreen> {
                           decimal: false,
                         ),
                         style: AppTextStyles.tabularNumber,
-                        decoration: const InputDecoration(
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        decoration: InputDecoration(
                           labelText: 'Nuevo valor del contador',
+                          hintText: lastCounterText(asset.lastMeterReading),
                         ),
                         validator: (v) {
                           final value = int.tryParse(v ?? '');
@@ -147,13 +150,22 @@ class _MeterReadingsScreenState extends State<MeterReadingsScreen> {
                       const SizedBox(height: 20),
                       SizedBox(
                         width: double.infinity,
-                        child: FilledButton(
-                          onPressed: () {
-                            if (formKey.currentState!.validate()) {
-                              Navigator.of(sheetContext).pop(true);
-                            }
-                          },
-                          child: const Text('Registrar'),
+                        child: ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: counterController,
+                          builder: (_, text, _) => FilledButton(
+                            onPressed:
+                                isCounterBelowLast(
+                                  text.text,
+                                  asset.lastMeterReading,
+                                )
+                                ? null
+                                : () {
+                                    if (formKey.currentState!.validate()) {
+                                      Navigator.of(sheetContext).pop(true);
+                                    }
+                                  },
+                            child: const Text('Registrar'),
+                          ),
                         ),
                       ),
                     ],

@@ -62,6 +62,57 @@ class InventoryApi {
     }
   }
 
+  /// El técnico pide un ítem con stock bajo; [assetId]/[clientLocationId] son los mismos con los que se consultó el
+  /// saldo. Idempotente en el servidor (409 si el stock no está bajo el mínimo).
+  Future<void> requestPart({
+    required String itemId,
+    String? assetId,
+    String? clientLocationId,
+  }) async {
+    try {
+      await _client.dio.post(
+        '/inventory/part-requests',
+        data: {
+          'itemId': itemId,
+          'assetId': ?assetId,
+          'clientLocationId': ?clientLocationId,
+        },
+      );
+    } catch (e, st) {
+      debugPrint('InventoryApi.requestPart failed: $e\n$st');
+      throw ApiClient.translate(e);
+    }
+  }
+
+  /// Pedidos abiertos (staff), más antiguos primero.
+  Future<PagedResult<PartRequest>> listPartRequests({
+    int page = 1,
+    int pageSize = 50,
+  }) async {
+    try {
+      final response = await _client.dio.get(
+        '/inventory/part-requests',
+        queryParameters: {'page': page, 'pageSize': pageSize},
+      );
+      return PagedResult<PartRequest>.fromJson(
+        response.data as Map<String, dynamic>,
+        PartRequest.fromJson,
+      );
+    } catch (e, st) {
+      debugPrint('InventoryApi.listPartRequests failed: $e\n$st');
+      throw ApiClient.translate(e);
+    }
+  }
+
+  Future<void> attendPartRequest(String id) async {
+    try {
+      await _client.dio.post('/inventory/part-requests/$id/attend');
+    } catch (e, st) {
+      debugPrint('InventoryApi.attendPartRequest failed: $e\n$st');
+      throw ApiClient.translate(e);
+    }
+  }
+
   Future<TonerEntry> registerToner({
     required String assetId,
     required String itemId,

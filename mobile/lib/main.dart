@@ -66,7 +66,10 @@ class _TonerAppState extends State<TonerApp> {
     if (path == null || !_readyForPush) return;
     _pendingPushPath = null;
     // Después del frame: el redirect del router (login → inicio) ya ocurrió y la pantalla se apila encima.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _router.push(path));
+    // Técnicos es un destino del menú (vive dentro de AppShell): se navega a él, no se apila otro shell encima.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => path == '/technicians' ? _router.go(path) : _router.push(path),
+    );
   }
 
   @override

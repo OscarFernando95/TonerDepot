@@ -20,6 +20,10 @@ public class CheckOutRequest
     // lectura (InitialCounterValue): la foto es la prueba de que el número es el que marcaba el equipo.
     public Guid? CounterEvidenceId { get; set; }
 
+    // Firma del cliente ya subida (kind Firma). Obligatoria cuando se resuelve un ticket u orden (Resolved = true): el cliente
+    // firma en el teléfono del técnico al finalizar el soporte y la firma viaja con las fotos.
+    public Guid? SignatureEvidenceId { get; set; }
+
     // InitialCounterValue/InitialCounterDate: el contador registrado al cerrar la visita. Obligatorios
     // cuando se cierra una instalación de activo o una orden de mantenimiento (Resolved = true) — es el
     // dato que mantiene actualizado el cronograma. Opcionales al cerrar un ticket de soporte (no toda

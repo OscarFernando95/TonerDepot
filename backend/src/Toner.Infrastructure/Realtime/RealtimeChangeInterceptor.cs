@@ -117,6 +117,19 @@ public sealed class RealtimeChangeInterceptor : SaveChangesInterceptor
                     // Un solo aviso genérico: quien lo recibe vuelve a pedir lo que esté mostrando.
                     pending.Changes.Add(new("Inventory", ((BaseEntity)entry.Entity).Id, "updated", null, Array.Empty<Guid>()));
                     break;
+                case AssetBrand or AssetModel:
+                    pending.Changes.Add(new("Catalog", ((BaseEntity)entry.Entity).Id, "updated", null, Array.Empty<Guid>()));
+                    break;
+                case BrandBaseItem or ModelBaseItem or InventoryItemModel:
+                    // El kit base cambia lo que el técnico ve al cerrar una visita: mismo aviso que el inventario.
+                    pending.Changes.Add(new("Inventory", ((BaseEntity)entry.Entity).Id, "updated", null, Array.Empty<Guid>()));
+                    break;
+                case UserClientLocation access:
+                    pending.Changes.Add(new("User", access.UserId, "updated", null, Array.Empty<Guid>()));
+                    break;
+                case PartRequest partRequest:
+                    pending.Changes.Add(new("PartRequest", partRequest.Id, action, null, new[] { partRequest.TechnicianId }));
+                    break;
                 case Zone zone:
                     pending.Changes.Add(new("Zone", zone.Id, action, null, Array.Empty<Guid>()));
                     break;

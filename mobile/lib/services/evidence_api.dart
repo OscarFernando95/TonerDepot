@@ -9,11 +9,19 @@ class EvidenceApi {
   EvidenceApi(this._client);
   final ApiClient _client;
 
-  Future<List<EvidenceItem>> list({String? ticketId, String? orderId}) async {
+  Future<List<EvidenceItem>> list({
+    String? ticketId,
+    String? orderId,
+    String? assetId,
+  }) async {
     try {
       final response = await _client.dio.get(
         '/evidence',
-        queryParameters: {'ticketId': ?ticketId, 'orderId': ?orderId},
+        queryParameters: {
+          'ticketId': ?ticketId,
+          'orderId': ?orderId,
+          'assetId': ?assetId,
+        },
       );
       return (response.data as List<dynamic>)
           .map((e) => EvidenceItem.fromJson(e as Map<String, dynamic>))

@@ -48,6 +48,12 @@ public class InventoryController : ControllerBase
         return Ok(await _inventory.ListItemsAsync(search, category, activeOnly, page, pageSize, cancellationToken));
     }
 
+    [HttpGet("compatibility-models")]
+    public async Task<ActionResult<IReadOnlyList<CompatibilityModelDto>>> ListCompatibilityModels(CancellationToken cancellationToken)
+    {
+        return Ok(await _inventory.ListCompatibilityModelsAsync(cancellationToken));
+    }
+
     [HttpPost("items")]
     public async Task<ActionResult<InventoryItemDto>> CreateItem([FromBody] CreateInventoryItemRequest request, CancellationToken cancellationToken)
     {

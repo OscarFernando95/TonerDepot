@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { counterError, isCounterBelowLast, lastCounterText } from '../../composables/useCounterLimit'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -67,7 +68,7 @@ function clearFilters() {
 
 function openCompleteDialog(order: MaintenanceOrderDto) {
   completingOrder.value = order
-  completeForm.counterValue = undefined
+  completeForm.counterValue = order.lastMeterReading ?? undefined
   completeForm.readingDate = ''
   completeDialogVisible.value = true
 }
@@ -151,6 +152,12 @@ useRealtimeUpdates(['MaintenanceOrder'], () => loadOrders())
           <el-tag v-if="row.isManual" size="small" type="warning" effect="plain" :title="row.reason ?? ''">Manual</el-tag>
         </template>
       </el-table-column>
+      <el-table-column label="Descripción" min-width="260" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.description ?? '—' }}</template>
+      </el-table-column>
+      <el-table-column label="Últ. contador" width="120" align="right">
+        <template #default="{ row }">{{ row.lastMeterReading?.toLocaleString('es-CO') ?? '—' }}</template>
+      </el-table-column>
       <el-table-column prop="technicianName" label="Técnico" width="150">
         <template #default="{ row }">{{ row.technicianName ?? '—' }}</template>
       </el-table-column>
@@ -194,8 +201,8 @@ useRealtimeUpdates(['MaintenanceOrder'], () => loadOrders())
 
     <el-dialog v-model="completeDialogVisible" title="Completar orden" width="420px">
       <el-form label-position="top">
-        <el-form-item label="Contador">
-          <el-input-number v-model="completeForm.counterValue" :min="0" style="width: 100%" />
+        <el-form-item label="Contador" :error="counterError(completeForm.counterValue, completingOrder?.lastMeterReading)">
+          <el-input-number v-model="completeForm.counterValue" :min="0" :placeholder="lastCounterText(completingOrder?.lastMeterReading)" style="width: 100%" />
         </el-form-item>
         <el-form-item label="Fecha de la lectura (opcional, hoy por defecto)">
           <el-date-picker v-model="completeForm.readingDate" type="date" style="width: 100%" value-format="YYYY-MM-DD" />
@@ -206,7 +213,7 @@ useRealtimeUpdates(['MaintenanceOrder'], () => loadOrders())
         <el-button
           type="primary"
           :loading="completing"
-          :disabled="completeForm.counterValue === undefined"
+          :disabled="completeForm.counterValue === undefined || isCounterBelowLast(completeForm.counterValue, completingOrder?.lastMeterReading)"
           @click="confirmComplete"
         >
           Completar

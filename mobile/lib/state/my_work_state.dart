@@ -8,6 +8,7 @@ import '../models/technician_status.dart';
 
 import 'package:image_picker/image_picker.dart';
 
+import '../screens/signature_screen.dart';
 import '../services/api_client.dart';
 import '../services/device_capture.dart';
 import '../services/inventory_api.dart';
@@ -36,6 +37,7 @@ class MyWorkState extends ChangeNotifier {
         'Technician',
         'TechnicianAsset',
         'Asset',
+        'Zone',
       ],
       (_) {
         if (!busyWithAction) loadAll(silent: true);
@@ -210,13 +212,31 @@ class MyWorkState extends ChangeNotifier {
     CheckOutRequest request, {
     XFile? photo,
     XFile? counterPhoto,
+    SignatureResult? signature,
   }) => _runAction(() async {
+    if (signature != null) {
+      final installation = activeInstallation;
+      final onVisit = installation == null;
+      request.signatureEvidenceId = await _technicianApi.uploadSignature(
+        signature.png,
+        signerName: signature.signerName,
+        signerRole: signature.signerRole,
+        ticketId: onVisit ? activeTicket?.id : null,
+        orderId: onVisit && activeTicket == null ? activeOrder?.id : null,
+        assetId: installation?.assetId,
+      );
+    }
     if (counterPhoto != null) {
+      // En una instalación no hay ticket/orden: la foto del contador cuelga del activo (como la firma).
+      final installation = activeInstallation;
       final (evidenceId, _) = await _uploadAndLocate(
         counterPhoto,
         'Contador',
-        ticketId: activeTicket?.id,
-        orderId: activeTicket == null ? activeOrder?.id : null,
+        ticketId: installation == null ? activeTicket?.id : null,
+        orderId: installation == null && activeTicket == null
+            ? activeOrder?.id
+            : null,
+        assetId: installation?.assetId,
       );
       request.counterEvidenceId = evidenceId;
     }
@@ -240,6 +260,7 @@ class MyWorkState extends ChangeNotifier {
     String kind, {
     String? ticketId,
     String? orderId,
+    String? assetId,
   }) async {
     final results = await Future.wait<Object?>([
       _technicianApi.uploadEvidence(
@@ -247,6 +268,7 @@ class MyWorkState extends ChangeNotifier {
         kind: kind,
         ticketId: ticketId,
         orderId: orderId,
+        assetId: assetId,
       ),
       DeviceCapture.currentPosition(),
     ]);

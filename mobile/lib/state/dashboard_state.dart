@@ -11,7 +11,14 @@ class DashboardState extends ChangeNotifier {
   DashboardState(ApiClient client) : _api = DashboardApi(client) {
     // Son agregados (SLA, MTTR, utilización): no vale la pena recalcular en cada ticket, así que se espacía un poco.
     _unsubscribe = RealtimeService.instance.subscribe(
-      ['Ticket', 'MaintenanceOrder', 'Visit'],
+      [
+        'Ticket',
+        'MaintenanceOrder',
+        'Visit',
+        'Asset',
+        'Contract',
+        'Technician',
+      ],
       (_) {
         _debounce?.cancel();
         _debounce = Timer(const Duration(seconds: 3), () => load(silent: true));

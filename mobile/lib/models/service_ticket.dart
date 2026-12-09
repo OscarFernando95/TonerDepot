@@ -9,6 +9,8 @@ class ServiceTicket {
   final String? assetBrandName;
   final String? assetModel;
   final String? assetSerialNumber;
+  final String? assetArea;
+  final int? lastMeterReading;
   final String? externalAssetBrand;
   final String? externalAssetModel;
   final num? externalAssetCounter;
@@ -17,6 +19,8 @@ class ServiceTicket {
   final String description;
   final String
   status; // Abierto|SinAsignar|Asignado|EnProceso|Resuelto|Cerrado|Cancelado
+  /// Técnico con la visita abierta en este ticket (solo en el listado).
+  final String? attendingTechnicianName;
   final String priority; // Baja|Media|Alta|Critica
   final String? technicianId;
   final String? technicianName;
@@ -39,6 +43,8 @@ class ServiceTicket {
     required this.assetBrandName,
     required this.assetModel,
     required this.assetSerialNumber,
+    this.assetArea,
+    this.lastMeterReading,
     required this.externalAssetBrand,
     required this.externalAssetModel,
     required this.externalAssetCounter,
@@ -46,6 +52,7 @@ class ServiceTicket {
     required this.reportedByUserName,
     required this.description,
     required this.status,
+    this.attendingTechnicianName,
     required this.priority,
     required this.technicianId,
     required this.technicianName,
@@ -79,6 +86,8 @@ class ServiceTicket {
     assetBrandName: json['assetBrandName'] as String?,
     assetModel: json['assetModel'] as String?,
     assetSerialNumber: json['assetSerialNumber'] as String?,
+    assetArea: json['assetArea'] as String?,
+    lastMeterReading: (json['lastMeterReading'] as num?)?.toInt(),
     externalAssetBrand: json['externalAssetBrand'] as String?,
     externalAssetModel: json['externalAssetModel'] as String?,
     externalAssetCounter: json['externalAssetCounter'] as num?,
@@ -86,6 +95,7 @@ class ServiceTicket {
     reportedByUserName: json['reportedByUserName'] as String,
     description: json['description'] as String,
     status: json['status'] as String,
+    attendingTechnicianName: json['attendingTechnicianName'] as String?,
     priority: json['priority'] as String,
     technicianId: json['technicianId'] as String?,
     technicianName: json['technicianName'] as String?,
@@ -97,3 +107,27 @@ class ServiceTicket {
         ?.toInt(),
   );
 }
+
+/// Búsqueda y filtros de la lista de tickets (espejo de TicketsListView.vue). Puro, para poder probarlo sin red.
+List<ServiceTicket> filterTickets(
+  List<ServiceTicket> tickets, {
+  String search = '',
+  String? status,
+  String? priority,
+}) {
+  final term = search.trim().toLowerCase();
+  return tickets.where((t) {
+    if (status != null && t.status != status) return false;
+    if (priority != null && t.priority != priority) return false;
+    if (term.isEmpty) return true;
+    return [
+      t.description,
+      t.clientName,
+      t.clientLocationName,
+      t.assetSerialNumber,
+      t.assetBrandName,
+      t.assetModel,
+    ].any((v) => v != null && v.toLowerCase().contains(term));
+  }).toList();
+}
+

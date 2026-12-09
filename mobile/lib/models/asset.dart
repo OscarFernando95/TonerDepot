@@ -18,6 +18,9 @@ class Asset {
   final String? currentClientId;
   final String? currentClientName;
   final String? cityName;
+
+  /// Técnico con la instalación de este equipo en curso (solo en el listado).
+  final String? installingTechnicianName;
   final int? lastMeterReading;
   final String? activeContractId;
   final String createdAt;
@@ -43,6 +46,7 @@ class Asset {
     required this.currentClientId,
     required this.currentClientName,
     required this.cityName,
+    this.installingTechnicianName,
     required this.lastMeterReading,
     required this.activeContractId,
     required this.createdAt,
@@ -83,6 +87,7 @@ class Asset {
     currentClientId: json['currentClientId'] as String?,
     currentClientName: json['currentClientName'] as String?,
     cityName: json['cityName'] as String?,
+    installingTechnicianName: json['installingTechnicianName'] as String?,
     lastMeterReading: json['lastMeterReading'] as int?,
     activeContractId: json['activeContractId'] as String?,
     createdAt: json['createdAt'] as String,

@@ -9,6 +9,8 @@ using Toner.Application.Tickets.Dtos;
 using Toner.Domain.Entities;
 using Toner.Domain.Enums;
 
+using Toner.Application.Assets;
+
 namespace Toner.Application.Tickets;
 
 public class ServiceTicketService : IServiceTicketService
@@ -165,8 +167,33 @@ public class ServiceTicketService : IServiceTicketService
                 item.AssetUnderContract = false;
             }
         }
+        else
+        {
+            await AttachAttendingTechniciansAsync(result.Items, cancellationToken);
+        }
 
         return result;
+    }
+
+    // Atención en curso = visita abierta (check-in sin check-out) sobre el ticket.
+    private async Task AttachAttendingTechniciansAsync(IReadOnlyList<ServiceTicketDto> items, CancellationToken cancellationToken)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        var ids = items.Select(i => i.Id).ToList();
+        var open = await _db.TimeLogs
+            .Where(t => t.EndTime == null && t.ServiceTicketId != null && ids.Contains(t.ServiceTicketId.Value))
+            .Select(t => new { TicketId = t.ServiceTicketId!.Value, t.Technician.User.FullName })
+            .ToListAsync(cancellationToken);
+
+        foreach (var item in items)
+        {
+            var names = open.Where(o => o.TicketId == item.Id).Select(o => AssetService.ShortName(o.FullName)).Order().ToList();
+            item.AttendingTechnicianName = names.Count == 0 ? null : string.Join(", ", names);
+        }
     }
 
     public async Task<PagedResult<ServiceTicketDto>> ListForLinkedMachinesAsync(Guid technicianId, int? page, int? pageSize, CancellationToken cancellationToken = default)
@@ -405,8 +432,12 @@ public class ServiceTicketService : IServiceTicketService
             AssetBrandName = t.Asset != null ? t.Asset.AssetModel.AssetBrand.Name : null,
             AssetModel = t.Asset != null ? t.Asset.AssetModel.Name : null,
             AssetSerialNumber = t.Asset != null ? t.Asset.SerialNumber : null,
+            AssetArea = t.Asset != null ? t.Asset.Area : null,
             AssetUnderContract = t.Asset != null
                 && t.Asset.ContractAssets.Any(ca => ca.EndDate == null && ca.Contract.Status == ContractStatus.Activo),
+            LastMeterReading = t.Asset != null
+                ? t.Asset.MeterReadings.OrderByDescending(m => m.ReadingDate).Select(m => (long?)m.CounterValue).FirstOrDefault()
+                : null,
             ExternalAssetBrand = t.ExternalAssetBrand,
             ExternalAssetModel = t.ExternalAssetModel,
             ExternalAssetCounter = t.ExternalAssetCounter,

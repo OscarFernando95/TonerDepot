@@ -154,6 +154,7 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
       request,
       photo: submission.photo,
       counterPhoto: submission.counterPhoto,
+      signature: submission.signature,
     );
     if (!mounted) return;
     if (error != null) {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/counter_rules.dart';
 import '../../models/asset.dart';
 import '../../models/asset_brand.dart';
 import '../../models/asset_model.dart';
@@ -19,6 +20,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
 import '../../widgets/rental_retirement_badge.dart';
+import '../../widgets/evidence_gallery.dart';
 import '../../widgets/maintenance_choice_dialog.dart';
 import '../../widgets/status_chip.dart';
 
@@ -466,10 +468,9 @@ class _AssetDetailBody extends StatelessWidget {
                     style: AppTextStyles.tabularNumber,
                     decoration: InputDecoration(
                       labelText: 'Valor del contador',
-                      hintText: asset.lastMeterReading != null
-                          ? '${asset.lastMeterReading}'
-                          : null,
+                      hintText: lastCounterText(asset.lastMeterReading),
                     ),
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
                     validator: (v) {
                       final value = int.tryParse(v ?? '');
                       if (value == null) {
@@ -485,13 +486,22 @@ class _AssetDetailBody extends StatelessWidget {
                   const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,
-                    child: FilledButton(
-                      onPressed: () {
-                        if (formKey.currentState!.validate()) {
-                          Navigator.of(sheetContext).pop(true);
-                        }
-                      },
-                      child: const Text('Registrar'),
+                    child: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: counterController,
+                      builder: (_, text, _) => FilledButton(
+                        onPressed:
+                            isCounterBelowLast(
+                              text.text,
+                              asset.lastMeterReading,
+                            )
+                            ? null
+                            : () {
+                                if (formKey.currentState!.validate()) {
+                                  Navigator.of(sheetContext).pop(true);
+                                }
+                              },
+                        child: const Text('Registrar'),
+                      ),
                     ),
                   ),
                 ],
@@ -688,6 +698,15 @@ class _AssetDetailBody extends StatelessWidget {
                       ),
                     ),
                   ),
+              if (state.isStaff) ...[
+                const SizedBox(height: 20),
+                Text(
+                  'Evidencia de la instalación',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 8),
+                ClaySurface(child: EvidenceGallery(assetId: asset.id)),
+              ],
               if (state.isStaff) ...[
                 const SizedBox(height: 20),
                 Row(

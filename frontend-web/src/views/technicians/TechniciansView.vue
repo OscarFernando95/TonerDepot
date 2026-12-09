@@ -12,6 +12,8 @@ import TechnicianScheduleDialog from '../../components/technicians/TechnicianSch
 import TechnicianTimeOffDialog from '../../components/technicians/TechnicianTimeOffDialog.vue'
 import TechnicianVisitsDialog from '../../components/technicians/TechnicianVisitsDialog.vue'
 import { useStatusTag } from '../../composables/useStatusTag'
+import { splitPartRequests, useOpenPartRequests } from '../../composables/usePartRequests'
+import PartRequestNotice from '../../components/technicians/PartRequestNotice.vue'
 
 const visitsDialogRef = ref<InstanceType<typeof TechnicianVisitsDialog> | null>(null)
 
@@ -29,6 +31,17 @@ function availability(t: TechnicianDto): { label: string; type: 'success' | 'war
 const technicians = ref<TechnicianDto[]>([])
 const zones = ref<ZoneDto[]>([])
 const loading = ref(false)
+
+// Pedidos de repuestos sin atender: cada uno va encima de su técnico; los de técnicos que no están en la tabla, arriba.
+// El tiempo real lo escucha AppLayout (estado compartido).
+const partRequests = useOpenPartRequests()
+const groupedRequests = computed(() => splitPartRequests(partRequests.requests.value, technicians.value.map((t) => t.id)))
+const unlistedRequests = computed(() => (loading.value && technicians.value.length === 0 ? [] : groupedRequests.value.unlisted))
+
+async function attendRequest(id: string) {
+  const error = await partRequests.attend(id)
+  if (error) ElMessage.error(error)
+}
 
 const zonesDialogVisible = ref(false)
 const selectedTechnician = ref<TechnicianDto | null>(null)
@@ -182,10 +195,13 @@ async function unlinkAsset(item: TechnicianAssetDto) {
   }
 }
 
-onMounted(loadData)
+onMounted(() => {
+  void loadData()
+  void partRequests.refresh()
+})
 
 // Disponibilidad, cobertura y estado del técnico cambian solos (check-in/out, fuera de la oficina).
-useRealtimeUpdates(['Technician', 'Zone'], () => loadData())
+useRealtimeUpdates(['Technician', 'Zone', 'User'], () => loadData())
 </script>
 
 <template>
@@ -199,32 +215,54 @@ useRealtimeUpdates(['Technician', 'Zone'], () => loadData())
       cobertura pero sin activos vinculados no verá ningún equipo ahí.
     </p>
 
+    <el-alert v-if="partRequests.loadFailed.value" type="error" :closable="false" title="No se pudieron cargar los pedidos de repuestos." class="request-alert" />
+    <PartRequestNotice
+      v-for="r in unlistedRequests"
+      :key="r.id"
+      :request="r"
+      :loading="partRequests.isAttending(r.id)"
+      @attend="attendRequest(r.id)"
+    />
+
     <el-table :data="technicians" v-loading="loading" stripe empty-text="No hay técnicos registrados.">
-      <el-table-column prop="fullName" label="Nombre" sortable />
-      <el-table-column prop="status" label="Estado" width="130" sortable>
+      <el-table-column prop="fullName" label="Nombre" min-width="280" sortable>
+        <template #default="{ row }">
+          <PartRequestNotice
+            v-for="r in groupedRequests.byTechnician.get(row.id)"
+            :key="r.id"
+            :request="r"
+            :loading="partRequests.isAttending(r.id)"
+            @attend="attendRequest(r.id)"
+          />
+          <div>{{ row.fullName }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column prop="status" label="Estado" width="120" sortable>
         <template #default="{ row }">
           <el-tag :type="statusTagType(row.status)" size="small">{{ row.status }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="Disponibilidad" width="240">
+      <el-table-column label="Disponibilidad" width="170">
         <template #default="{ row }">
-          <el-tag :type="availability(row).type" size="small">{{ availability(row).label }}</el-tag>
+          <el-tag :type="availability(row).type" size="small" class="wrap-tag">{{ availability(row).label }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="Zona">
+      <el-table-column label="Zona" min-width="230">
         <template #default="{ row }">
           <span v-if="row.zoneNames.length === 0" class="muted">Sin zona asignada</span>
-          <el-tag v-for="z in row.zoneNames" :key="z" size="small" type="primary" class="coverage-tag">{{ z }}</el-tag>
+          <el-tag v-for="z in row.zoneNames" :key="z" size="small" type="primary" class="coverage-tag wrap-tag">{{ z }}</el-tag>
           <div v-if="row.coverageCityNames.length" class="cities-line">{{ row.coverageCityNames.join(' · ') }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="" width="560">
+      <el-table-column label="Acciones" min-width="290">
         <template #default="{ row }">
-          <el-button link @click="openZonesDialog(row)">Zona</el-button>
-          <el-button link @click="openAssetsDialog(row)">Activos</el-button>
-          <el-button link @click="scheduleDialogRef?.open(row)">Horario</el-button>
-          <el-button link @click="timeOffDialogRef?.open(row)">Fuera de la oficina</el-button>
-          <el-button link @click="visitsDialogRef?.open(row)">Visitas</el-button>
+          <div class="row-actions">
+            <el-button link @click="openZonesDialog(row)">Zona</el-button>
+            <el-button link @click="openAssetsDialog(row)">Activos</el-button>
+            <el-button link @click="scheduleDialogRef?.open(row)">Horario</el-button>
+            <el-button link @click="timeOffDialogRef?.open(row)">Fuera de la oficina</el-button>
+            <el-button link @click="visitsDialogRef?.open(row)">Visitas</el-button>
+          </div>
         </template>
       </el-table-column>
     </el-table>
@@ -329,9 +367,32 @@ useRealtimeUpdates(['Technician', 'Zone'], () => loadData())
   color: #9ca3af;
 }
 
+.request-alert {
+  margin-bottom: 0.75rem;
+}
+
 .coverage-tag {
   margin-right: 0.4rem;
   margin-bottom: 0.25rem;
+}
+
+/* Nombres largos de zona o de disponibilidad bajan de línea en vez de cortarse. */
+.wrap-tag {
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.4;
+  padding-block: 0.15rem;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+}
+
+.row-actions .el-button + .el-button {
+  margin-left: 0;
 }
 
 .coverage-list {

@@ -395,9 +395,14 @@ public class TechnicianCheckInService : ITechnicianCheckInService
         Guid? ticketAssetId = openTicket?.AssetId;
 
         // Se valida todo antes de mutar nada, para no dejar el check-out cerrado con datos a medias.
+        // Una visita de orden que NO la resuelve también puede traer contador: debe quedar como lectura de la máquina.
+        Guid? openOrderAssetId = openLog.MaintenanceOrderId.HasValue && !isOrderCheckout
+            ? await _db.MaintenanceOrders.Where(o => o.Id == openLog.MaintenanceOrderId!.Value).Select(o => (Guid?)o.AssetId).FirstOrDefaultAsync(cancellationToken)
+            : null;
+
         Guid? assetForCounterCheck = isInstallationCheckout ? openLog.AssetId
             : isOrderCheckout ? await _db.MaintenanceOrders.Where(o => o.Id == openLog.MaintenanceOrderId!.Value).Select(o => (Guid?)o.AssetId).FirstAsync(cancellationToken)
-            : ticketAssetId;
+            : ticketAssetId ?? openOrderAssetId;
 
         if (isInstallationCheckout)
         {
@@ -421,6 +426,19 @@ public class TechnicianCheckInService : ITechnicianCheckInService
         else if (isOrderCheckout && !request.InitialCounterValue.HasValue)
         {
             throw InvalidInput(nameof(CheckOutRequest.InitialCounterValue), "Debes ingresar el contador para completar la orden de mantenimiento.");
+        }
+
+        // Cambiar o entregar tóner deja constancia del contador: sin él el consumo no se puede ligar a una lectura (BI de tóner).
+        // Una pausa (cierre parcial) no exige nada.
+        if (request.Resolved && !isInstallationCheckout && !request.InitialCounterValue.HasValue && request.Parts.Count > 0)
+        {
+            var partItemIds = request.Parts.Select(p => p.ItemId).Distinct().ToList();
+            var deliversToner = await _db.InventoryItems
+                .AnyAsync(i => partItemIds.Contains(i.Id) && i.Category == InventoryCategory.Toner, cancellationToken);
+            if (deliversToner)
+            {
+                throw InvalidInput(nameof(CheckOutRequest.InitialCounterValue), "Debes ingresar el contador para registrar el cambio o la entrega de tóner.");
+            }
         }
 
         if (assetForCounterCheck.HasValue && request.InitialCounterValue.HasValue)
@@ -453,18 +471,32 @@ public class TechnicianCheckInService : ITechnicianCheckInService
                 technician.UserId, "la foto del resultado (después)", nameof(CheckOutRequest.AfterEvidenceId), cancellationToken);
         }
 
+        // Firma del cliente: obligatoria al resolver un ticket, una orden o una instalación (no en pausas). Si llega en una pausa
+        // igual se ata. En una instalación la evidencia cuelga del activo. Se valida antes de mutar nada.
+        Evidence? signature = null;
+        var signatureAssetId = isVisitCheckout ? null : openLog.AssetId;
+        if ((isVisitCheckout || openLog.AssetId.HasValue) && ((request.Resolved && _evidence.RequireSignature) || request.SignatureEvidenceId.HasValue))
+        {
+            signature = await RequireEvidenceAsync(
+                request.SignatureEvidenceId, EvidenceKind.Firma, openLog.ServiceTicketId, openLog.MaintenanceOrderId,
+                technician.UserId, "la firma del cliente", nameof(CheckOutRequest.SignatureEvidenceId), cancellationToken,
+                action: "recoger", retake: "Pídele al cliente que firme de nuevo.", assetId: signatureAssetId);
+        }
+
         // Foto del contador: si la visita (ticket u orden) registra una lectura, debe venir con su foto. Las
         // instalaciones no entran: no tienen ticket/orden al que atar evidencia (ver CheckIn).
         // Obligatoria con equipo bajo contrato (órdenes siempre; tickets solo si el activo tiene contrato vigente).
         // En un ticket de cliente sin contrato —con o sin activo catalogado— es opcional: si llega, se ata igual.
+        // La instalación también la exige: su foto del contador cuelga del activo, como la firma.
         var counterPhotoRequired = request.InitialCounterValue.HasValue
-            && (isOrderCheckout || (ticketAssetId.HasValue && await IsUnderActiveContractAsync(ticketAssetId.Value, cancellationToken)));
+            && (isInstallationCheckout || isOrderCheckout || (ticketAssetId.HasValue && await IsUnderActiveContractAsync(ticketAssetId.Value, cancellationToken)));
         Evidence? counterPhoto = null;
-        if (isVisitCheckout && ((counterPhotoRequired && _evidence.RequirePhotos) || request.CounterEvidenceId.HasValue))
+        if ((isVisitCheckout || openLog.AssetId.HasValue) && ((counterPhotoRequired && _evidence.RequirePhotos) || request.CounterEvidenceId.HasValue))
         {
             counterPhoto = await RequireEvidenceAsync(
                 request.CounterEvidenceId, EvidenceKind.Contador, openLog.ServiceTicketId, openLog.MaintenanceOrderId,
-                technician.UserId, "la foto del contador", nameof(CheckOutRequest.CounterEvidenceId), cancellationToken);
+                technician.UserId, "la foto del contador", nameof(CheckOutRequest.CounterEvidenceId), cancellationToken,
+                assetId: signatureAssetId);
         }
 
         // Piezas usadas: solo en tickets y órdenes. Se descuentan del inventario de la zona del equipo dentro del mismo
@@ -520,6 +552,10 @@ public class TechnicianCheckInService : ITechnicianCheckInService
         {
             counterPhoto.TimeLogId = openLog.Id;
         }
+        if (signature is not null)
+        {
+            signature.TimeLogId = openLog.Id;
+        }
 
         technician.Status = TechnicianStatus.Disponible;
         _db.TechnicianAvailabilities.Add(new TechnicianAvailability
@@ -538,7 +574,8 @@ public class TechnicianCheckInService : ITechnicianCheckInService
                     NewStatus = nameof(AssetLifecycleStatus.Instalado),
                     Area = request.Area,
                     Notes = $"Instalación confirmada por técnico. General: {(request.GeneralMaintenanceDone!.Value ? "realizado" : "pendiente")}. " +
-                        $"Unidades: {(request.UnitsMaintenanceDone!.Value ? "realizado" : "insumos nuevos")}."
+                        $"Unidades: {(request.UnitsMaintenanceDone!.Value ? "realizado" : "insumos nuevos")}." +
+                        (string.IsNullOrWhiteSpace(request.Notes) ? string.Empty : $" Notas del técnico: {request.Notes.Trim()}")
                 },
                 technician.UserId,
                 cancellationToken);
@@ -578,20 +615,21 @@ public class TechnicianCheckInService : ITechnicianCheckInService
             }
         }
         MaintenanceOrder? orderFromTicketReading = null;
-        if (!isInstallationCheckout && ticketAssetId.HasValue && request.InitialCounterValue.HasValue)
+        var visitReadingAssetId = ticketAssetId ?? openOrderAssetId;
+        if (!isInstallationCheckout && visitReadingAssetId.HasValue && request.InitialCounterValue.HasValue)
         {
             var counterDate = request.InitialCounterDate ?? DateTime.UtcNow;
             _db.MeterReadings.Add(new MeterReading
             {
-                AssetId = ticketAssetId.Value,
-                ClientId = await GetAssetClientIdAsync(ticketAssetId.Value, cancellationToken),
+                AssetId = visitReadingAssetId.Value,
+                ClientId = await GetAssetClientIdAsync(visitReadingAssetId.Value, cancellationToken),
                 ReadingDate = counterDate,
                 CounterValue = request.InitialCounterValue!.Value,
                 RegisteredByUserId = technician.UserId
             });
 
             orderFromTicketReading = await _scheduleEngine.EvaluateAsync(
-                ticketAssetId.Value, request.InitialCounterValue.Value, counterDate, cancellationToken);
+                visitReadingAssetId.Value, request.InitialCounterValue.Value, counterDate, cancellationToken);
         }
 
         // Totalmente opcional y solo aplica a tickets sin Asset (cliente sin contrato) — no se exige
@@ -674,31 +712,33 @@ public class TechnicianCheckInService : ITechnicianCheckInService
         return (assetSite?.Latitude, assetSite?.Longitude);
     }
 
-    // La foto debe existir, ser de este técnico, del tipo esperado, del mismo ticket/orden y no estar ya
-    // atada a otro check-in/out (una foto no se reutiliza).
+    // La evidencia (foto o firma) debe existir, ser de este técnico, del tipo esperado, del mismo ticket/orden y no estar ya
+    // atada a otro check-in/out (no se reutiliza). `action`/`retake` ajustan el texto de los errores (tomar la foto / recoger la firma).
     private async Task<Evidence> RequireEvidenceAsync(
         Guid? evidenceId, EvidenceKind kind, Guid? serviceTicketId, Guid? maintenanceOrderId, Guid uploaderUserId,
-        string description, string property, CancellationToken cancellationToken)
+        string description, string property, CancellationToken cancellationToken,
+        string action = "tomar", string retake = "Vuelve a tomarla.", Guid? assetId = null)
     {
         if (!evidenceId.HasValue)
         {
-            throw InvalidInput(property, $"Debes tomar {description} antes de continuar.");
+            throw InvalidInput(property, $"Debes {action} {description} antes de continuar.");
         }
 
         var evidence = await _db.Evidences.FirstOrDefaultAsync(e => e.Id == evidenceId.Value, cancellationToken)
-            ?? throw InvalidInput(property, $"No se encontró {description}. Vuelve a tomarla.");
+            ?? throw InvalidInput(property, $"No se encontró {description}. {retake}");
 
         if (evidence.UploadedByUserId != uploaderUserId
             || evidence.Kind != kind
             || evidence.ServiceTicketId != serviceTicketId
-            || evidence.MaintenanceOrderId != maintenanceOrderId)
+            || evidence.MaintenanceOrderId != maintenanceOrderId
+            || evidence.AssetId != assetId)
         {
-            throw InvalidInput(property, $"La foto enviada no corresponde a {description} de esta visita.");
+            throw InvalidInput(property, $"La evidencia enviada no corresponde a {description} de esta visita.");
         }
 
         if (evidence.TimeLogId.HasValue)
         {
-            throw new ConflictException("Esa foto ya se usó en otra visita. Toma una nueva.");
+            throw new ConflictException("Esa evidencia ya se usó en otra visita. Vuelve a capturarla.");
         }
 
         return evidence;

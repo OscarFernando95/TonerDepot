@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { counterError, isCounterBelowLast, lastCounterText } from '../../composables/useCounterLimit'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import { useRoute, useRouter } from 'vue-router'
@@ -9,10 +10,13 @@ import * as assetBrandsApi from '../../api/assetBrands'
 import * as assetModelsApi from '../../api/assetModels'
 import * as locationsApi from '../../api/clientLocations'
 import * as ordersApi from '../../api/maintenanceOrders'
+import EvidenceGallery from '../../components/EvidenceGallery.vue'
+import { useAuthStore } from '../../stores/auth'
 import TonerDialog from '../../components/inventory/TonerDialog.vue'
 import MaintenanceChoiceDialog from '../../components/maintenance/MaintenanceChoiceDialog.vue'
 import type { MaintenanceChoice } from '../../composables/useMaintenanceChoice'
 import {
+  RoleNames,
   AssetAllowedTransitions,
   AssetLifecycleStatusLabels,
   AssetTypes,
@@ -31,6 +35,7 @@ import { rentalRetirementDisplay } from '../../composables/useRentalRetirement'
 const route = useRoute()
 const router = useRouter()
 const assetId = route.params.id as string
+const isStaff = useAuthStore().hasRole(RoleNames.Administrador, RoleNames.Coordinador)
 
 const asset = ref<AssetDto | null>(null)
 const brands = ref<AssetBrandDto[]>([])
@@ -291,7 +296,7 @@ useRealtimeUpdates(['Asset', 'MeterReading', 'Contract'], (e) => { if (e.entity 
           <el-button
             v-if="asset.lifecycleStatus === 'Instalado'"
             plain
-            @click="tonerDialogRef?.open({ id: asset.id, label: `${asset.assetBrandName} ${asset.model} — ${asset.serialNumber}` })"
+            @click="tonerDialogRef?.open({ id: asset.id, label: `${asset.assetBrandName} ${asset.model} — ${asset.serialNumber}`, lastMeterReading: asset.lastMeterReading })"
           >
             Tóner
           </el-button>
@@ -300,6 +305,11 @@ useRealtimeUpdates(['Asset', 'MeterReading', 'Contract'], (e) => { if (e.entity 
           </el-button>
           <el-button type="primary" :loading="savingInfo" @click="saveInfo">Guardar cambios</el-button>
         </div>
+      </el-card>
+
+      <el-card v-if="isStaff" class="section-card">
+        <template #header>Evidencia de la instalación</template>
+        <EvidenceGallery :asset-id="assetId" />
       </el-card>
 
       <el-card class="section-card">
@@ -373,7 +383,7 @@ useRealtimeUpdates(['Asset', 'MeterReading', 'Contract'], (e) => { if (e.entity 
       </template>
     </el-dialog>
 
-    <TonerDialog ref="tonerDialogRef" />
+    <TonerDialog ref="tonerDialogRef" @saved="loadAll(true)" />
 
     <MaintenanceChoiceDialog
       v-model="manualOrderDialogVisible"
@@ -387,17 +397,17 @@ useRealtimeUpdates(['Asset', 'MeterReading', 'Contract'], (e) => { if (e.entity 
 
     <el-dialog v-model="readingDialogVisible" title="Registrar lectura" width="360px">
       <el-form label-position="top">
-        <el-form-item>
+        <el-form-item :error="counterError(readingForm.counterValue, asset?.lastMeterReading)">
           <template #label>
             Valor del contador
             <span v-if="asset?.lastMeterReading != null" class="last-reading-hint"> — Último: {{ asset.lastMeterReading }}</span>
           </template>
-          <el-input-number v-model="readingForm.counterValue" :min="0" style="width: 100%" />
+          <el-input-number v-model="readingForm.counterValue" :min="0" :placeholder="lastCounterText(asset?.lastMeterReading)" style="width: 100%" />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="readingDialogVisible = false">Cancelar</el-button>
-        <el-button type="primary" :loading="savingReading" @click="saveReading">Guardar</el-button>
+        <el-button type="primary" :loading="savingReading" :disabled="readingForm.counterValue === undefined || isCounterBelowLast(readingForm.counterValue, asset?.lastMeterReading)" @click="saveReading">Guardar</el-button>
       </template>
     </el-dialog>
   </div>

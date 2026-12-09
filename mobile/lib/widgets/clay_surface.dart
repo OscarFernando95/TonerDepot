@@ -60,7 +60,9 @@ class ClaySurface extends StatelessWidget {
           ),
         ],
       ),
-      child: child,
+      // Material transparente: sin él, un ListTile dentro de la superficie pinta su fondo y splash debajo del color
+      // de la tarjeta y Flutter lanza "ListTile background color or ink splashes may be invisible".
+      child: Material(type: MaterialType.transparency, child: child),
     );
   }
 }
