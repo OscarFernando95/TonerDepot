@@ -12,6 +12,7 @@ class Technician {
 
   /// Si está fuera de la oficina ahora, hasta cuándo.
   final DateTime? timeOffUntil;
+
   /// Zonas asignadas (normalmente una).
   final List<String> zoneNames;
 

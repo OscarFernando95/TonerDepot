@@ -30,6 +30,17 @@ public class SignalRRealtimeNotifier : IRealtimeNotifier
         }
     }
 
+    public async Task NoticeAsync(IReadOnlyCollection<Guid> userIds, Toner.Application.Push.PushMessage notice, CancellationToken cancellationToken = default)
+    {
+        if (userIds.Count == 0)
+        {
+            return;
+        }
+
+        var payload = new { title = notice.Title, body = notice.Body, data = notice.Data };
+        await _hub.Clients.Users(userIds.Select(id => id.ToString()).ToList()).SendAsync("notice", payload, cancellationToken);
+    }
+
     public async Task SessionsRevokedAsync(IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken = default)
     {
         foreach (var sessionId in sessionIds)

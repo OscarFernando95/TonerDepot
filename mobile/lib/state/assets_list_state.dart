@@ -23,12 +23,13 @@ class AssetsListState extends ChangeNotifier {
     : _api = AssetApi(client),
       _contractApi = ContractApi(client) {
     // Cambios hechos desde otro usuario/dispositivo (o un resync tras reconexión): recarga silenciosa.
-    _unsubscribe = RealtimeService.instance.subscribe(['Asset', 'Contract', 'Client', 'Visit'], (
-      e,
-    ) {
-      if (loadingMore) return;
-      load(silent: true);
-    });
+    _unsubscribe = RealtimeService.instance.subscribe(
+      ['Asset', 'Contract', 'Client', 'Visit', 'MeterReading'],
+      (e) {
+        if (loadingMore) return;
+        load(silent: true);
+      },
+    );
   }
 
   final AssetApi _api;

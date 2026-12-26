@@ -3,16 +3,12 @@ import { computed, onMounted, ref } from 'vue'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import { ElMessage } from 'element-plus'
 import * as assetsApi from '../../api/assets'
-import { AssetLifecycleStatuses, AssetLifecycleStatusLabels, AssetTypeLabels, type AssetDto } from '../../api/types'
-import { useStatusTag } from '../../composables/useStatusTag'
+import { AssetLifecycleStatuses, type AssetDto } from '../../api/types'
+import ClientAssetCard from '../../components/portal/ClientAssetCard.vue'
 
 const assets = ref<AssetDto[]>([])
 const loading = ref(false)
 const loaded = ref(false)
-
-const { tagType: statusTagType } = useStatusTag('asset')
-
-const counterFormat = new Intl.NumberFormat('es-CO')
 
 // Los equipos que un técnico aún no instala van aparte de los ya instalados: no son lo mismo que un cliente espera ver.
 const pendingInstallations = computed(() =>
@@ -37,7 +33,7 @@ async function loadAssets(silent = false) {
 }
 
 onMounted(loadAssets)
-useRealtimeUpdates(['Asset'], () => loadAssets(true))
+useRealtimeUpdates(['Asset', 'MeterReading'], () => loadAssets(true))
 </script>
 
 <template>
@@ -48,51 +44,15 @@ useRealtimeUpdates(['Asset'], () => loadAssets(true))
     <section v-if="pendingInstallations.length > 0" class="pending" aria-labelledby="pending-title">
       <h2 id="pending-title" class="section-title">Instalaciones pendientes</h2>
       <p class="hint">Un técnico instalará estos equipos próximamente.</p>
-      <ul class="pending-list">
-        <li v-for="a in pendingInstallations" :key="a.id" class="pending-row">
-          <div class="pending-main">
-            <span class="pending-model">{{ a.assetBrandName }} {{ a.model }}</span>
-            <span class="pending-meta">
-              Serie {{ a.serialNumber }}
-              <template v-if="a.currentClientLocationName"> · {{ a.currentClientLocationName }}</template>
-              <template v-if="a.cityName"> · {{ a.cityName }}</template>
-              <template v-if="a.area"> · Área {{ a.area }}</template>
-            </span>
-          </div>
-          <el-tag :type="statusTagType(a.lifecycleStatus)" size="small">Pendiente de instalar</el-tag>
-        </li>
-      </ul>
+      <div class="asset-grid">
+        <ClientAssetCard v-for="a in pendingInstallations" :key="a.id" :asset="a" pending />
+      </div>
     </section>
 
     <h2 v-if="pendingInstallations.length > 0" class="section-title">Equipos instalados</h2>
-    <el-table :data="installedAssets" v-loading="loading" stripe>
-      <el-table-column label="Marca / Modelo">
-        <template #default="{ row }">{{ row.assetBrandName }} {{ row.model }}</template>
-      </el-table-column>
-      <el-table-column prop="serialNumber" label="Número de serie" width="160" />
-      <el-table-column label="Tipo" width="140">
-        <template #default="{ row }">{{ AssetTypeLabels[row.type as keyof typeof AssetTypeLabels] ?? row.type }}</template>
-      </el-table-column>
-      <el-table-column label="Sede" width="180">
-        <template #default="{ row }">{{ row.currentClientLocationName ?? '—' }}</template>
-      </el-table-column>
-      <el-table-column label="Ciudad" width="140">
-        <template #default="{ row }">{{ row.cityName ?? '—' }}</template>
-      </el-table-column>
-      <el-table-column label="Área" width="140">
-        <template #default="{ row }">{{ row.area ?? '—' }}</template>
-      </el-table-column>
-      <el-table-column label="Último contador" width="150" align="right">
-        <template #default="{ row }">{{ row.lastMeterReading != null ? counterFormat.format(row.lastMeterReading) : 'Sin lecturas' }}</template>
-      </el-table-column>
-      <el-table-column label="Estado" width="150">
-        <template #default="{ row }">
-          <el-tag :type="statusTagType(row.lifecycleStatus)" size="small">
-            {{ AssetLifecycleStatusLabels[row.lifecycleStatus as keyof typeof AssetLifecycleStatusLabels] }}
-          </el-tag>
-        </template>
-      </el-table-column>
-    </el-table>
+    <div v-loading="loading" class="asset-grid">
+      <ClientAssetCard v-for="a in installedAssets" :key="a.id" :asset="a" />
+    </div>
 
     <p v-if="loaded && !loading && installedAssets.length === 0" class="muted">
       <template v-if="pendingInstallations.length > 0">
@@ -107,6 +67,13 @@ useRealtimeUpdates(['Asset'], () => loadAssets(true))
 </template>
 
 <style scoped>
+.asset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 1rem;
+  min-height: 3rem;
+}
+
 .hint {
   color: var(--el-text-color-secondary);
   font-size: 0.85rem;

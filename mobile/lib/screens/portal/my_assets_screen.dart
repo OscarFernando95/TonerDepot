@@ -8,6 +8,7 @@ import '../../state/my_assets_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
+import '../../widgets/machine_bits.dart';
 import '../../widgets/status_chip.dart';
 import '../common/placeholder_screen.dart';
 
@@ -64,14 +65,14 @@ class _MyAssetsBody extends StatelessWidget {
               // Sin pendientes no se muestra la sección.
               if (pending.isNotEmpty) ...[
                 const _SectionTitle('Instalaciones pendientes'),
-                for (final asset in pending) _PendingAssetCard(asset: asset),
+                for (final asset in pending)
+                  _AssetCard(asset: asset, pending: true),
                 const SizedBox(height: 8),
               ],
               if (installed.isNotEmpty) ...[
                 if (pending.isNotEmpty)
                   const _SectionTitle('Equipos instalados'),
-                for (final asset in installed)
-                  _InstalledAssetCard(asset: asset),
+                for (final asset in installed) _AssetCard(asset: asset),
               ],
             ],
           ),
@@ -102,117 +103,89 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
-/// Equipo que todavía no está instalado: el cliente solo necesita saber qué es, dónde irá y que viene un técnico.
-class _PendingAssetCard extends StatelessWidget {
-  const _PendingAssetCard({required this.asset});
+/// Un equipo del cliente: qué es, dónde está y cuánto marca. Si todavía no lo instalan, lo dice y no muestra contador.
+class _AssetCard extends StatelessWidget {
+  const _AssetCard({required this.asset, this.pending = false});
 
   final Asset asset;
+  final bool pending;
 
   @override
   Widget build(BuildContext context) {
-    final location = asset.currentClientLocationName;
+    final color = pending
+        ? AppColors.signalAmber
+        : StatusLabels.assetLifecycleColor(asset.lifecycleStatus);
+    final place = [
+      asset.currentClientLocationName,
+      asset.cityName,
+    ].where((e) => e != null && e.isNotEmpty).join(' — ');
     return ClayCard(
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               ClayIconBadge(
-                icon: Icons.schedule_outlined,
-                color: StatusLabels.assetLifecycleColor(asset.lifecycleStatus),
+                icon: pending ? Icons.schedule_outlined : Icons.print_outlined,
+                color: color,
+                size: 42,
+                iconSize: 21,
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  '${asset.assetBrandName} ${asset.model}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${asset.assetBrandName} ${asset.model}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Serie ${asset.serialNumber} · ${_assetTypeLabel(asset.type)}',
+                      style: const TextStyle(
+                        color: AppColors.inkSecondary,
+                        fontSize: 12,
+                      ).merge(AppTextStyles.tabularNumber),
+                    ),
+                  ],
                 ),
               ),
-              StatusChip.assetLifecycle(asset.lifecycleStatus),
+              if (!pending)
+                MachineCounterPill(value: asset.lastMeterReading?.toDouble()),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Serie: ${asset.serialNumber}',
-            style: const TextStyle(color: AppColors.inkSecondary),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: StatusChip.assetLifecycle(asset.lifecycleStatus),
           ),
-          if (location != null)
-            Text(
-              '$location${asset.cityName != null ? ' — ${asset.cityName}' : ''}',
-              style: const TextStyle(color: AppColors.inkSecondary),
+          if (place.isNotEmpty)
+            MachineInfoLine(icon: Icons.business_outlined, text: place),
+          if (asset.area != null && asset.area!.isNotEmpty)
+            MachineInfoLine(
+              icon: Icons.meeting_room_outlined,
+              text: 'Área ${asset.area}',
             ),
-          const SizedBox(height: 6),
-          const Text(
-            'Un técnico instalará este equipo próximamente',
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _InstalledAssetCard extends StatelessWidget {
-  const _InstalledAssetCard({required this.asset});
-
-  final Asset asset;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClayCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              // Mismo ícono/color que _AssetItem en
-              // assets_list_screen.dart (vista de Staff).
-              ClayIconBadge(
-                icon: Icons.print_outlined,
-                color: StatusLabels.assetLifecycleColor(asset.lifecycleStatus),
+          if (pending) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.signalAmber.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(12),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  '${asset.assetBrandName} ${asset.model}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
-                ),
-              ),
-              StatusChip.assetLifecycle(asset.lifecycleStatus),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Serie: ${asset.serialNumber} · ${_assetTypeLabel(asset.type)}',
-            style: const TextStyle(color: AppColors.inkSecondary),
-          ),
-          if (asset.currentClientLocationName != null)
-            Text(
-              '${asset.currentClientLocationName}${asset.cityName != null ? ' — ${asset.cityName}' : ''}',
-              style: const TextStyle(color: AppColors.inkSecondary),
-            ),
-          if (asset.area != null)
-            Text(
-              'Área: ${asset.area}',
-              style: const TextStyle(
-                color: AppColors.inkSecondary,
-                fontSize: 12,
+              child: const Text(
+                'Un técnico instalará este equipo próximamente.',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
             ),
-          if (asset.lastMeterReading != null)
-            Text(
-              'Último contador: ${asset.lastMeterReading}',
-              style: const TextStyle(
-                color: AppColors.inkSecondary,
-                fontSize: 12,
-              ).merge(AppTextStyles.tabularNumber),
-            ),
+          ],
         ],
       ),
     );

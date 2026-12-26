@@ -227,7 +227,8 @@ class _OrderDetailBody extends StatelessWidget {
 
   void _openThread(BuildContext context, MaintenanceOrder order) {
     // El Técnico con la visita en curso solo lee; el Staff puede comentar mientras la orden siga abierta.
-    final techInProgress = !context.read<MaintenanceOrderDetailState>().isStaff &&
+    final techInProgress =
+        !context.read<MaintenanceOrderDetailState>().isStaff &&
         order.status == 'EnProceso';
     MaintenanceOrderThreadSheet.show(
       context,

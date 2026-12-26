@@ -22,6 +22,7 @@ import {
   Box,
   DataAnalysis,
   SwitchButton,
+  Bell,
   Menu as MenuIcon,
   Close
 } from '@element-plus/icons-vue'
@@ -30,6 +31,7 @@ import * as authApi from '../api/auth'
 import { RoleNames } from '../api/types'
 import { useOpenPartRequests } from '../composables/usePartRequests'
 import { useRealtimeUpdates } from '../composables/useRealtime'
+import { useClientNotices } from '../composables/useClientNotices'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -58,6 +60,11 @@ if (isStaff && !auth.user?.mustChangePassword) {
 }
 const hasOpenPartRequests = computed(() => isStaff && partRequests.requests.value.length > 0)
 const PART_REQUESTS_LABEL = 'Hay pedidos de repuestos sin atender'
+
+// Usuario Cliente: los mismos avisos que recibe la app como notificación, aquí como mensaje emergente y en la campanita.
+const isClient = auth.hasRole(RoleNames.Cliente) && !auth.user?.mustChangePassword
+const clientNotices = useClientNotices((target) => void router.push(target))
+const timeFormatter = new Intl.DateTimeFormat('es-CO', { hour: '2-digit', minute: '2-digit' })
 
 interface MenuItem {
   index: string
@@ -221,6 +228,29 @@ async function handleLogout() {
           <el-icon size="18"><MenuIcon /></el-icon>
           <span v-if="hasOpenPartRequests" class="notice-dot" role="img" :aria-label="PART_REQUESTS_LABEL"></span>
         </el-button>
+        <el-popover v-if="isClient" placement="bottom-end" :width="320" trigger="click">
+          <template #reference>
+            <el-button link class="board-strip-bell" aria-label="Avisos de tu servicio">
+              <el-badge :value="clientNotices.unread.value" :hidden="clientNotices.unread.value === 0" :max="9">
+                <el-icon size="18"><Bell /></el-icon>
+              </el-badge>
+            </el-button>
+          </template>
+          <div class="notice-head">
+            <strong>Avisos de tu servicio</strong>
+            <el-button v-if="clientNotices.unread.value > 0" link size="small" @click="clientNotices.markAllRead()">Marcar leídos</el-button>
+          </div>
+          <p v-if="clientNotices.notices.value.length === 0" class="notice-empty">Cuando haya novedades, aparecerán aquí.</p>
+          <ul v-else class="notice-list">
+            <li v-for="n in clientNotices.notices.value" :key="n.id" :class="{ unread: !n.read }">
+              <button type="button" class="notice-item" @click="clientNotices.open(n)">
+                <span class="notice-title">{{ n.title }}</span>
+                <span class="notice-body">{{ n.body }}</span>
+                <span class="notice-time">{{ timeFormatter.format(n.at) }}</span>
+              </button>
+            </li>
+          </ul>
+        </el-popover>
         <span class="board-strip-user">{{ auth.user?.fullName }}</span>
         <span class="board-strip-role">{{ auth.user?.role }}</span>
         <el-button link class="board-strip-exit" @click="handleLogout">
@@ -446,4 +476,15 @@ async function handleLogout() {
     padding: 1rem;
   }
 }
+.board-strip-bell { margin-right: 0.75rem; }
+.notice-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
+.notice-empty { margin: 0.5rem 0; color: var(--el-text-color-secondary); font-size: 0.85rem; }
+.notice-list { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; }
+.notice-list li { border-top: 1px solid var(--el-border-color-lighter); }
+.notice-list li:first-child { border-top: none; }
+.notice-list li.unread { background: var(--el-color-primary-light-9); }
+.notice-item { display: flex; flex-direction: column; gap: 0.1rem; width: 100%; padding: 0.5rem; text-align: left; background: none; border: 0; cursor: pointer; color: inherit; font: inherit; }
+.notice-title { font-weight: 600; font-size: 0.875rem; }
+.notice-body { font-size: 0.8rem; color: var(--el-text-color-secondary); }
+.notice-time { font-size: 0.7rem; color: var(--el-text-color-placeholder); }
 </style>

@@ -72,7 +72,10 @@ class _ClientHomeBody extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _Greeting(name: name),
+                      _Greeting(
+                        name: name,
+                        userName: auth.currentUser?.fullName,
+                      ),
                       const SizedBox(height: 16),
                       FilledButton.icon(
                         onPressed: () => _report(context),
@@ -111,8 +114,11 @@ class _ClientHomeBody extends StatelessWidget {
 }
 
 class _Greeting extends StatelessWidget {
-  const _Greeting({required this.name});
+  const _Greeting({required this.name, this.userName});
   final String name;
+
+  /// Quien inició la sesión: varios usuarios pueden compartir la misma empresa.
+  final String? userName;
 
   @override
   Widget build(BuildContext context) {
@@ -132,6 +138,29 @@ class _Greeting extends StatelessWidget {
                   ?.copyWith(fontWeight: FontWeight.bold),
             ),
           ),
+        if (userName != null && userName!.trim().isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              const Icon(
+                Icons.person_outline,
+                size: 16,
+                color: AppColors.inkSecondary,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  userName!.trim(),
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.inkSecondary,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }

@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import * as selfApi from '../../api/technicianSelf'
+import PartRequestButton from '../inventory/PartRequestButton.vue'
+import { usePartRequestSender } from '../../composables/usePartRequests'
 import { useAuthStore } from '../../stores/auth'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import type { HomeJobDto, TechnicianHomeDto } from '../../api/technicianSelf'
@@ -12,6 +14,7 @@ import type { HomeJobDto, TechnicianHomeDto } from '../../api/technicianSelf'
 const auth = useAuthStore()
 const router = useRouter()
 const home = ref<TechnicianHomeDto | null>(null)
+const partRequests = usePartRequestSender()
 const loading = ref(false)
 const error = ref('')
 const now = ref(Date.now())
@@ -22,6 +25,7 @@ async function load(silent = false) {
   error.value = ''
   try {
     home.value = (await selfApi.getMyHome()).data
+    partRequests.reset() // manda lo que diga el servidor: el pedido pudo haberse atendido
   } catch (err: any) {
     console.error('TechnicianHome.load failed', err)
     if (!silent || !home.value) error.value = err.response?.data?.title ?? 'No se pudo cargar el inicio.'
@@ -95,7 +99,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (ticker) clearInterval(ticker)
 })
-useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Zone', 'Inventory', 'Asset'], () => void load(true))
+useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Zone', 'Inventory', 'Asset', 'PartRequest'], () => void load(true))
 </script>
 
 <template>
@@ -178,9 +182,14 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Zone',
       <section v-if="home.lowStock.length" class="panel">
         <div class="panel-title amber-text">Stock bajo en tu zona</div>
         <ul class="stock">
-          <li v-for="item in home.lowStock" :key="item.itemName + item.locationName">
+          <li v-for="item in home.lowStock" :key="item.itemId + item.locationId">
             <span>{{ item.itemName }}</span>
             <strong :class="item.quantity < 0 ? 'neg' : 'low'">{{ item.quantity < 0 ? `${item.quantity} (negativo)` : `${item.quantity} / mín. ${item.minimumStock}` }}</strong>
+            <PartRequestButton
+              :state="partRequests.stateOf(item)"
+              :loading="partRequests.isSending(item.itemId)"
+              @request="partRequests.send({ itemId: item.itemId, inventoryLocationId: item.locationId })"
+            />
           </li>
         </ul>
         <p class="muted small">Avisa para que repongan antes de tu próxima visita.</p>
@@ -223,7 +232,8 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Zone',
 .bar.Critica { background: var(--signal-red); }
 .bar.Alta { background: var(--signal-amber); }
 .bar.Media { background: var(--signal-blue-bright); }
-.stock li { display: flex; justify-content: space-between; padding: 0.3rem 0; }
+.stock li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; padding: 0.3rem 0; }
+.stock li > span:first-child { flex: 1; min-width: 8rem; }
 .stock .neg { color: var(--signal-red); }
 .stock .low { color: var(--signal-amber); }
 </style>

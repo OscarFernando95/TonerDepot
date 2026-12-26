@@ -182,10 +182,7 @@ class _CounterTile extends StatelessWidget {
     final hasValue = value != null;
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: compact ? 8 : 10,
-      ),
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: compact ? 8 : 10),
       decoration: BoxDecoration(
         color: AppColors.claySurfaceRaised,
         borderRadius: BorderRadius.circular(12),

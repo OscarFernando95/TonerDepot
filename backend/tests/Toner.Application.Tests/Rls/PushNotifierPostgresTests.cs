@@ -25,6 +25,19 @@ public class PushNotifierPostgresTests
     private static TonerDbContext OwnerContext() =>
         new(new DbContextOptionsBuilder<TonerDbContext>().UseNpgsql(PostgresFactAttribute.OwnerConnectionString).Options);
 
+    private sealed class FakeRealtime : Toner.Application.Realtime.IRealtimeNotifier
+    {
+        public List<Guid> Users { get; } = new();
+        public Task PublishAsync(IReadOnlyList<Toner.Application.Realtime.EntityChange> changes, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SessionsRevokedAsync(IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task NoticeAsync(IReadOnlyCollection<Guid> userIds, PushMessage notice, CancellationToken cancellationToken = default)
+        {
+            Users.AddRange(userIds);
+            return Task.CompletedTask;
+        }
+    }
+
     private sealed class AppRoleFactory : IDbContextFactory<TonerDbContext>
     {
         private readonly TenantContextAccessor _tenant;
@@ -132,6 +145,60 @@ public class PushNotifierPostgresTests
         finally
         {
             await using var cleanup = OwnerContext();
+            await cleanup.Database.ExecuteSqlRawAsync("DELETE FROM \"Users\" WHERE \"Id\" = ANY({0})", userIds.ToArray());
+        }
+    }
+
+    [PostgresFact]
+    public async Task Cliente_RecibeSoloLosDeSuEmpresaYSusSedes_NuncaLosDeOtraEmpresaNiLosInactivos()
+    {
+        await _fixture.EnsureSeededAsync();
+        var marker = "PG-PUSHC-" + Guid.NewGuid().ToString("N")[..8];
+        var userIds = new List<Guid>();
+        var ticketA = Guid.Parse("eeeeeeee-0000-0000-0000-000000000001");
+        var locationA = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001");
+        try
+        {
+            await using var owner = OwnerContext();
+            var role = await Rol(owner, RoleNames.Cliente);
+            User Cliente(Guid clientId, bool active = true, bool restricted = false)
+            {
+                var u = TestEntities.User(role);
+                u.ClientId = clientId;
+                u.IsActive = active;
+                u.RestrictedToLocations = restricted;
+                userIds.Add(u.Id);
+                return u;
+            }
+
+            var todas = Cliente(RlsFixture.ClientA);
+            var conSede = Cliente(RlsFixture.ClientA, restricted: true);
+            var sinSede = Cliente(RlsFixture.ClientA, restricted: true);
+            var inactivo = Cliente(RlsFixture.ClientA, active: false);
+            var otraEmpresa = Cliente(RlsFixture.ClientB);
+            owner.AddRange(todas, conSede, sinSede, inactivo, otraEmpresa);
+            owner.Add(new UserClientLocation { UserId = conSede.Id, ClientLocationId = locationA, ClientId = RlsFixture.ClientA });
+            foreach (var (u, name) in new[] { (todas, "todas"), (conSede, "sede"), (sinSede, "sinsede"), (inactivo, "off"), (otraEmpresa, "otra") })
+            {
+                owner.DeviceTokens.Add(new DeviceToken { UserId = u.Id, Platform = PushPlatform.Android, Token = $"{marker}-{name}" });
+            }
+
+            await owner.SaveChangesAsync();
+
+            var transport = new FakeTransport();
+            var live = new FakeRealtime();
+            var notifier = new PushNotifier(new AppRoleFactory(new TenantContextAccessor()), new TenantContextAccessor(), transport, NullLogger<PushNotifier>.Instance, live);
+            await notifier.NotifyClientUsersAsync("client-ticket", ticketA, Message);
+
+            var mine = transport.Sent.Select(s => s.Token).Where(t => t.StartsWith(marker)).OrderBy(t => t).ToList();
+            Assert.Equal(new[] { marker + "-sede", marker + "-todas" }, mine);
+            // El aviso en vivo (web) llega a los mismos usuarios, ni uno más.
+            Assert.Equivalent(new[] { todas.Id, conSede.Id }, live.Users.Where(userIds.Contains), strict: true);
+        }
+        finally
+        {
+            await using var cleanup = OwnerContext();
+            await cleanup.Database.ExecuteSqlRawAsync("DELETE FROM \"UserClientLocations\" WHERE \"UserId\" = ANY({0})", userIds.ToArray());
             await cleanup.Database.ExecuteSqlRawAsync("DELETE FROM \"Users\" WHERE \"Id\" = ANY({0})", userIds.ToArray());
         }
     }

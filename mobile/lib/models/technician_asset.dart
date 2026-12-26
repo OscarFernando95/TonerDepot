@@ -24,7 +24,8 @@ class TechnicianAsset {
     required this.area,
   });
 
-  factory TechnicianAsset.fromJson(Map<String, dynamic> json) => TechnicianAsset(
+  factory TechnicianAsset.fromJson(Map<String, dynamic> json) =>
+      TechnicianAsset(
         id: json['id'] as String,
         assetId: json['assetId'] as String,
         assetBrandName: json['assetBrandName'] as String,

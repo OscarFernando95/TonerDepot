@@ -9,6 +9,7 @@ class ClientLocation {
   final String address;
   final String? contactName;
   final String? contactPhone;
+
   /// Coordenadas WGS84 de la sede (null si aún no se cargaron): con ellas se verifica que el técnico llegó.
   final double? latitude;
   final double? longitude;

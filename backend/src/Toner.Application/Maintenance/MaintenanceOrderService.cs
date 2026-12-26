@@ -157,8 +157,33 @@ public class MaintenanceOrderService : IMaintenanceOrderService
                 HideInternalFields(item);
             }
         }
+        else
+        {
+            await AttachAttendingTechniciansAsync(result.Items, cancellationToken);
+        }
 
         return result;
+    }
+
+    // Mantenimiento en curso = visita abierta (check-in sin check-out) sobre la orden.
+    private async Task AttachAttendingTechniciansAsync(IReadOnlyList<MaintenanceOrderDto> items, CancellationToken cancellationToken)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        var ids = items.Select(i => i.Id).ToList();
+        var open = await _db.TimeLogs
+            .Where(t => t.EndTime == null && t.MaintenanceOrderId != null && ids.Contains(t.MaintenanceOrderId.Value))
+            .Select(t => new { OrderId = t.MaintenanceOrderId!.Value, t.Technician.User.FullName })
+            .ToListAsync(cancellationToken);
+
+        foreach (var item in items)
+        {
+            var names = open.Where(o => o.OrderId == item.Id).Select(o => Assets.AssetService.ShortName(o.FullName)).Order().ToList();
+            item.AttendingTechnicianName = names.Count == 0 ? null : string.Join(", ", names);
+        }
     }
 
     // Lo que el cliente nunca ve de una orden: el motivo que el staff dio al pedirla (nota interna).

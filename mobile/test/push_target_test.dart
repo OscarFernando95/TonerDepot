@@ -70,4 +70,24 @@ void main() {
       isNull,
     );
   });
+
+  test('los avisos al cliente abren su ticket, mantenimientos o activos', () {
+    expect(
+      pushTargetPath({'type': 'client-ticket', 'id': id, 'event': 'resolved'}),
+      '/tickets/$id',
+    );
+    // Un id raro nunca llega a la ruta: se cae a la lista.
+    expect(
+      pushTargetPath({'type': 'client-ticket', 'id': '../x', 'event': 'resolved'}),
+      '/tickets',
+    );
+    expect(
+      pushTargetPath({'type': 'client-order', 'id': id, 'event': 'scheduled'}),
+      '/my-maintenance',
+    );
+    expect(
+      pushTargetPath({'type': 'client-asset', 'id': id, 'event': 'installed'}),
+      '/my-assets',
+    );
+  });
 }

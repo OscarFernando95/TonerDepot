@@ -7,6 +7,7 @@ import { useRealtimeUpdates } from '../../composables/useRealtime'
 import { usePagedList } from '../../composables/usePagedList'
 import { useStatusTag } from '../../composables/useStatusTag'
 import { plannedAtLabel } from '../../composables/useMaintenanceSchedule'
+import WorkCard, { type WorkLine } from '../../components/technicians/WorkCard.vue'
 import MaintenanceOrderThreadDialog from '../../components/maintenance/MaintenanceOrderThreadDialog.vue'
 import {
   formatPlace,
@@ -50,6 +51,23 @@ function clearFilters() {
 
 const { tagType: statusTagType } = useStatusTag('maintenanceOrder')
 
+function cardStatusType(status: string): 'primary' | 'success' | 'warning' | 'info' | 'danger' {
+  const t = statusTagType(status) as string
+  return (['success', 'warning', 'info', 'danger'].includes(t) ? t : 'primary') as 'primary' | 'success' | 'warning' | 'info' | 'danger'
+}
+
+// Qué ve el cliente de cada mantenimiento: dónde es, cuándo se hace la visita, quién va y qué se hizo.
+function orderLines(o: MaintenanceOrderDto): WorkLine[] {
+  const lines: WorkLine[] = []
+  const place = formatPlace(o.clientLocationName, o.cityName)
+  if (place) lines.push({ icon: 'client', text: place })
+  lines.push({ icon: 'calendar', text: `Visita: ${plannedAtLabel(o.plannedAt, o.status)}` })
+  lines.push({ icon: 'clock', text: `Fecha objetivo: ${formatScheduledDate(o.scheduledDate)}` })
+  if (o.status === 'Completada' && o.completedAt) lines.push({ icon: 'clock', text: `Realizada: ${formatScheduledDate(o.completedAt)}` })
+  lines.push({ icon: 'person', text: o.technicianName ? `Técnico: ${o.technicianName}` : 'Técnico por asignar' })
+  return lines
+}
+
 // Hilo con el técnico y el equipo: el cliente ve la fecha que programó el técnico y puede pedir que la cambien.
 const threadOrder = ref<MaintenanceOrderDto | null>(null)
 const threadVisible = ref(false)
@@ -78,59 +96,34 @@ useRealtimeUpdates(['MaintenanceOrder'], () => loadOrders())
       <span class="results-count">{{ total }} {{ total === 1 ? 'resultado' : 'resultados' }}</span>
     </div>
 
-    <el-table :data="orders" v-loading="loading" stripe>
-      <el-table-column label="Equipo" min-width="200">
-        <template #default="{ row }">
-          <div class="cell-stack">
-            <span class="cell-main">{{ row.assetBrandName }} {{ row.assetModel }}</span>
-            <span class="cell-sub">Serie {{ row.assetSerialNumber }}</span>
-          </div>
-        </template>
-      </el-table-column>
-      <el-table-column label="Sede" min-width="180">
-        <template #default="{ row }">{{ formatPlace(row.clientLocationName, row.cityName) }}</template>
-      </el-table-column>
-      <el-table-column label="Estado" width="130">
-        <template #default="{ row }">
-          <el-tag :type="statusTagType(row.status)" size="small">{{ maintenanceStatusLabel(row.status) }}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="Fecha objetivo" width="130">
-        <template #default="{ row }">{{ formatScheduledDate(row.scheduledDate) }}</template>
-      </el-table-column>
-      <el-table-column label="Visita" min-width="190">
-        <template #default="{ row }">
-          <span :class="row.plannedAt ? 'planned' : 'planned-none'">{{ plannedAtLabel(row.plannedAt, row.status) }}</span>
-          <div v-if="row.status === 'Completada' && row.completedAt" class="done-at">Realizada: {{ formatScheduledDate(row.completedAt) }}</div>
-        </template>
-      </el-table-column>
-      <el-table-column label="Técnico" width="160">
-        <template #default="{ row }">{{ row.technicianName ?? 'Por asignar' }}</template>
-      </el-table-column>
-      <el-table-column label="Incluye" min-width="200">
-        <template #default="{ row }">
-          <span class="includes">
-            <el-tag v-for="label in maintenanceIncludesLabels(row)" :key="label" size="small" type="info">{{ label }}</el-tag>
-          </span>
-        </template>
-      </el-table-column>
-      <el-table-column label="" width="150">
-        <template #default="{ row }">
+    <div v-loading="loading" class="work-grid">
+      <WorkCard
+        v-for="row in orders"
+        :key="row.id"
+        kind="order"
+        :title="`${row.assetBrandName} ${row.assetModel}`"
+        :subtitle="`Serie ${row.assetSerialNumber}`"
+        :status-label="maintenanceStatusLabel(row.status)"
+        :status-type="cardStatusType(row.status)"
+        :lines="orderLines(row)"
+      >
+        <div v-if="maintenanceIncludesLabels(row).length" class="includes">
+          <el-tag v-for="label in maintenanceIncludesLabels(row)" :key="label" size="small" type="info">{{ label }}</el-tag>
+        </div>
+        <template #actions>
           <el-button class="tap-btn" @click="openThread(row)">
             Comentarios<template v-if="row.commentCount > 0"> ({{ row.commentCount }})</template>
           </el-button>
         </template>
-      </el-table-column>
-      <template #empty>
-        <p class="empty">
-          <template v-if="hasFilters">Ningún mantenimiento coincide con los filtros.</template>
-          <template v-else>
-            Todavía no hay mantenimientos programados. Cuando el equipo técnico agende una visita a uno de tus equipos,
-            la verás aquí.
-          </template>
-        </p>
-      </template>
-    </el-table>
+      </WorkCard>
+      <p v-if="!loading && orders.length === 0" class="empty">
+        <template v-if="hasFilters">Ningún mantenimiento coincide con los filtros.</template>
+        <template v-else>
+          Todavía no hay mantenimientos programados. Cuando el equipo técnico agende una visita a uno de tus equipos,
+          la verás aquí.
+        </template>
+      </p>
+    </div>
 
     <MaintenanceOrderThreadDialog
       v-model="threadVisible"
@@ -154,6 +147,26 @@ useRealtimeUpdates(['MaintenanceOrder'], () => loadOrders())
 </template>
 
 <style scoped>
+.work-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 0.9rem;
+  min-height: 3rem;
+}
+
+.includes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 2rem 0;
+  color: var(--el-text-color-secondary);
+}
+
 .done-at {
   font-size: 0.8rem;
   color: var(--el-text-color-secondary);

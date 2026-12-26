@@ -11,10 +11,12 @@ import '../models/role_names.dart';
 import '../state/auth_state.dart';
 import '../state/meter_reading_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/clay_icon_badge.dart';
 import '../widgets/clay_date_field.dart';
 import '../widgets/clay_segmented_control.dart';
 import '../widgets/clay_surface.dart';
 import '../widgets/list_filter_dropdown.dart';
+import '../widgets/machine_bits.dart';
 import '../widgets/rental_retirement_badge.dart';
 import '../widgets/maintenance_choice_dialog.dart';
 import '../widgets/toner_sheet.dart';
@@ -352,82 +354,114 @@ class _MeterReadingsScreenState extends State<MeterReadingsScreen> {
     );
   }
 
-  /// Tarjeta de un activo, con su botón "Registrar" — reutilizada por las
-  /// pestañas de Técnico y por la vista de Staff.
+  /// Tarjeta de una máquina: quién es, dónde está, cuánto marca y qué pasó con su último tóner, con sus acciones.
+  /// Reutilizada por las pestañas del técnico y por la vista de staff.
   Widget _assetCard(
     MeterReadingAsset asset, {
     bool showToner = false,
     bool showLastToner = false,
   }) {
+    final place =
+        '${asset.clientName ?? 'Sin cliente'}'
+        '${asset.clientLocationName != null ? ' — ${asset.clientLocationName}' : ''}';
     return ClayCard(
       padding: EdgeInsets.zero,
-      // Row en vez de ListTile(isThreeLine): el tile tiene alto
-      // fijo y el subtítulo (que se parte en 2-3 líneas según
-      // el ancho) lo desbordaba por décimas de píxel.
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${asset.assetBrandName} ${asset.model}',
-                    style: Theme.of(context).textTheme.bodyLarge,
+            Row(
+              children: [
+                const ClayIconBadge(
+                  icon: Icons.print_outlined,
+                  color: AppColors.signalBlue,
+                  size: 42,
+                  iconSize: 21,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${asset.assetBrandName} ${asset.model}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Serie ${asset.serialNumber}',
+                        style: const TextStyle(
+                          color: AppColors.inkSecondary,
+                          fontSize: 12,
+                        ).merge(AppTextStyles.tabularNumber),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${asset.clientName ?? 'Sin cliente'}${asset.clientLocationName != null ? ' — ${asset.clientLocationName}' : ''}'
-                    '${asset.area != null && asset.area!.isNotEmpty ? ' · ${asset.area}' : ''}\n'
-                    'Serie: ${asset.serialNumber}'
-                    '${asset.lastMeterReading != null ? ' · Último: ${asset.lastMeterReading!.toStringAsFixed(0)}' : ' · Sin lecturas'}',
-                    style: const TextStyle(
-                      color: AppColors.inkSecondary,
-                      fontSize: 12,
-                    ).merge(AppTextStyles.tabularNumber),
-                  ),
-                  if (asset.rentalRetirementAlert != null) ...[
-                    const SizedBox(height: 6),
-                    RentalRetirementBadge(alert: asset.rentalRetirementAlert),
-                  ],
-                ],
+                ),
+                MachineCounterPill(value: asset.lastMeterReading),
+              ],
+            ),
+            const SizedBox(height: 12),
+            MachineInfoLine(icon: Icons.business_outlined, text: place),
+            if (asset.area != null && asset.area!.isNotEmpty)
+              MachineInfoLine(
+                icon: Icons.meeting_room_outlined,
+                text: asset.area!,
+              ),
+            if (asset.cityName != null && asset.cityName!.isNotEmpty)
+              MachineInfoLine(
+                icon: Icons.place_outlined,
+                text: asset.cityName!,
+              ),
+            if (asset.rentalRetirementAlert != null) ...[
+              const SizedBox(height: 8),
+              RentalRetirementBadge(alert: asset.rentalRetirementAlert),
+            ],
+            if (showLastToner) ...[
+              const SizedBox(height: 12),
+              _TonerPanel(asset: asset),
+            ],
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => _openRegisterSheet(asset),
+                icon: const Icon(Icons.speed_outlined, size: 18),
+                label: const Text('Registrar contador'),
               ),
             ),
-            const SizedBox(width: 12),
-            // IntrinsicWidth: como hijo directo (sin Expanded) de un Row, esta Column recibe ancho
-            // unbounded del Row — crossAxisAlignment.stretch necesita un ancho finito al que estirar
-            // los botones, así que sin esto Flutter tira "BoxConstraints forces an infinite width" en
-            // cuanto la tarjeta llega a construirse de verdad (hallazgo 2026-10-11: pasó inadvertido
-            // hasta ahora porque nunca se había renderizado una tarjeta con datos reales en esta vista).
-            IntrinsicWidth(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+            if (showToner || !_isStaff) ...[
+              const SizedBox(height: 8),
+              Row(
                 children: [
-                  FilledButton(
-                    onPressed: () => _openRegisterSheet(asset),
-                    child: const Text('Registrar'),
-                  ),
-                  if (showToner) ...[
-                    const SizedBox(height: 6),
-                    OutlinedButton(
-                      onPressed: () => _openTonerSheet(asset),
-                      child: const Text('Tóner'),
+                  if (showToner)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _openTonerSheet(asset),
+                        icon: const Icon(
+                          Icons.local_shipping_outlined,
+                          size: 18,
+                        ),
+                        label: const Text('Entregar tóner'),
+                      ),
                     ),
-                  ],
+                  if (showToner && !_isStaff) const SizedBox(width: 8),
                   // Solo el técnico: Administrador/Coordinador piden el mantenimiento desde el detalle del activo.
-                  if (!_isStaff) ...[
-                    const SizedBox(height: 6),
-                    OutlinedButton(
-                      onPressed: () => _startMaintenance(asset),
-                      child: const Text('Mantenimiento'),
+                  if (!_isStaff)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _startMaintenance(asset),
+                        icon: const Icon(Icons.build_outlined, size: 18),
+                        label: const Text('Pedir mantenimiento'),
+                      ),
                     ),
-                  ],
                 ],
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -626,6 +660,116 @@ class _NoLinkedMachines extends StatelessWidget {
           style: TextStyle(color: AppColors.inkSecondary),
         ),
       ],
+    );
+  }
+}
+
+/// Último tóner de la máquina: cuándo fue y si lo cambió el técnico o se dejó al usuario para que lo cambie.
+class _TonerPanel extends StatelessWidget {
+  const _TonerPanel({required this.asset});
+  final MeterReadingAsset asset;
+
+  @override
+  Widget build(BuildContext context) {
+    final date = asset.lastTonerDateLabel;
+    final left = asset.lastTonerDeliveredToUser == true;
+    final accent = left ? AppColors.signalAmber : AppColors.signalBlue;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.inkSecondary.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: date == null
+          ? const Row(
+              children: [
+                Icon(
+                  Icons.inventory_2_outlined,
+                  size: 18,
+                  color: AppColors.inkSecondary,
+                ),
+                SizedBox(width: 8),
+                Text(
+                  'Sin tóner registrado',
+                  style: TextStyle(color: AppColors.inkSecondary, fontSize: 13),
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Text(
+                      'ÚLTIMO TÓNER',
+                      style: TextStyle(
+                        fontSize: 11,
+                        letterSpacing: 0.6,
+                        color: AppColors.inkSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            left
+                                ? Icons.inventory_2_outlined
+                                : Icons.build_circle_outlined,
+                            size: 13,
+                            color: accent,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            left
+                                ? 'Dejado al usuario'
+                                : 'Cambiado por el técnico',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: accent,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  date,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  [
+                    if (asset.lastTonerItemName != null)
+                      asset.lastTonerItemName!,
+                    if (asset.lastTonerCounter != null)
+                      'Contador ${asset.lastTonerCounter}',
+                    '${asset.tonerUnitsLast90Days} en 90 días',
+                  ].join(' · '),
+                  style: const TextStyle(
+                    color: AppColors.inkSecondary,
+                    fontSize: 12,
+                  ).merge(AppTextStyles.tabularNumber),
+                ),
+              ],
+            ),
     );
   }
 }

@@ -280,7 +280,8 @@ class _AppShellState extends State<AppShell> {
                             icon: destination.icon,
                             label: destination.label,
                             selected: destination.path == currentPath,
-                            dot: hasRequests && destination.name == _technicians,
+                            dot:
+                                hasRequests && destination.name == _technicians,
                             onTap: () => _selectDestination(destination),
                           ),
                       ],

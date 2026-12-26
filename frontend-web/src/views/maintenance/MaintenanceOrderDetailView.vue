@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dateInputToIso } from '../../utils/dates'
 import { counterError, isCounterBelowLast, lastCounterText } from '../../composables/useCounterLimit'
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -91,7 +92,7 @@ async function confirmComplete() {
   try {
     const { data } = await ordersApi.completeMaintenanceOrder(orderId, {
       counterValue: completeForm.counterValue,
-      readingDate: completeForm.readingDate ? new Date(completeForm.readingDate).toISOString() : null
+      readingDate: completeForm.readingDate ? dateInputToIso(completeForm.readingDate) : null
     })
     order.value = data
     ElMessage.success('Orden completada. El cronograma recalculó su próximo vencimiento.')
@@ -115,7 +116,7 @@ const { tagType: statusTagType } = useStatusTag('maintenanceOrder')
 
 onMounted(loadAll)
 
-useRealtimeUpdates(['MaintenanceOrder'], (event) => {
+useRealtimeUpdates(['MaintenanceOrder', 'MeterReading'], (event) => {
   if (event.action === 'resync' || event.id === orderId) loadAll()
 })
 </script>

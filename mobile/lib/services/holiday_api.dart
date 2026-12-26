@@ -27,7 +27,11 @@ class HolidayApi {
 
   /// `isWorkingDay: false` = nuevo cierre de la empresa (festivo custom);
   /// `true` = forzar un festivo legal a laborable.
-  Future<Holiday> setOverride(String date, String name, bool isWorkingDay) async {
+  Future<Holiday> setOverride(
+    String date,
+    String name,
+    bool isWorkingDay,
+  ) async {
     try {
       final response = await _client.dio.put(
         '/holidays/overrides',

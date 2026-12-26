@@ -157,10 +157,11 @@ class _UserDetailBody extends StatelessWidget {
                       cities: cities,
                       initialDepartmentName: departmentName,
                       initialCityId: cityId,
-                      onChanged: (newDepartment, newCityId) => setDialogState(() {
-                        departmentName = newDepartment;
-                        cityId = newCityId;
-                      }),
+                      onChanged: (newDepartment, newCityId) =>
+                          setDialogState(() {
+                            departmentName = newDepartment;
+                            cityId = newCityId;
+                          }),
                     ),
                   ],
                 ),
@@ -541,7 +542,8 @@ class _UserDetailBody extends StatelessWidget {
                     ),
                   ),
                 ),
-              if (user.roleName == RoleNames.cliente && user.clientId != null) ...[
+              if (user.roleName == RoleNames.cliente &&
+                  user.clientId != null) ...[
                 const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,

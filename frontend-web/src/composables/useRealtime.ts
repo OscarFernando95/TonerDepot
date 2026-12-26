@@ -14,6 +14,14 @@ interface Subscription {
   handler: Handler
 }
 
+// Avisos con texto dirigidos a este usuario (el equivalente en la web de una notificación push).
+export interface ServerNotice {
+  title: string
+  body: string
+  data: Record<string, string>
+}
+const noticeListeners = new Set<(notice: ServerNotice) => void>()
+
 // Un solo canal por pestaña, compartido por todas las vistas. Cada vista se registra en `subscriptions`; el canal
 // despacha desde ahí, así que no depende de on/off sobre una conexión que quizá aún no existe.
 //
@@ -86,6 +94,15 @@ function buildConnection(): signalR.HubConnection {
     .build()
 
   conn.on('entityChanged', (event: EntityChangedEvent) => dispatch(event))
+  conn.on('notice', (notice: ServerNotice) => {
+    for (const listener of [...noticeListeners]) {
+      try {
+        listener(notice)
+      } catch (err) {
+        console.error('Error en un handler de avisos:', err)
+      }
+    }
+  })
 
   // Si el servidor revoca la sesión (logout en otro dispositivo, cierre por administrador, cambio de contraseña),
   // se sale igual que con un 401 de la API (ver api/http.ts).
@@ -162,6 +179,16 @@ function installLifecycleListeners() {
 
   window.addEventListener('online', () => {
     ensureConnected().then(resyncAll)
+  })
+}
+
+// Recibe los avisos con texto mientras el componente que llama esté montado.
+export function useRealtimeNotices(handler: (notice: ServerNotice) => void) {
+  noticeListeners.add(handler)
+  installLifecycleListeners()
+  void ensureConnected()
+  onScopeDispose(() => {
+    noticeListeners.delete(handler)
   })
 }
 

@@ -49,7 +49,8 @@ String _kg(double kg) {
   return text.replaceAll('.', ',');
 }
 
-String _bags(int count) => '${_thousands(count)} ${count == 1 ? 'bolsa' : 'bolsas'}';
+String _bags(int count) =>
+    '${_thousands(count)} ${count == 1 ? 'bolsa' : 'bolsas'}';
 
 String formatGrams(int grams, int? gramsPerBag, {GramsMode? mode}) {
   final effective = mode ?? gramsMode.value;

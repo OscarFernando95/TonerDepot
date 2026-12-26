@@ -140,40 +140,38 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
   }
 
   Future<void> _handleCheckOut(MyWorkState state) async {
-    final submission = await CheckoutSheet.show(
+    // Se envía con la hoja abierta: si falla (stock, red), el técnico no pierde lo que llenó y reintenta.
+    var resolved = true;
+    final done = await CheckoutSheet.show(
       context,
       inventoryApi: state.inventoryApi,
       activeTicket: state.activeTicket,
       activeOrder: state.activeOrder,
       activeInstallation: state.activeInstallation,
+      onSubmit: (submission) {
+        resolved = submission.request.resolved;
+        return state.checkOut(
+          submission.request,
+          photo: submission.photo,
+          counterPhoto: submission.counterPhoto,
+          signature: submission.signature,
+          uploads: submission.uploads,
+        );
+      },
     );
-    if (submission == null || !mounted) return;
-    final request = submission.request;
-
-    final error = await state.checkOut(
-      request,
-      photo: submission.photo,
-      counterPhoto: submission.counterPhoto,
-      signature: submission.signature,
-    );
-    if (!mounted) return;
-    if (error != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            request.resolved
-                ? 'Check-out registrado. Trabajo resuelto.'
-                : 'Check-out registrado.',
-          ),
+    if (done != true || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          resolved
+              ? 'Check-out registrado. Trabajo resuelto.'
+              : 'Check-out registrado.',
         ),
-      );
-      // La visita ya quedó cerrada; los avisos de stock son informativos.
-      if (state.lastStockWarnings.isNotEmpty) {
-        await _showStockWarnings(state.lastStockWarnings);
-      }
+      ),
+    );
+    // La visita ya quedó cerrada; los avisos de stock son informativos.
+    if (state.lastStockWarnings.isNotEmpty) {
+      await _showStockWarnings(state.lastStockWarnings);
     }
   }
 

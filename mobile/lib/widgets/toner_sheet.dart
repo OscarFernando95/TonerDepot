@@ -336,6 +336,7 @@ class _TonerSheetState extends State<TonerSheet> {
               controller: _notesController,
               minLines: 1,
               maxLines: 3,
+              maxLength: 500,
               decoration: const InputDecoration(labelText: 'Notas (opcional)'),
             ),
             if (_error != null)

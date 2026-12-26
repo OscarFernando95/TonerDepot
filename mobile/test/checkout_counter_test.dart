@@ -46,6 +46,25 @@ void main() {
     expect(r(false, false, true), isFalse);
   });
 
+  test('checkoutRequiresCounterPhoto: ticket con contrato exige foto si hay lectura', () {
+    bool t({
+      required bool contracted,
+      required bool counter,
+      bool resolved = true,
+    }) => checkoutRequiresCounterPhoto(
+      resolved: resolved,
+      hasOrder: false,
+      hasInstallation: false,
+      contractedTicket: contracted,
+      hasCounterValue: counter,
+    );
+    expect(t(contracted: true, counter: true), isTrue);
+    // También al pausar: el servidor la pide con la lectura aunque el cierre sea parcial.
+    expect(t(contracted: true, counter: true, resolved: false), isTrue);
+    expect(t(contracted: true, counter: false), isFalse);
+    expect(t(contracted: false, counter: true), isFalse);
+  });
+
   group('partsIncludeToner / PartsSelection.includesToner', () {
     test('función pura', () {
       expect(partsIncludeToner(), isFalse);
@@ -113,5 +132,30 @@ void main() {
         );
       expect(s.includesToner, isFalse);
     });
+  });
+
+  test('pregunta por el tóner solo si el ticket lo menciona, se resuelve y no hay piezas', () {
+    bool ask({
+      bool resolved = true,
+      bool ticket = true,
+      bool parts = false,
+      String? description = 'El usuario pide que se le cambie el tóner',
+      String? notes,
+    }) => checkoutNeedsTonerConfirmation(
+      resolved: resolved,
+      isTicket: ticket,
+      hasParts: parts,
+      description: description,
+      notes: notes,
+    );
+    expect(ask(), isTrue);
+    expect(
+      ask(description: 'Falla', notes: 'Se cambia TONER en sitio'),
+      isTrue,
+    );
+    expect(ask(parts: true), isFalse);
+    expect(ask(resolved: false), isFalse);
+    expect(ask(ticket: false), isFalse);
+    expect(ask(description: 'Atasca el papel'), isFalse);
   });
 }

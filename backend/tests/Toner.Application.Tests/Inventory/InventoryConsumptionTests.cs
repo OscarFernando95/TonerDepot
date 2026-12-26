@@ -86,6 +86,118 @@ public class InventoryConsumptionTests
         });
     }
 
+    private static async Task RequirePartAsync(Scenario s, Guid itemId, int quantity)
+    {
+        using var db = TonerTestDb.CreateContext(s.DbName);
+        db.Add(new TicketRequiredPart { ServiceTicketId = s.TicketId, ClientId = s.ClientId, InventoryItemId = itemId, Quantity = quantity });
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task CheckOut_ConPiezaObligatoriaSinRegistrar_RechazaElCierre_YNombraLaPieza()
+    {
+        var s = await SeedAsync();
+        await StockAsync(s, s.ZoneLocationId, s.Repuesto, 3);
+        await RequirePartAsync(s, s.Repuesto, 2);
+        await CheckInAsync(s);
+
+        var ex = await Assert.ThrowsAsync<FluentValidation.ValidationException>(() => CheckOutAsync(s));
+        Assert.Contains("Empaque (x2)", ex.Message);
+
+        // Con una cantidad menor a la exigida tampoco cierra.
+        await Assert.ThrowsAsync<FluentValidation.ValidationException>(() => CheckOutAsync(s, (s.Repuesto, 1)));
+        using var db = TonerTestDb.CreateContext(s.DbName);
+        Assert.Null((await db.TimeLogs.SingleAsync()).EndTime);
+    }
+
+    [Fact]
+    public async Task CheckOut_ConPiezaObligatoriaRegistrada_Cierra()
+    {
+        var s = await SeedAsync();
+        await StockAsync(s, s.ZoneLocationId, s.Repuesto, 3);
+        await RequirePartAsync(s, s.Repuesto, 2);
+        await CheckInAsync(s);
+
+        await CheckOutAsync(s, (s.Repuesto, 2));
+
+        using var db = TonerTestDb.CreateContext(s.DbName);
+        Assert.Equal(ServiceTicketStatus.Resuelto, (await db.ServiceTickets.SingleAsync()).Status);
+    }
+
+    [Fact]
+    public async Task CheckOut_PausaConPiezaObligatoria_NoLaExige()
+    {
+        var s = await SeedAsync();
+        await RequirePartAsync(s, s.Repuesto, 1);
+        await CheckInAsync(s);
+
+        using var db = TonerTestDb.CreateContext(s.DbName);
+        await TestCheckIn.Create(db).CheckOutAsync(s.TechnicianId, new CheckOutRequest { Resolved = false, Notes = "Pausa" });
+
+        Assert.NotNull((await db.TimeLogs.SingleAsync()).EndTime);
+    }
+
+    [Fact]
+    public async Task SetRequiredParts_SinExistenciasEnLaZona_Rechaza_YConExistenciasAcepta()
+    {
+        var s = await SeedAsync();
+        await StockAsync(s, s.ZoneLocationId, s.Repuesto, 2);
+        using var db = TonerTestDb.CreateContext(s.DbName);
+        var inventory = new InventoryConsumptionService(db, new BaseKitService(db), new PassThroughStockLock(), new MeterReadingRecorder(db, new MaintenanceScheduleEngine(db), TestAssignment.Create(db)));
+        var service = new Toner.Application.Tickets.ServiceTicketService(db, TestAssignment.Create(db), inventory);
+
+        // Fusor no tiene saldo en la zona.
+        var ex = await Assert.ThrowsAsync<FluentValidation.ValidationException>(() => service.SetRequiredPartsAsync(s.TicketId,
+            new Toner.Application.Tickets.Dtos.SetRequiredPartsRequest { Parts = { new() { ItemId = s.Fusor, Quantity = 1 } } }));
+        Assert.Contains("Fusor", ex.Message);
+
+        // Pedir más de lo que hay también se rechaza; lo que alcanza se acepta.
+        await Assert.ThrowsAsync<FluentValidation.ValidationException>(() => service.SetRequiredPartsAsync(s.TicketId,
+            new Toner.Application.Tickets.Dtos.SetRequiredPartsRequest { Parts = { new() { ItemId = s.Repuesto, Quantity = 3 } } }));
+        var ok = await service.SetRequiredPartsAsync(s.TicketId,
+            new Toner.Application.Tickets.Dtos.SetRequiredPartsRequest { Parts = { new() { ItemId = s.Repuesto, Quantity = 2 } } });
+        Assert.Single(ok.RequiredParts);
+    }
+
+    [Fact]
+    public async Task SetRequiredParts_RechazaPiezasRepetidas()
+    {
+        var s = await SeedAsync();
+        using var db = TonerTestDb.CreateContext(s.DbName);
+        var service = new Toner.Application.Tickets.ServiceTicketService(db, TestAssignment.Create(db));
+
+        await Assert.ThrowsAsync<FluentValidation.ValidationException>(() => service.SetRequiredPartsAsync(s.TicketId,
+            new Toner.Application.Tickets.Dtos.SetRequiredPartsRequest
+            {
+                Parts = { new() { ItemId = s.Fusor, Quantity = 1 }, new() { ItemId = s.Fusor, Quantity = 2 } }
+            }));
+    }
+
+    [Fact]
+    public async Task SetRequiredParts_ReemplazaElConjunto_YElDtoLasListaPorNombre()
+    {
+        var s = await SeedAsync();
+        using var db = TonerTestDb.CreateContext(s.DbName);
+        var service = new Toner.Application.Tickets.ServiceTicketService(db, TestAssignment.Create(db));
+
+        var first = await service.SetRequiredPartsAsync(s.TicketId, new Toner.Application.Tickets.Dtos.SetRequiredPartsRequest
+        {
+            Parts = { new() { ItemId = s.Fusor, Quantity = 1 }, new() { ItemId = s.Repuesto, Quantity = 2 } }
+        });
+        Assert.Equal(new[] { "Empaque", "Fusor" }, first.RequiredParts.Select(p => p.ItemName));
+
+        var second = await service.SetRequiredPartsAsync(s.TicketId, new Toner.Application.Tickets.Dtos.SetRequiredPartsRequest
+        {
+            Parts = { new() { ItemId = s.Repuesto, Quantity = 3 } }
+        });
+        var only = Assert.Single(second.RequiredParts);
+        Assert.Equal(3, only.Quantity);
+        Assert.Equal(s.ClientId, (await db.TicketRequiredParts.SingleAsync()).ClientId);
+
+        await service.SetRequiredPartsAsync(s.TicketId, new Toner.Application.Tickets.Dtos.SetRequiredPartsRequest());
+        Assert.Empty(await db.TicketRequiredParts.ToListAsync());
+    }
+
     [Fact]
     public async Task CheckOut_ConPiezas_DescuentaDelInventarioDeLaZonaDelEquipo_YLasLigaALaVisita()
     {

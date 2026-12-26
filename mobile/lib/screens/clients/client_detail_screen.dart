@@ -127,7 +127,8 @@ class _ClientDetailBody extends StatelessWidget {
               child: const Text('Cancelar'),
             ),
             FilledButton(
-              onPressed: nameController.text.trim().isEmpty ||
+              onPressed:
+                  nameController.text.trim().isEmpty ||
                       !isValidPhone(contactPhoneController.text)
                   ? null
                   : () => Navigator.of(dialogContext).pop(true),
@@ -176,9 +177,9 @@ class _ClientDetailBody extends StatelessWidget {
     String? departmentName = cityId == null
         ? null
         : state.cities
-            .where((c) => c.id == cityId)
-            .map((c) => c.stateOrProvince)
-            .firstOrNull;
+              .where((c) => c.id == cityId)
+              .map((c) => c.stateOrProvince)
+              .firstOrNull;
     final nameController = TextEditingController(text: existing?.name ?? '');
     final addressController = TextEditingController(
       text: existing?.address ?? '',
@@ -275,7 +276,9 @@ class _ClientDetailBody extends StatelessWidget {
                             decimal: true,
                             signed: true,
                           ),
-                          decoration: const InputDecoration(labelText: 'Latitud'),
+                          decoration: const InputDecoration(
+                            labelText: 'Latitud',
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -287,7 +290,9 @@ class _ClientDetailBody extends StatelessWidget {
                             decimal: true,
                             signed: true,
                           ),
-                          decoration: const InputDecoration(labelText: 'Longitud'),
+                          decoration: const InputDecoration(
+                            labelText: 'Longitud',
+                          ),
                         ),
                       ),
                     ],
@@ -298,14 +303,17 @@ class _ClientDetailBody extends StatelessWidget {
                       onPressed: () async {
                         final lat = parseCoordinate(latitudeController);
                         final lon = parseCoordinate(longitudeController);
-                        final picked = await Navigator.of(dialogContext).push<LatLng>(
-                          MaterialPageRoute(
-                            builder: (_) => LocationPickerScreen(
-                              initial: lat != null && lon != null ? LatLng(lat, lon) : null,
-                              searchHint: addressController.text.trim(),
-                            ),
-                          ),
-                        );
+                        final picked = await Navigator.of(dialogContext)
+                            .push<LatLng>(
+                              MaterialPageRoute(
+                                builder: (_) => LocationPickerScreen(
+                                  initial: lat != null && lon != null
+                                      ? LatLng(lat, lon)
+                                      : null,
+                                  searchHint: addressController.text.trim(),
+                                ),
+                              ),
+                            );
                         if (picked == null) return;
                         latitudeController.text = picked.latitude.toString();
                         longitudeController.text = picked.longitude.toString();
@@ -324,14 +332,19 @@ class _ClientDetailBody extends StatelessWidget {
                           if (dialogContext.mounted) {
                             ScaffoldMessenger.of(dialogContext).showSnackBar(
                               const SnackBar(
-                                content: Text('No se pudo obtener la ubicación. Revisa el permiso.'),
+                                content: Text(
+                                  'No se pudo obtener la ubicación. Revisa el permiso.',
+                                ),
                               ),
                             );
                           }
                           return;
                         }
-                        latitudeController.text = fix.latitude.toStringAsFixed(6);
-                        longitudeController.text = fix.longitude.toStringAsFixed(6);
+                        latitudeController.text = fix.latitude.toStringAsFixed(
+                          6,
+                        );
+                        longitudeController.text = fix.longitude
+                            .toStringAsFixed(6);
                         setDialogState(() {});
                       },
                       icon: const Icon(Icons.my_location, size: 18),

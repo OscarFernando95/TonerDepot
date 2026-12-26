@@ -48,6 +48,11 @@ public class HomeJobDto
 
 public class HomeLowStockDto
 {
+    public Guid ItemId { get; set; }
+    public Guid LocationId { get; set; }
+    // El técnico puede pedir reposición de este ítem / ya la pidió y sigue sin atender.
+    public bool CanRequest { get; set; }
+    public bool Requested { get; set; }
     public string ItemName { get; set; } = string.Empty;
     public string LocationName { get; set; } = string.Empty;
     public int Quantity { get; set; }

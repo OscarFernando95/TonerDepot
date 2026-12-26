@@ -721,7 +721,7 @@ public class AssetService : IAssetService
             var toner = await _db.InventoryMovements
                 .Where(m => m.AssetId != null && assetIds.Contains(m.AssetId.Value)
                     && m.Type == InventoryMovementType.Consumo && m.InventoryItem.Category == InventoryCategory.Toner)
-                .Select(m => new { AssetId = m.AssetId!.Value, m.OccurredAt, m.CounterValue, Units = -m.Delta })
+                .Select(m => new { AssetId = m.AssetId!.Value, m.OccurredAt, m.CounterValue, Units = -m.Delta, Delivered = m.DeliveredToUser == true, ItemName = m.InventoryItem.Name })
                 .ToListAsync(cancellationToken);
             var since = DateTime.UtcNow.AddDays(-90);
             var tonerByAsset = toner.GroupBy(t => t.AssetId).ToDictionary(g => g.Key, g => g.ToList());
@@ -737,6 +737,8 @@ public class AssetService : IAssetService
                     var last = events.OrderByDescending(e => e.OccurredAt).First();
                     item.LastTonerAt = last.OccurredAt;
                     item.LastTonerCounter = last.CounterValue;
+                    item.LastTonerDeliveredToUser = last.Delivered;
+                    item.LastTonerItemName = last.ItemName;
                     item.TonerUnitsLast90Days = events.Where(e => e.OccurredAt >= since).Sum(e => e.Units);
                 }
             }

@@ -36,12 +36,14 @@ class _UserCreateScreenState extends State<UserCreateScreen> {
   String? _loadError;
   List<City> _cities = [];
   List<Client> _clients = [];
+
   /// Cascada Departamento→Ciudad: local al formulario, nunca se manda al
   /// backend (mismo comentario que UsersView.vue).
   String? _departmentName;
   String? _cityId;
   String _roleName = RoleNames.tecnico;
   String? _clientId;
+
   /// Acceso a sedes del usuario Cliente; se reinicia al cambiar rol o empresa.
   ClientLocationAccess _locationAccess = ClientLocationAccess.all;
 

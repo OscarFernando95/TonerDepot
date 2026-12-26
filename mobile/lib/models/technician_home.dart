@@ -66,12 +66,20 @@ class HomeJob {
 
 class HomeLowStock {
   HomeLowStock({
+    this.itemId = '',
+    this.locationId = '',
+    this.canRequest = false,
+    this.requested = false,
     required this.itemName,
     required this.locationName,
     required this.quantity,
     required this.minimumStock,
   });
 
+  final String itemId;
+  final String locationId;
+  final bool canRequest;
+  final bool requested;
   final String itemName;
   final String locationName;
   final int quantity;
@@ -80,6 +88,10 @@ class HomeLowStock {
   bool get isNegative => quantity < 0;
 
   factory HomeLowStock.fromJson(Map<String, dynamic> json) => HomeLowStock(
+    itemId: json['itemId'] as String? ?? '',
+    locationId: json['locationId'] as String? ?? '',
+    canRequest: json['canRequest'] as bool? ?? false,
+    requested: json['requested'] as bool? ?? false,
     itemName: json['itemName'] as String? ?? '',
     locationName: json['locationName'] as String? ?? '',
     quantity: (json['quantity'] as num?)?.toInt() ?? 0,

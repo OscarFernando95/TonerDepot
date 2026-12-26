@@ -17,13 +17,16 @@ public sealed class PushNotifier : IPushNotifier
     private readonly ITenantContextAccessor _tenant;
     private readonly IPushTransport _transport;
     private readonly ILogger<PushNotifier> _logger;
+    private readonly Toner.Application.Realtime.IRealtimeNotifier? _realtime;
 
     public PushNotifier(
         IDbContextFactory<TonerDbContext> dbFactory,
         ITenantContextAccessor tenant,
         IPushTransport transport,
-        ILogger<PushNotifier> logger)
+        ILogger<PushNotifier> logger,
+        Toner.Application.Realtime.IRealtimeNotifier? realtime = null)
     {
+        _realtime = realtime;
         _dbFactory = dbFactory;
         _tenant = tenant;
         _transport = transport;
@@ -117,6 +120,68 @@ public sealed class PushNotifier : IPushNotifier
                 && t.TechnicianZones.Any(tz => tz.Zone.Cities.Any(c => c.Id == cityId)))
             .Select(t => t.UserId)
             .ToListAsync(cancellationToken);
+
+        await SendToUsersAsync(db, userIds, message, cancellationToken);
+    }
+
+    public async Task NotifyClientUsersAsync(string kind, Guid entityId, PushMessage message, CancellationToken cancellationToken = default)
+    {
+        using var tenantScope = _tenant.Push(() => TenantContext.Staff);
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+
+        Guid? clientId = null;
+        Guid? locationId = null;
+        switch (kind)
+        {
+            case "client-ticket":
+                var ticket = await db.ServiceTickets.Where(t => t.Id == entityId)
+                    .Select(t => new { t.ClientId, t.ClientLocationId }).FirstOrDefaultAsync(cancellationToken);
+                clientId = ticket?.ClientId;
+                locationId = ticket?.ClientLocationId;
+                break;
+            case "client-order":
+                var order = await db.MaintenanceOrders.Where(o => o.Id == entityId)
+                    .Select(o => new { o.ClientId, LocationId = o.Asset.CurrentClientLocationId }).FirstOrDefaultAsync(cancellationToken);
+                clientId = order?.ClientId;
+                locationId = order?.LocationId;
+                break;
+            case "client-asset":
+                var asset = await db.Assets.Where(a => a.Id == entityId && a.CurrentClientLocation != null)
+                    .Select(a => new { a.CurrentClientLocation!.ClientId, LocationId = a.CurrentClientLocationId }).FirstOrDefaultAsync(cancellationToken);
+                clientId = asset?.ClientId;
+                locationId = asset?.LocationId;
+                break;
+        }
+
+        if (clientId is null || clientId == Guid.Empty)
+        {
+            return;
+        }
+
+        var userIds = await db.Users
+            .Where(u => u.IsActive && u.ClientId == clientId && u.Role.Name == RoleNames.Cliente
+                && (!u.RestrictedToLocations
+                    || (locationId != null && db.UserClientLocations.Any(l => l.UserId == u.Id && l.ClientLocationId == locationId))))
+            .Select(u => u.Id)
+            .ToListAsync(cancellationToken);
+
+        // Con la web abierta: el mismo aviso por el canal en vivo, dirigido a esos usuarios. Va aunque el push esté apagado.
+        if (_realtime is not null && userIds.Count > 0)
+        {
+            try
+            {
+                await _realtime.NoticeAsync(userIds, message, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "No se pudo enviar el aviso en vivo al cliente");
+            }
+        }
+
+        if (!_transport.IsEnabled)
+        {
+            return;
+        }
 
         await SendToUsersAsync(db, userIds, message, cancellationToken);
     }

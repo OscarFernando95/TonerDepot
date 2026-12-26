@@ -82,6 +82,13 @@ public class ServiceTicketsController : ControllerBase
         return Ok(await _ticketService.SetStatusAsync(id, request.Status, cancellationToken));
     }
 
+    [HttpPut("{id:guid}/required-parts")]
+    [Authorize(Roles = RoleNames.StaffRoles)]
+    public async Task<ActionResult<ServiceTicketDto>> SetRequiredParts(Guid id, [FromBody] SetRequiredPartsRequest request, CancellationToken cancellationToken)
+    {
+        return Ok(await _ticketService.SetRequiredPartsAsync(id, request, cancellationToken));
+    }
+
     [HttpGet("{id:guid}/assignment-history")]
     [Authorize(Roles = RoleNames.StaffRoles)]
     public async Task<ActionResult<PagedResult<AssignmentHistoryDto>>> GetAssignmentHistory(Guid id, [FromQuery] string? cursor, [FromQuery] int? pageSize, CancellationToken cancellationToken)

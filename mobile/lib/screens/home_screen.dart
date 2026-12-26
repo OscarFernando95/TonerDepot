@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/technician_home.dart';
 import '../services/api_client.dart';
+import '../services/inventory_api.dart';
+import '../widgets/part_request_button.dart';
 import '../state/auth_state.dart';
 import '../state/my_work_state.dart';
 import '../state/technician_home_state.dart';
@@ -607,21 +609,35 @@ class _LowStockCard extends StatelessWidget {
           for (final item in items)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: Text(item.itemName)),
-                  Text(
-                    item.isNegative
-                        ? '${item.quantity} (negativo)'
-                        : '${item.quantity} / mín. ${item.minimumStock}',
-                    style: TextStyle(
-                      color: item.isNegative
-                          ? AppColors.signalRed
-                          : AppColors.signalAmber,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(child: Text(item.itemName)),
+                      Text(
+                        item.isNegative
+                            ? '${item.quantity} (negativo)'
+                            : '${item.quantity} / mín. ${item.minimumStock}',
+                        style: TextStyle(
+                          color: item.isNegative
+                              ? AppColors.signalRed
+                              : AppColors.signalAmber,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
                   ),
+                  if (item.itemId.isNotEmpty)
+                    PartRequestButton(
+                      key: ValueKey('low-${item.itemId}-${item.locationId}'),
+                      api: InventoryApi(ApiClient.instance),
+                      itemId: item.itemId,
+                      inventoryLocationId: item.locationId,
+                      canRequest: item.canRequest,
+                      requested: item.requested,
+                    ),
                 ],
               ),
             ),

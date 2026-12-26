@@ -25,11 +25,32 @@ public partial class InventoryConsumptionService
             return await Project(_db.PartRequests.Where(r => r.Id == existing.Value)).FirstAsync(cancellationToken);
         }
 
-        var source = await ResolveSourceAsync(request.AssetId, request.ClientLocationId, cancellationToken);
+        Source source;
+        if (request.InventoryLocationId.HasValue)
+        {
+            var location = await _db.InventoryLocations
+                .Where(l => l.Id == request.InventoryLocationId.Value)
+                .Select(l => new { l.Id, l.ZoneId, Name = l.Zone != null ? l.Zone.Name : l.Name ?? "Bodega principal" })
+                .FirstOrDefaultAsync(cancellationToken)
+                ?? throw new NotFoundException(nameof(InventoryLocation), request.InventoryLocationId.Value);
+            var covered = location.ZoneId.HasValue
+                && await _db.TechnicianZones.AnyAsync(z => z.TechnicianId == technicianId && z.ZoneId == location.ZoneId.Value, cancellationToken);
+            if (!covered)
+            {
+                throw new ForbiddenException("Esa bodega no es de tu zona.");
+            }
+
+            source = new Source(location.Id, location.Name, false);
+        }
+        else
+        {
+            source = await ResolveSourceAsync(request.AssetId, request.ClientLocationId, cancellationToken);
+        }
+
         var stock = (await BalancesAsync(source.LocationId, new[] { item.Id }, cancellationToken)).GetValueOrDefault(item.Id);
         if (!IsBelowMinimum(stock, item.MinimumStock))
         {
-            throw new ConflictException("Ese ítem todavía no está por debajo del mínimo: no hace falta pedirlo.");
+            throw new ConflictException("Ese ítem todavía no llegó al mínimo: no hace falta pedirlo.");
         }
 
         var entity = new PartRequest
@@ -65,8 +86,8 @@ public partial class InventoryConsumptionService
         await _db.SaveChangesAsync(cancellationToken);
     }
 
-    // Un mínimo en 0 significa "sin mínimo configurado": nunca ofrece pedir.
-    private static bool IsBelowMinimum(int stock, int minimum) => minimum > 0 && stock < minimum;
+    // Mismo criterio que la alerta de stock bajo: en el mínimo o por debajo. Un mínimo en 0 es "sin alerta": nunca ofrece pedir.
+    private static bool IsBelowMinimum(int stock, int minimum) => minimum > 0 && stock <= minimum;
 
     // (puede pedir, ya pedido) por ítem. Vacío si quien consulta no es un técnico.
     private async Task<Dictionary<Guid, (bool CanRequest, bool Requested)>> RequestStatesAsync(

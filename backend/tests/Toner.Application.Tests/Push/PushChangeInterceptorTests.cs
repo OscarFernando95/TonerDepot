@@ -19,6 +19,7 @@ public class PushChangeInterceptorTests
         public List<PushMessage> ToStaff { get; } = new();
         public List<(Guid AssetId, PushMessage Message)> ToInstallers { get; } = new();
         public List<(Guid OrderId, PushMessage Message)> ToOrderTechnician { get; } = new();
+        public List<(string Kind, Guid EntityId, PushMessage Message)> ToClients { get; } = new();
 
         public Task NotifyOrderTechnicianAsync(Guid orderId, PushMessage message, CancellationToken cancellationToken = default)
         {
@@ -44,6 +45,13 @@ public class PushChangeInterceptorTests
         public Task NotifyStaffAsync(PushMessage message, CancellationToken cancellationToken = default)
         {
             ToStaff.Add(message);
+            _signal.Release();
+            return Task.CompletedTask;
+        }
+
+        public Task NotifyClientUsersAsync(string kind, Guid entityId, PushMessage message, CancellationToken cancellationToken = default)
+        {
+            ToClients.Add((kind, entityId, message));
             _signal.Release();
             return Task.CompletedTask;
         }
@@ -225,9 +233,14 @@ public class PushChangeInterceptorTests
         ticket.Status = ServiceTicketStatus.EnProceso;
         await db.SaveChangesAsync();
 
-        Assert.False(await notifier.WaitAsync(400));
+        // Solo el cliente se entera de que ya lo están atendiendo; ni el técnico ni el staff reciben nada.
+        Assert.True(await notifier.WaitAsync());
+        Assert.False(await notifier.WaitAsync(300));
         Assert.Empty(notifier.ToTechnicians);
         Assert.Empty(notifier.ToStaff);
+        var (kind, _, message) = Assert.Single(notifier.ToClients);
+        Assert.Equal("client-ticket", kind);
+        Assert.Equal("inprogress", message.Data["event"]);
     }
 
     [Fact]
@@ -314,11 +327,16 @@ public class PushChangeInterceptorTests
         var asset = await db.Assets.SingleAsync(a => a.Id == assetId);
         asset.SerialNumber = "OTRO-SERIAL"; // ya estaba pendiente: no es un cambio de estado
         await db.SaveChangesAsync();
-        asset.LifecycleStatus = AssetLifecycleStatus.Instalado; // sale de pendiente: tampoco
+        asset.LifecycleStatus = AssetLifecycleStatus.Instalado; // sale de pendiente: a los técnicos no se les avisa...
         await db.SaveChangesAsync();
 
-        Assert.False(await notifier.WaitAsync(400));
+        // ...pero el cliente sí se entera de que su equipo quedó instalado.
+        Assert.True(await notifier.WaitAsync());
+        Assert.False(await notifier.WaitAsync(300));
         Assert.Empty(notifier.ToInstallers);
+        var (kind, _, message) = Assert.Single(notifier.ToClients);
+        Assert.Equal("client-asset", kind);
+        Assert.Equal("installed", message.Data["event"]);
     }
 
     private static async Task<(string Db, MaintenanceOrder Order, User Client, User Tech)> SeedOrderAsync()
@@ -363,7 +381,7 @@ public class PushChangeInterceptorTests
     }
 
     [Fact]
-    public async Task LoQueEscribenElTecnicoOElStaff_OLasProgramaciones_NoAvisan()
+    public async Task LoQueEscribenElTecnicoOElStaff_OLasProgramaciones_NoAvisanAlTecnicoNiAlStaff_PeroSiAlCliente()
     {
         var (dbName, order, _, tech) = await SeedOrderAsync();
         var notifier = new FakePushNotifier();
@@ -385,8 +403,20 @@ public class PushChangeInterceptorTests
         });
         await db.SaveChangesAsync();
 
-        Assert.False(await notifier.WaitAsync(400));
+        // Dos comentarios iguales en el mismo guardado se juntan en un solo aviso: programada + mensaje.
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.True(await notifier.WaitAsync());
+        }
+
         Assert.Empty(notifier.ToOrderTechnician);
+        Assert.Empty(notifier.ToStaff);
+        Assert.Empty(notifier.ToTechnicians);
+        Assert.Equal(
+            new[] { "commented", "scheduled" },
+            notifier.ToClients.Select(c => c.Message.Data["event"]).Order().ToArray());
+        Assert.All(notifier.ToClients, c => Assert.Equal("client-order", c.Kind));
+        Assert.All(notifier.ToClients, c => Assert.Equal(order.Id, c.EntityId));
     }
 
     // MANT-4: lo que el técnico se asigna a sí mismo (inicia su mantenimiento o toma uno libre) queda en el historial con
@@ -449,5 +479,61 @@ public class PushChangeInterceptorTests
         Assert.Equal(new[] { seed.TechA.Id }, techs);
         Assert.Equal("Cambio en tus asignaciones", message.Title);
         Assert.False(await notifier.WaitAsync(300));
+    }
+
+    [Fact]
+    public async Task TicketQueSeResuelve_AvisaAlCliente_ConMensajeGenericoYSoloIds()
+    {
+        var seed = Seed();
+        var (dbName, ticketId) = await SeedTicket(seed, ServiceTicketStatus.EnProceso, seed.TechA.Id);
+
+        var notifier = new FakePushNotifier();
+        using var db = Ctx(dbName, notifier);
+        var ticket = await db.ServiceTickets.SingleAsync(t => t.Id == ticketId);
+        ticket.Status = ServiceTicketStatus.Resuelto;
+        await db.SaveChangesAsync();
+
+        Assert.True(await notifier.WaitAsync());
+        var (kind, entityId, message) = Assert.Single(notifier.ToClients);
+        Assert.Equal("client-ticket", kind);
+        Assert.Equal(ticketId, entityId);
+        Assert.Equal("Ticket resuelto", message.Title);
+        Assert.Equivalent(new Dictionary<string, string>
+        {
+            ["type"] = "client-ticket", ["id"] = ticketId.ToString(), ["event"] = "resolved"
+        }, message.Data, strict: true);
+        Assert.Empty(notifier.ToStaff);
+        Assert.Empty(notifier.ToTechnicians);
+    }
+
+    [Fact]
+    public async Task TicketQueUnTecnicoToma_AvisaAlCliente_PeroUnoNuevoSinTecnicoNo()
+    {
+        var seed = Seed();
+        var (dbName, ticketId) = await SeedTicket(seed, ServiceTicketStatus.SinAsignar, null);
+
+        var notifier = new FakePushNotifier();
+        using var db = Ctx(dbName, notifier);
+
+        // Uno nuevo y sin técnico: el cliente acaba de reportarlo, no hay nada que contarle.
+        db.Add(TestEntities.ServiceTicket(seed.Location, seed.Reporter, ServiceTicketStatus.SinAsignar, technicianId: null));
+        await db.SaveChangesAsync();
+        Assert.True(await notifier.WaitAsync()); // el aviso al staff por "sin asignar"
+        Assert.Empty(notifier.ToClients);
+
+        var ticket = await db.ServiceTickets.SingleAsync(t => t.Id == ticketId);
+        ticket.TechnicianId = seed.TechA.Id;
+        ticket.Status = ServiceTicketStatus.Asignado;
+        await db.SaveChangesAsync();
+
+        var waited = 0;
+        while (notifier.ToClients.Count == 0 && waited++ < 5)
+        {
+            await notifier.WaitAsync();
+        }
+
+        var (_, _, message) = Assert.Single(notifier.ToClients);
+        Assert.Equal("assigned", message.Data["event"]);
+        Assert.Equal("Técnico asignado", message.Title);
     }
 }

@@ -10,6 +10,9 @@ class DashboardSummary {
   final List<TechnicianUtilization> technicianUtilization;
   final SlaCompliance slaCompliance;
 
+  /// Contratos vencidos o cancelados que todavía tienen equipos vinculados.
+  final List<ExpiredContract> expiredContracts;
+
   DashboardSummary({
     required this.periodDays,
     required this.mttr,
@@ -17,6 +20,7 @@ class DashboardSummary {
     required this.ticketsByCity,
     required this.technicianUtilization,
     required this.slaCompliance,
+    this.expiredContracts = const [],
   });
 
   factory DashboardSummary.fromJson(Map<String, dynamic> json) =>
@@ -39,6 +43,34 @@ class DashboardSummary {
         slaCompliance: SlaCompliance.fromJson(
           json['slaCompliance'] as Map<String, dynamic>,
         ),
+        expiredContracts: (json['expiredContracts'] as List<dynamic>? ?? [])
+            .map((e) => ExpiredContract.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+class ExpiredContract {
+  final String contractId;
+  final String clientName;
+  final String status;
+  final DateTime? endDate;
+  final int assetCount;
+
+  ExpiredContract({
+    required this.contractId,
+    required this.clientName,
+    required this.status,
+    required this.endDate,
+    required this.assetCount,
+  });
+
+  factory ExpiredContract.fromJson(Map<String, dynamic> json) =>
+      ExpiredContract(
+        contractId: json['contractId'] as String,
+        clientName: json['clientName'] as String? ?? '',
+        status: json['status'] as String? ?? '',
+        endDate: DateTime.tryParse(json['endDate'] as String? ?? ''),
+        assetCount: json['assetCount'] as int? ?? 0,
       );
 }
 

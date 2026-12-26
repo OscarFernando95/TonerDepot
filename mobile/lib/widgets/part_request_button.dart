@@ -14,6 +14,7 @@ class PartRequestButton extends StatefulWidget {
     required this.itemId,
     this.assetId,
     this.clientLocationId,
+    this.inventoryLocationId,
     required this.canRequest,
     required this.requested,
     this.onRequested,
@@ -23,6 +24,7 @@ class PartRequestButton extends StatefulWidget {
   final String itemId;
   final String? assetId;
   final String? clientLocationId;
+  final String? inventoryLocationId;
   final bool canRequest;
   final bool requested;
   final VoidCallback? onRequested;
@@ -48,6 +50,7 @@ class _PartRequestButtonState extends State<PartRequestButton> {
         itemId: widget.itemId,
         assetId: widget.assetId,
         clientLocationId: widget.clientLocationId,
+        inventoryLocationId: widget.inventoryLocationId,
       );
       if (!mounted) return;
       setState(() {

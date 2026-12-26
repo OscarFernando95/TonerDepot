@@ -33,6 +33,9 @@ public class RealtimeChangeInterceptorTests
             return Task.CompletedTask;
         }
 
+        public Task NoticeAsync(IReadOnlyCollection<Guid> userIds, Toner.Application.Push.PushMessage notice, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
         // La publicación es en segundo plano: se espera a que llegue (o se comprueba que NO llegó).
         public Task<bool> WaitAsync(int millis = 1500) => _signal.WaitAsync(millis);
     }
@@ -243,5 +246,35 @@ public class RealtimeChangeInterceptorTests
         var change = Assert.Single(notifier.Changes);
         Assert.Equal("TechnicianAsset", change.Entity);
         Assert.Equal(new[] { seed.TechA.Id }, change.TechnicianIds);
+    }
+
+    [Fact]
+    public async Task TonerConContador_PublicaInventarioYLecturaDeContador_ParaElClienteDelEquipo()
+    {
+        var seed = Seed();
+        var dbName = Guid.NewGuid().ToString();
+        using (var arrange = TonerTestDb.CreateContext(dbName))
+        {
+            arrange.AddRange(seed.All);
+            await arrange.SaveChangesAsync();
+        }
+
+        var notifier = new FakeNotifier();
+        using var db = Ctx(dbName, notifier);
+        var assetId = Guid.NewGuid();
+        // Lo mismo que guarda RegisterTonerAsync en un solo SaveChanges: el consumo de tóner y la lectura que lo acompaña.
+        db.Add(new InventoryMovement
+        {
+            InventoryItemId = Guid.NewGuid(), InventoryLocationId = Guid.NewGuid(), Type = InventoryMovementType.Consumo,
+            Delta = -1, AssetId = assetId, ClientId = seed.Client.Id, CounterValue = 21006
+        });
+        db.Add(new MeterReading { AssetId = assetId, ClientId = seed.Client.Id, ReadingDate = DateTime.UtcNow, CounterValue = 21006 });
+        await db.SaveChangesAsync();
+
+        Assert.True(await notifier.WaitAsync());
+        Assert.Contains(notifier.Changes, c => c.Entity == "Inventory");
+        var reading = Assert.Single(notifier.Changes, c => c.Entity == "MeterReading");
+        // El cliente dueño del equipo también se entera de su contador nuevo.
+        Assert.Equal(seed.Client.Id, reading.ClientId);
     }
 }

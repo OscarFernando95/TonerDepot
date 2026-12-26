@@ -68,12 +68,14 @@ class InventoryApi {
     required String itemId,
     String? assetId,
     String? clientLocationId,
+    String? inventoryLocationId,
   }) async {
     try {
       await _client.dio.post(
         '/inventory/part-requests',
         data: {
           'itemId': itemId,
+          'inventoryLocationId': ?inventoryLocationId,
           'assetId': ?assetId,
           'clientLocationId': ?clientLocationId,
         },

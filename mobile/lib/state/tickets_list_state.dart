@@ -36,7 +36,9 @@ class TicketsListState extends ChangeNotifier {
   String? priorityFilter;
 
   bool get hasFilters =>
-      search.trim().isNotEmpty || statusFilter != null || priorityFilter != null;
+      search.trim().isNotEmpty ||
+      statusFilter != null ||
+      priorityFilter != null;
 
   List<ServiceTicket> get filtered => filterTickets(
     tickets,

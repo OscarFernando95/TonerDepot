@@ -75,9 +75,7 @@ class ContractsListScreen extends StatelessWidget {
                         ListFilterDropdown(
                           label: 'Ciudad',
                           value: state.cityFilter,
-                          options: [
-                            for (final c in state.cityOptions) (c, c),
-                          ],
+                          options: [for (final c in state.cityOptions) (c, c)],
                           onChanged: state.setCityFilter,
                         ),
                         ListFilterDropdown(

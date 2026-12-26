@@ -185,12 +185,21 @@ class _TechnicianItem extends StatelessWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              const Icon(Icons.map_outlined, size: 16, color: AppColors.signalBlue),
+              const Icon(
+                Icons.map_outlined,
+                size: 16,
+                color: AppColors.signalBlue,
+              ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  technician.zoneNames.isEmpty ? 'Sin zona' : technician.zoneNames.join(', '),
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                  technician.zoneNames.isEmpty
+                      ? 'Sin zona'
+                      : technician.zoneNames.join(', '),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
                 ),
               ),
             ],

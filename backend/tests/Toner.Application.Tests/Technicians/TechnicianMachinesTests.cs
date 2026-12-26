@@ -80,12 +80,13 @@ public class TechnicianMachinesTests
         var s = await SeedAsync();
         using (var arrange = TonerTestDb.CreateContext(s.DbName))
         {
-            InventoryMovement M(int daysAgo, int qty, long counter) => new()
+            InventoryMovement M(int daysAgo, int qty, long counter, bool? delivered = null) => new()
             {
                 InventoryItemId = s.TonerId, InventoryLocationId = s.LocationInvId, Type = InventoryMovementType.Consumo, Delta = -qty,
-                AssetId = s.MyAssetId, ClientId = s.ClientId, OccurredAt = DateTime.UtcNow.AddDays(-daysAgo), CounterValue = counter
+                AssetId = s.MyAssetId, ClientId = s.ClientId, OccurredAt = DateTime.UtcNow.AddDays(-daysAgo), CounterValue = counter,
+                DeliveredToUser = delivered
             };
-            arrange.InventoryMovements.AddRange(M(200, 1, 1000), M(60, 2, 5000), M(10, 1, 9000));
+            arrange.InventoryMovements.AddRange(M(200, 1, 1000, false), M(60, 2, 5000, false), M(10, 1, 9000, true));
             await arrange.SaveChangesAsync();
         }
 
@@ -99,6 +100,8 @@ public class TechnicianMachinesTests
         Assert.Equal(9000, row.LastTonerCounter);
         Assert.InRange(row.LastTonerAt!.Value, DateTime.UtcNow.AddDays(-11), DateTime.UtcNow.AddDays(-9));
         Assert.Equal(3, row.TonerUnitsLast90Days);   // 2 + 1; el de hace 200 días no cuenta
+        Assert.True(row.LastTonerDeliveredToUser);    // el último se dejó al usuario para que lo cambie
+        Assert.False(string.IsNullOrWhiteSpace(row.LastTonerItemName));
     }
 
     [Fact]

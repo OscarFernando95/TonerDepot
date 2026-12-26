@@ -185,6 +185,13 @@ public partial class InventoryConsumptionService : IInventoryConsumptionService
         return dto;
     }
 
+    public async Task<Dictionary<Guid, int>> GetStockAsync(Guid? assetId, Guid? clientLocationId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default)
+    {
+        var source = await ResolveSourceAsync(assetId, clientLocationId, cancellationToken);
+        var balances = await BalancesAsync(source.LocationId, itemIds.ToList(), cancellationToken);
+        return itemIds.ToDictionary(id => id, id => balances.GetValueOrDefault(id));
+    }
+
     public async Task<PagedResult<PartOptionDto>> SearchPartsAsync(
         Guid? assetId, string? search, int? page, int? pageSize, CancellationToken cancellationToken = default, string? category = null, Guid? clientLocationId = null, Guid? requesterUserId = null)
     {

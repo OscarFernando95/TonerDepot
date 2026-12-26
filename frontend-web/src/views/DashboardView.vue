@@ -144,6 +144,24 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Asset', 'Contract', 
         </div>
       </section>
 
+      <section v-if="isStaff && summary.expiredContracts.length" class="board-panel expired-panel" aria-label="Contratos vencidos con equipos">
+        <h2 class="board-panel-title">Contratos terminados con equipos todavía vinculados</h2>
+        <p class="expired-hint">Decide qué hacer con cada equipo: finaliza el vínculo y devuélvelo a bodega, o renueva el contrato.</p>
+        <el-table :data="summary.expiredContracts" size="small">
+          <el-table-column prop="clientName" label="Cliente" />
+          <el-table-column prop="status" label="Estado" width="110" />
+          <el-table-column label="Terminó" width="130">
+            <template #default="{ row }">{{ row.endDate ? new Date(row.endDate).toLocaleDateString('es-CO') : '—' }}</template>
+          </el-table-column>
+          <el-table-column prop="assetCount" label="Equipos" width="90" align="center" />
+          <el-table-column label="" width="110" align="right">
+            <template #default="{ row }">
+              <router-link :to="{ name: 'contract-detail', params: { id: row.contractId } }">Ver contrato</router-link>
+            </template>
+          </el-table-column>
+        </el-table>
+      </section>
+
       <div class="board-grid">
         <section class="board-panel">
           <h2 class="board-panel-title">Tickets abiertos / sin asignar por ciudad</h2>
@@ -206,6 +224,8 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Asset', 'Contract', 
 </template>
 
 <style scoped>
+.expired-panel { border-left: 3px solid var(--signal-amber); margin-bottom: 1rem; }
+.expired-hint { margin: 0 0 0.75rem; font-size: 0.85rem; color: var(--el-text-color-secondary); }
 .board-toolbar {
   display: flex;
   align-items: center;

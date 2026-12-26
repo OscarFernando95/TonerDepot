@@ -32,9 +32,7 @@ class ClayChoiceChip extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected ? AppColors.signalBlue : AppColors.claySurfaceRaised,
           borderRadius: BorderRadius.circular(999),
-          border: selected
-              ? null
-              : Border.all(color: AppColors.neutralSoft),
+          border: selected ? null : Border.all(color: AppColors.neutralSoft),
           boxShadow: selected
               ? [
                   BoxShadow(

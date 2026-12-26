@@ -103,9 +103,7 @@ class MaintenanceSchedulesListScreen extends StatelessWidget {
                         ListFilterDropdown(
                           label: 'Ciudad',
                           value: state.cityFilter,
-                          options: [
-                            for (final c in state.cityOptions) (c, c),
-                          ],
+                          options: [for (final c in state.cityOptions) (c, c)],
                           onChanged: state.setCityFilter,
                         ),
                         ListFilterDropdown(
@@ -129,7 +127,10 @@ class MaintenanceSchedulesListScreen extends StatelessWidget {
                       selected: state.viewMode,
                       onChanged: state.setViewMode,
                       segments: const [
-                        ClaySegment(value: 'grouped', label: 'Agrupar por ciudad'),
+                        ClaySegment(
+                          value: 'grouped',
+                          label: 'Agrupar por ciudad',
+                        ),
                         ClaySegment(value: 'flat', label: 'Ver como lista'),
                       ],
                     ),

@@ -33,7 +33,8 @@ String _formatDate(String yyyyMmDd) {
 }
 
 String _twoDigits(int n) => n.toString().padLeft(2, '0');
-String _isoDate(DateTime d) => '${d.year}-${_twoDigits(d.month)}-${_twoDigits(d.day)}';
+String _isoDate(DateTime d) =>
+    '${d.year}-${_twoDigits(d.month)}-${_twoDigits(d.day)}';
 
 /// Cierre de la empresa (ámbar) > legal trabajado (azul) > legal normal
 /// (neutral) — mismo orden de prioridad que el `tag` ya calculado más abajo.
@@ -87,7 +88,10 @@ class HolidaysScreen extends StatelessWidget {
       isScrollControlled: true,
       backgroundColor: AppColors.claySurface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.only(topLeft: Radius.circular(24), topRight: Radius.circular(24)),
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(24),
+          topRight: Radius.circular(24),
+        ),
       ),
       builder: (sheetContext) {
         return StatefulBuilder(
@@ -105,7 +109,10 @@ class HolidaysScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Agregar día no laborable', style: Theme.of(sheetContext).textTheme.titleLarge),
+                  Text(
+                    'Agregar día no laborable',
+                    style: Theme.of(sheetContext).textTheme.titleLarge,
+                  ),
                   const SizedBox(height: 16),
                   InkWell(
                     borderRadius: BorderRadius.circular(16),
@@ -117,13 +124,18 @@ class HolidaysScreen extends StatelessWidget {
                         firstDate: DateTime(now.year - 1),
                         lastDate: DateTime(now.year + 3),
                       );
-                      if (picked != null) setSheetState(() => selectedDate = picked);
+                      if (picked != null)
+                        setSheetState(() => selectedDate = picked);
                     },
                     child: InputDecorator(
                       decoration: const InputDecoration(labelText: 'Fecha *'),
                       child: Text(
-                        selectedDate == null ? 'Selecciona una fecha' : _isoDate(selectedDate!),
-                        style: selectedDate == null ? const TextStyle(color: AppColors.inkSecondary) : null,
+                        selectedDate == null
+                            ? 'Selecciona una fecha'
+                            : _isoDate(selectedDate!),
+                        style: selectedDate == null
+                            ? const TextStyle(color: AppColors.inkSecondary)
+                            : null,
                       ),
                     ),
                   ),
@@ -142,10 +154,15 @@ class HolidaysScreen extends StatelessWidget {
                     width: double.infinity,
                     height: 52,
                     child: FilledButton(
-                      onPressed: selectedDate != null && nameController.text.trim().isNotEmpty
+                      onPressed:
+                          selectedDate != null &&
+                              nameController.text.trim().isNotEmpty
                           ? () => Navigator.of(sheetContext).pop(true)
                           : null,
-                      child: const Text('Guardar', style: TextStyle(fontWeight: FontWeight.w700)),
+                      child: const Text(
+                        'Guardar',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ),
                 ],
@@ -157,7 +174,10 @@ class HolidaysScreen extends StatelessWidget {
     );
 
     if (confirmed == true && selectedDate != null && context.mounted) {
-      final error = await state.addClosure(_isoDate(selectedDate!), nameController.text.trim());
+      final error = await state.addClosure(
+        _isoDate(selectedDate!),
+        nameController.text.trim(),
+      );
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(error ?? 'Día no laborable agregado.')),
@@ -178,28 +198,47 @@ class _HolidaysBody extends StatelessWidget {
         title: const Text('Confirmar'),
         content: Text(message),
         actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Confirmar')),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Confirmar'),
+          ),
         ],
       ),
     );
     return confirmed ?? false;
   }
 
-  Future<void> _markWorking(BuildContext context, HolidaysState state, Holiday h) async {
-    final ok = await _confirm(context, '¿Tratar el ${_formatDate(h.date)} (${h.name}) como día laborable?');
+  Future<void> _markWorking(
+    BuildContext context,
+    HolidaysState state,
+    Holiday h,
+  ) async {
+    final ok = await _confirm(
+      context,
+      '¿Tratar el ${_formatDate(h.date)} (${h.name}) como día laborable?',
+    );
     if (!ok || !context.mounted) return;
     final error = await state.markWorking(h);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error ?? 'Ajuste guardado.')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(error ?? 'Ajuste guardado.')));
   }
 
-  Future<void> _removeOverride(BuildContext context, HolidaysState state, Holiday h) async {
+  Future<void> _removeOverride(
+    BuildContext context,
+    HolidaysState state,
+    Holiday h,
+  ) async {
     final ok = await _confirm(context, '¿Quitar este ajuste?');
     if (!ok || !context.mounted) return;
     final error = await state.removeOverride(h);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error ?? 'Ajuste eliminado.')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(error ?? 'Ajuste eliminado.')));
   }
 
   @override
@@ -250,16 +289,20 @@ class _HolidaysBody extends StatelessWidget {
                   return RefreshIndicator(
                     onRefresh: state.load,
                     child: ListView.builder(
-                      padding: EdgeInsets.fromLTRB(16, 4, 16, canEdit ? 96 : 16),
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        4,
+                        16,
+                        canEdit ? 96 : 16,
+                      ),
                       itemCount: state.holidays.length,
                       itemBuilder: (context, index) {
                         final h = state.holidays[index];
                         final tag = h.source == 'custom'
                             ? 'Cierre de la empresa'
-                            : (h.isWorkingDay
-                                  ? 'Legal — trabajado'
-                                  : 'Legal');
-                        final canRemove = h.source == 'custom' || h.isWorkingDay;
+                            : (h.isWorkingDay ? 'Legal — trabajado' : 'Legal');
+                        final canRemove =
+                            h.source == 'custom' || h.isWorkingDay;
                         return ClayCard(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -296,12 +339,20 @@ class _HolidaysBody extends StatelessWidget {
                                   alignment: Alignment.centerRight,
                                   child: canRemove
                                       ? TextButton(
-                                          onPressed: () => _removeOverride(context, state, h),
-                                          style: TextButton.styleFrom(foregroundColor: AppColors.signalRed),
+                                          onPressed: () => _removeOverride(
+                                            context,
+                                            state,
+                                            h,
+                                          ),
+                                          style: TextButton.styleFrom(
+                                            foregroundColor:
+                                                AppColors.signalRed,
+                                          ),
                                           child: const Text('Quitar ajuste'),
                                         )
                                       : TextButton(
-                                          onPressed: () => _markWorking(context, state, h),
+                                          onPressed: () =>
+                                              _markWorking(context, state, h),
                                           child: const Text('Marcar laborable'),
                                         ),
                                 ),

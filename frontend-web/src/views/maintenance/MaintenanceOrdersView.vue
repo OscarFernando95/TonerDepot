@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dateInputToIso } from '../../utils/dates'
 import { counterError, isCounterBelowLast, lastCounterText } from '../../composables/useCounterLimit'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -79,7 +80,7 @@ async function confirmComplete() {
   try {
     await ordersApi.completeMaintenanceOrder(completingOrder.value.id, {
       counterValue: completeForm.counterValue,
-      readingDate: completeForm.readingDate ? new Date(completeForm.readingDate).toISOString() : null
+      readingDate: completeForm.readingDate ? dateInputToIso(completeForm.readingDate) : null
     })
     ElMessage.success('Orden completada. El cronograma recalculó su próximo vencimiento.')
     completeDialogVisible.value = false
@@ -108,7 +109,7 @@ function goToDetail(order: MaintenanceOrderDto) {
   router.push({ name: 'maintenance-order-detail', params: { id: order.id } })
 }
 
-useRealtimeUpdates(['MaintenanceOrder'], () => loadOrders())
+useRealtimeUpdates(['MaintenanceOrder', 'Visit', 'MeterReading'], () => loadOrders())
 </script>
 
 <template>
@@ -172,9 +173,12 @@ useRealtimeUpdates(['MaintenanceOrder'], () => loadOrders())
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="status" label="Estado" width="130">
+      <el-table-column prop="status" label="Estado" min-width="180">
         <template #default="{ row }">
-          <el-tag :type="statusTagType(row.status)" size="small">
+          <el-tag v-if="row.attendingTechnicianName" type="warning" size="small" class="attending-tag">
+            Mantenimiento en curso | {{ row.attendingTechnicianName }}
+          </el-tag>
+          <el-tag v-else :type="statusTagType(row.status)" size="small">
             {{ MaintenanceOrderStatusLabels[row.status] ?? row.status }}
           </el-tag>
         </template>
@@ -224,6 +228,13 @@ useRealtimeUpdates(['MaintenanceOrder'], () => loadOrders())
 </template>
 
 <style scoped>
+.attending-tag {
+  height: auto;
+  white-space: normal;
+  line-height: 1.4;
+  padding-block: 0.15rem;
+}
+
 .filters-bar {
   display: flex;
   flex-wrap: wrap;

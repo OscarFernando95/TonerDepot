@@ -11,7 +11,9 @@ import * as clientLocationsApi from '../../api/clientLocations'
 import * as assetsApi from '../../api/assets'
 import { useAuthStore } from '../../stores/auth'
 import CreateClientDialog from '../../components/CreateClientDialog.vue'
+import WorkCard, { type WorkLine } from '../../components/technicians/WorkCard.vue'
 import ClientTicketDialog from '../../components/portal/ClientTicketDialog.vue'
+import RequiredPartsEditor from '../../components/inventory/RequiredPartsEditor.vue'
 import {
   RoleNames,
   ServiceTicketPriorities,
@@ -29,10 +31,27 @@ const route = useRoute()
 const auth = useAuthStore()
 const isClient = auth.hasRole(RoleNames.Cliente)
 
+// Tarjetas del cliente: qué equipo, dónde y quién lo atiende.
+const clientTicketTitle = (t: { assetBrandName: string | null; assetModel: string | null }) =>
+  t.assetBrandName ? `${t.assetBrandName} ${t.assetModel ?? ''}`.trim() : 'Reporte de servicio'
+
+function clientTicketLines(t: { clientLocationName: string; cityName: string | null; assetArea: string | null; technicianName: string | null; status: string }): WorkLine[] {
+  const lines: WorkLine[] = [{ icon: 'client', text: [t.clientLocationName, t.cityName].filter(Boolean).join(' — ') }]
+  if (t.assetArea) lines.push({ icon: 'place', text: `Área ${t.assetArea}` })
+  lines.push({ icon: 'person', text: t.technicianName ? `Técnico: ${t.technicianName}` : 'Aún sin técnico asignado' })
+  return lines
+}
+
+function cardStatusType(status: string): 'primary' | 'success' | 'warning' | 'info' | 'danger' {
+  const t = statusTagType(status) as string
+  return (['success', 'warning', 'info', 'danger'].includes(t) ? t : 'primary') as 'primary' | 'success' | 'warning' | 'info' | 'danger'
+}
+
 const clients = ref<ClientDto[]>([])
 const locations = ref<ClientLocationDto[]>([])
 const assets = ref<AssetDto[]>([])
 const dialogVisible = ref(false)
+const requiredParts = ref<{ itemId: string; itemName: string; quantity: number }[]>([])
 const saving = ref(false)
 const createClientDialogRef = ref<InstanceType<typeof CreateClientDialog> | null>(null)
 const clientTicketDialogRef = ref<InstanceType<typeof ClientTicketDialog> | null>(null)
@@ -113,6 +132,7 @@ async function openCreateDialog() {
   form.clientLocationId = ''
   form.assetId = ''
   form.description = ''
+  requiredParts.value = []
   form.priority = ServiceTicketPriorities.Media
   locations.value = []
   selectedClientIsContract.value = true
@@ -195,7 +215,8 @@ async function handleSave() {
       clientLocationId: form.clientLocationId,
       assetId: form.assetId || null,
       description: form.description,
-      priority: form.priority
+      priority: form.priority,
+      requiredParts: isClient ? undefined : requiredParts.value.map((p) => ({ itemId: p.itemId, quantity: p.quantity }))
     })
     ElMessage.success(
       created.technicianName
@@ -205,7 +226,8 @@ async function handleSave() {
     dialogVisible.value = false
     await loadTickets()
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo crear el ticket.')
+    const detail = Object.values(err.response?.data?.errors ?? {}).flat().join(' ')
+    ElMessage.error(detail || err.response?.data?.title || 'No se pudo crear el ticket.')
   } finally {
     saving.value = false
   }
@@ -247,7 +269,29 @@ useRealtimeUpdates(['Ticket', 'Visit'], () => loadTickets())
 
     <!-- Sin columnas ordenables: con paginación del servidor un orden por columna solo reordenaría la página visible.
          El servidor entrega siempre lo más reciente primero. -->
+    <!-- Cliente: tarjetas por ticket. El personal sigue con la tabla (más columnas y filtros). -->
+    <div v-if="isClient" v-loading="loading" class="work-grid">
+      <WorkCard
+        v-for="row in tickets"
+        :key="row.id"
+        kind="ticket"
+        :title="clientTicketTitle(row)"
+        :subtitle="row.assetSerialNumber ? `Serie ${row.assetSerialNumber}` : undefined"
+        :status-label="ServiceTicketStatusLabels[row.status] ?? row.status"
+        :status-type="cardStatusType(row.status)"
+        :priority="row.priority"
+        :lines="clientTicketLines(row)"
+        :description="row.description"
+      >
+        <template #actions>
+          <el-button class="tap-btn" @click="goToDetail(row)">Ver detalle</el-button>
+        </template>
+      </WorkCard>
+      <p v-if="!loading && tickets.length === 0" class="ticket-empty">{{ emptyText }}</p>
+    </div>
+
     <el-table
+      v-else
       :data="tickets"
       v-loading="loading"
       stripe
@@ -343,6 +387,9 @@ useRealtimeUpdates(['Ticket', 'Visit'], () => loadTickets())
             <el-option v-for="p in priorityOptions" :key="p" :label="p" :value="p" />
           </el-select>
         </el-form-item>
+        <el-form-item v-if="!isClient" label="Piezas obligatorias a cambiar (opcional)">
+          <RequiredPartsEditor v-model="requiredParts" :asset-id="form.assetId || null" :client-location-id="form.clientLocationId || null" />
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">Cancelar</el-button>
@@ -356,6 +403,20 @@ useRealtimeUpdates(['Ticket', 'Visit'], () => loadTickets())
 </template>
 
 <style scoped>
+.work-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 0.9rem;
+  min-height: 3rem;
+}
+
+.ticket-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 2rem 0;
+  color: var(--el-text-color-secondary);
+}
+
 .attending-tag {
   height: auto;
   white-space: normal;

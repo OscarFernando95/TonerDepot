@@ -31,7 +31,9 @@ class TechnicianManagementApi {
 
   Future<List<TechnicianZone>> getZones(String technicianId) async {
     try {
-      final response = await _client.dio.get('/technicians/$technicianId/zones');
+      final response = await _client.dio.get(
+        '/technicians/$technicianId/zones',
+      );
       return _parseZones(response.data);
     } catch (e, st) {
       debugPrint('TechnicianManagementApi.getZones failed: $e\n$st');
@@ -74,9 +76,13 @@ class TechnicianManagementApi {
 
   Future<List<TechnicianAsset>> getLinkedAssets(String technicianId) async {
     try {
-      final response = await _client.dio.get('/technicians/$technicianId/assets');
+      final response = await _client.dio.get(
+        '/technicians/$technicianId/assets',
+      );
       final items = response.data as List<dynamic>;
-      return items.map((e) => TechnicianAsset.fromJson(e as Map<String, dynamic>)).toList();
+      return items
+          .map((e) => TechnicianAsset.fromJson(e as Map<String, dynamic>))
+          .toList();
     } catch (e, st) {
       debugPrint('TechnicianManagementApi.getLinkedAssets failed: $e\n$st');
       throw ApiClient.translate(e);
@@ -103,7 +109,10 @@ class TechnicianManagementApi {
 
   Future<TechnicianAsset> linkAsset(String technicianId, String assetId) async {
     try {
-      final response = await _client.dio.post('/technicians/$technicianId/assets', data: {'assetId': assetId});
+      final response = await _client.dio.post(
+        '/technicians/$technicianId/assets',
+        data: {'assetId': assetId},
+      );
       return TechnicianAsset.fromJson(response.data as Map<String, dynamic>);
     } catch (e, st) {
       debugPrint('TechnicianManagementApi.linkAsset failed: $e\n$st');
@@ -174,7 +183,9 @@ class TechnicianManagementApi {
 
   Future<List<TechnicianVisit>> listVisits(String technicianId) async {
     try {
-      final response = await _client.dio.get('/technicians/$technicianId/time-logs');
+      final response = await _client.dio.get(
+        '/technicians/$technicianId/time-logs',
+      );
       final page = PagedResult<TechnicianVisit>.fromJson(
         response.data as Map<String, dynamic>,
         TechnicianVisit.fromJson,
@@ -186,9 +197,14 @@ class TechnicianManagementApi {
     }
   }
 
-  Future<void> unlinkAsset(String technicianId, String technicianAssetId) async {
+  Future<void> unlinkAsset(
+    String technicianId,
+    String technicianAssetId,
+  ) async {
     try {
-      await _client.dio.delete('/technicians/$technicianId/assets/$technicianAssetId');
+      await _client.dio.delete(
+        '/technicians/$technicianId/assets/$technicianAssetId',
+      );
     } catch (e, st) {
       debugPrint('TechnicianManagementApi.unlinkAsset failed: $e\n$st');
       throw ApiClient.translate(e);

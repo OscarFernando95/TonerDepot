@@ -27,4 +27,8 @@ public class MeterReadingAssetDto
     public DateTime? LastTonerAt { get; set; }
     public long? LastTonerCounter { get; set; }
     public int TonerUnitsLast90Days { get; set; }
+
+    // Cómo quedó ese último tóner: true = se dejó al usuario para que lo cambie; false = lo cambió el técnico.
+    public bool? LastTonerDeliveredToUser { get; set; }
+    public string? LastTonerItemName { get; set; }
 }

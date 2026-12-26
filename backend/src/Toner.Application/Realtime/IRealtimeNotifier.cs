@@ -22,4 +22,8 @@ public interface IRealtimeNotifier
     // Las sesiones revocadas (logout, cierre por administrador, cambio de contraseña, desactivación) dejan de
     // recibir avisos y se les notifica, aunque su conexión en vivo siga abierta.
     Task SessionsRevokedAsync(IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken = default);
+
+    // Un aviso con texto para usuarios concretos con la app abierta (el equivalente en la web de una notificación push).
+    // Va dirigido por id de usuario, no por grupo: los destinatarios ya respetan las sedes de acceso de cada uno.
+    Task NoticeAsync(IReadOnlyCollection<Guid> userIds, Toner.Application.Push.PushMessage notice, CancellationToken cancellationToken = default);
 }

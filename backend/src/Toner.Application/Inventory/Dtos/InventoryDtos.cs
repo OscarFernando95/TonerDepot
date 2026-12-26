@@ -230,6 +230,8 @@ public class CreatePartRequest
     // De dónde sale la zona, igual que en el kit y la búsqueda de repuestos.
     public Guid? AssetId { get; set; }
     public Guid? ClientLocationId { get; set; }
+    // Alternativa a los dos anteriores: la bodega de una de las zonas del técnico (la tarjeta "Stock bajo en tu zona").
+    public Guid? InventoryLocationId { get; set; }
 }
 
 public class PartRequestDto

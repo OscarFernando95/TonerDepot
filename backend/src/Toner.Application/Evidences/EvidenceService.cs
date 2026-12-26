@@ -174,9 +174,11 @@ public class EvidenceService : IEvidenceService
             throw new FluentValidation.ValidationException("Indica exactamente uno: ticket, orden de mantenimiento o activo (instalación).");
         }
 
-        var query = _db.Evidences.Where(e => serviceTicketId != null ? e.ServiceTicketId == serviceTicketId
+        // Solo lo que ya quedó atado a una visita (check-in o check-out confirmado): una foto subida cuyo cierre falló o se
+        // abandonó no aparece en ninguna galería.
+        var query = _db.Evidences.Where(e => e.TimeLogId != null && (serviceTicketId != null ? e.ServiceTicketId == serviceTicketId
             : maintenanceOrderId != null ? e.MaintenanceOrderId == maintenanceOrderId
-            : e.AssetId == assetId);
+            : e.AssetId == assetId));
         var rows = await query.OrderBy(e => e.UploadedAt).ToListAsync(cancellationToken);
 
         if (requesterTechnicianId is { } techId)
@@ -189,7 +191,7 @@ public class EvidenceService : IEvidenceService
 
     public async Task<EvidenceContent> GetContentAsync(Guid evidenceId, Guid? requesterTechnicianId, CancellationToken cancellationToken = default)
     {
-        var evidence = await _db.Evidences.FirstOrDefaultAsync(e => e.Id == evidenceId, cancellationToken)
+        var evidence = await _db.Evidences.FirstOrDefaultAsync(e => e.Id == evidenceId && e.TimeLogId != null, cancellationToken)
             ?? throw new NotFoundException(nameof(Evidence), evidenceId);
 
         if (requesterTechnicianId is { } techId)

@@ -11,6 +11,10 @@ public class MaintenanceOrderDto
     public string Status { get; set; } = string.Empty;
     public Guid? TechnicianId { get; set; }
     public string? TechnicianName { get; set; }
+
+    // Primer nombre y primer apellido del técnico con la visita abierta en esta orden. Solo en el listado y nunca
+    // para el rol Cliente.
+    public string? AttendingTechnicianName { get; set; }
     public string? ClientName { get; set; }
     public string? ClientLocationName { get; set; }
     public string? CityName { get; set; }

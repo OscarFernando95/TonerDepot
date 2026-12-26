@@ -90,12 +90,7 @@ class ClientsListScreen extends StatelessWidget {
                         : RefreshIndicator(
                             onRefresh: state.load,
                             child: ListView.builder(
-                              padding: const EdgeInsets.fromLTRB(
-                                16,
-                                4,
-                                16,
-                                96,
-                              ),
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                               itemCount: clients.length,
                               itemBuilder: (context, index) =>
                                   _ClientItem(client: clients[index]),

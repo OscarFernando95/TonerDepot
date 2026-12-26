@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/inventory.dart';
+import '../models/service_ticket.dart';
 import '../services/api_client.dart';
 import '../services/inventory_api.dart';
 import '../services/realtime_service.dart';
@@ -22,7 +23,11 @@ class PartsSection extends StatefulWidget {
     required this.assetId,
     this.clientLocationId,
     required this.loadKit,
+    this.requiredParts = const [],
   });
+
+  /// Piezas obligatorias del ticket (solo al resolver): quedan marcadas y bloqueadas.
+  final List<RequiredPart> requiredParts;
 
   final PartsSelection selection;
   final InventoryApi api;
@@ -51,10 +56,48 @@ class _PartsSectionState extends State<PartsSection> {
   void initState() {
     super.initState();
     if (widget.loadKit) _loadKit();
+    // Después del primer build: marcar las obligatorias avisa a la hoja del check-out, que no puede reconstruirse a media construcción.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _applyRequired();
+    });
     // Una reposición o un consumo desde otro dispositivo actualiza los saldos.
     _unsubscribe = RealtimeService.instance.subscribe([
       'Inventory',
     ], (_) => _refreshStock());
+  }
+
+  @override
+  void didUpdateWidget(covariant PartsSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    String key(List<RequiredPart> l) =>
+        l.map((r) => '${r.itemId}:${r.quantity}').join(',');
+    if (key(oldWidget.requiredParts) != key(widget.requiredParts)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _applyRequired();
+      });
+    }
+  }
+
+  Future<void> _applyRequired() async {
+    final missing = widget.selection.setRequired(widget.requiredParts);
+    for (final r in missing) {
+      PartOption? option;
+      try {
+        final page = await widget.api.searchParts(
+          assetId: widget.assetId,
+          clientLocationId: widget.clientLocationId,
+          search: r.itemName,
+          pageSize: 100,
+        );
+        for (final o in page.items) {
+          if (o.itemId == r.itemId) option = o;
+        }
+      } catch (e, st) {
+        debugPrint('PartsSection._applyRequired failed: $e\n$st');
+      }
+      if (!mounted) return;
+      widget.selection.addRequiredExtra(r, option);
+    }
   }
 
   @override
@@ -113,6 +156,7 @@ class _PartsSectionState extends State<PartsSection> {
       );
       if (!mounted) return;
       widget.selection.setKit(kit);
+      widget.selection.setRequired(widget.requiredParts);
       setState(() {
         _groups = kit.itemsByGroup;
         _loading = false;
@@ -301,6 +345,15 @@ class _PartsSectionState extends State<PartsSection> {
     );
   }
 
+  Widget _requiredBadge() => const Text(
+    'Obligatoria: la definió el coordinador',
+    style: TextStyle(
+      color: AppColors.inkSecondary,
+      fontSize: 11,
+      fontWeight: FontWeight.w700,
+    ),
+  );
+
   Widget _stockLabel(int stock, {required bool short, int? gramsPerBag}) =>
       ValueListenableBuilder<GramsMode>(
         valueListenable: gramsMode,
@@ -318,7 +371,8 @@ class _PartsSectionState extends State<PartsSection> {
     final checked = selection.isChecked(item.itemId);
     final short = selection.kitItemShort(item);
     // Desmarcar siempre se puede (así se destraba el check-out); marcar solo con saldo.
-    final enabled = checked || selection.canCheck(item);
+    final required = selection.requiredOf(item.itemId);
+    final enabled = required == 0 && (checked || selection.canCheck(item));
     final hint = short
         ? 'Stock insuficiente: ${item.isRevealer ? 'quita la pieza' : 'baja la cantidad o quita la pieza'}'
         : enabled
@@ -345,6 +399,7 @@ class _PartsSectionState extends State<PartsSection> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(item.itemName),
+                if (required > 0) _requiredBadge(),
                 _stockLabel(
                   item.stock,
                   short: short || !enabled,
@@ -393,7 +448,10 @@ class _PartsSectionState extends State<PartsSection> {
         else if (checked)
           QuantityStepper(
             value: selection.quantityOf(item.itemId),
-            max: selection.maxKitQuantity(item).clamp(0, 999),
+            min: required > 0 ? required : 1,
+            max: selection
+                .maxKitQuantity(item)
+                .clamp(required > 0 ? required : 0, 999),
             onChanged: (q) => selection.setQuantity(item.itemId, q),
           ),
       ],
@@ -404,17 +462,25 @@ class _PartsSectionState extends State<PartsSection> {
     final short = extra.stock < selection.totalOf(extra.itemId);
     return Row(
       children: [
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: 'Quitar',
-          onPressed: () => selection.removeExtra(extra.itemId),
-          icon: const Icon(Icons.close, size: 20),
-        ),
+        if (extra.requiredQty > 0)
+          const SizedBox(
+            width: 40,
+            height: 40,
+            child: Icon(Icons.lock_outline, size: 18),
+          )
+        else
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: 'Quitar',
+            onPressed: () => selection.removeExtra(extra.itemId),
+            icon: const Icon(Icons.close, size: 20),
+          ),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(extra.name),
+              if (extra.requiredQty > 0) _requiredBadge(),
               _stockLabel(extra.stock, short: short),
               if (short)
                 const Text(
@@ -431,7 +497,10 @@ class _PartsSectionState extends State<PartsSection> {
         ),
         QuantityStepper(
           value: extra.quantity,
-          max: selection.maxExtraQuantity(extra).clamp(0, 999),
+          min: extra.requiredQty > 0 ? extra.requiredQty : 1,
+          max: selection
+              .maxExtraQuantity(extra)
+              .clamp(extra.requiredQty > 0 ? extra.requiredQty : 0, 999),
           onChanged: (q) => selection.setExtraQuantity(extra.itemId, q),
         ),
       ],

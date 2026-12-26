@@ -18,7 +18,7 @@ class AssetDetailState extends ChangeNotifier {
       _orders = MaintenanceOrderApi(client) {
     // Cambios hechos desde otro usuario/dispositivo (o un resync tras reconexión): recarga silenciosa.
     _unsubscribe = RealtimeService.instance.subscribe(
-      ['Asset', 'MeterReading', 'Contract'],
+      ['Asset', 'MeterReading', 'Contract', 'Inventory'],
       (e) {
         if (busyWithAction) return;
         if (!(e.entity != 'Asset' || e.affects(assetId))) return;

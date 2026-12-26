@@ -229,7 +229,7 @@ async function saveReading() {
 const retirement = computed(() => rentalRetirementDisplay(asset.value))
 
 onMounted(loadAll)
-useRealtimeUpdates(['Asset', 'MeterReading', 'Contract'], (e) => { if (e.entity !== 'Asset' || e.action === 'resync' || e.id === assetId) loadAll(true) })
+useRealtimeUpdates(['Asset', 'MeterReading', 'Contract', 'Inventory'], (e) => { if (e.entity !== 'Asset' || e.action === 'resync' || e.id === assetId) loadAll(true) })
 </script>
 
 <template>

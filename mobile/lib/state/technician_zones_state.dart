@@ -12,7 +12,9 @@ class TechnicianZonesState extends ChangeNotifier {
     : _api = TechnicianManagementApi(client),
       _zoneApi = ZoneApi(client) {
     // Cambios hechos desde otro usuario/dispositivo (o un resync tras reconexión): recarga silenciosa.
-    _unsubscribe = RealtimeService.instance.subscribe(['Technician', 'Zone'], (e) {
+    _unsubscribe = RealtimeService.instance.subscribe(['Technician', 'Zone'], (
+      e,
+    ) {
       if (busyWithAction) return;
       load(silent: true);
     });
@@ -39,7 +41,8 @@ class TechnicianZonesState extends ChangeNotifier {
   List<String> get assignedIds => [for (final z in zones) z.zoneId];
 
   /// Zonas del catálogo que aún no tiene asignadas.
-  List<Zone> get availableZones => ZoneSelection.available(allZones, assignedIds);
+  List<Zone> get availableZones =>
+      ZoneSelection.available(allZones, assignedIds);
 
   Future<void> load({bool silent = false}) async {
     if (!silent) {
@@ -57,7 +60,9 @@ class TechnicianZonesState extends ChangeNotifier {
     } catch (e, st) {
       debugPrint('TechnicianZonesState.load failed: $e\n$st');
       if (!silent) {
-        error = e is ApiException ? e.message : 'No se pudieron cargar las zonas.';
+        error = e is ApiException
+            ? e.message
+            : 'No se pudieron cargar las zonas.';
       }
     } finally {
       loading = false;
@@ -65,12 +70,14 @@ class TechnicianZonesState extends ChangeNotifier {
     }
   }
 
-  Future<String?> addZone(String zoneId) => _save(ZoneSelection.add(assignedIds, zoneId));
+  Future<String?> addZone(String zoneId) =>
+      _save(ZoneSelection.add(assignedIds, zoneId));
 
   Future<String?> replaceZone(String oldZoneId, String newZoneId) =>
       _save(ZoneSelection.replace(assignedIds, oldZoneId, newZoneId));
 
-  Future<String?> removeZone(String zoneId) => _save(ZoneSelection.remove(assignedIds, zoneId));
+  Future<String?> removeZone(String zoneId) =>
+      _save(ZoneSelection.remove(assignedIds, zoneId));
 
   /// Devuelve null si salió bien, o un mensaje de error.
   Future<String?> _save(List<String> zoneIds) async {
@@ -81,7 +88,9 @@ class TechnicianZonesState extends ChangeNotifier {
       return null;
     } catch (e, st) {
       debugPrint('TechnicianZonesState._save failed: $e\n$st');
-      return e is ApiException ? e.message : 'No se pudieron guardar las zonas.';
+      return e is ApiException
+          ? e.message
+          : 'No se pudieron guardar las zonas.';
     } finally {
       busyWithAction = false;
       notifyListeners();

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dateInputToIso } from '../../utils/dates'
 import { counterError, isCounterBelowLast, lastCounterText } from '../../composables/useCounterLimit'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
@@ -15,12 +16,14 @@ import { canScheduleOrder, formatPlannedAt } from '../../composables/useMaintena
 import { orderHasNewComments } from '../../composables/useMaintenanceThread'
 import MachineInfoPanel from '../../components/MachineInfoPanel.vue'
 import PhotoPicker from '../../components/technicians/PhotoPicker.vue'
+import WorkCard, { type WorkLine } from '../../components/technicians/WorkCard.vue'
 import SignaturePad from '../../components/technicians/SignaturePad.vue'
 import { SIGNER_NAME_MAX, SIGNER_ROLE_MAX, isSignerValid, signatureRequired } from '../../composables/useSignature'
-import { counterValueRequired, installationCounterPhotoRequired } from '../../composables/useCheckoutCounter'
+import { counterValueRequired, installationCounterPhotoRequired, shouldConfirmMissingToner } from '../../composables/useCheckoutCounter'
 import VisitPartsPicker from '../../components/inventory/VisitPartsPicker.vue'
 import { getCurrentPosition } from '../../composables/useGeolocation'
 import { apiErrorMessage } from '../../utils/apiError'
+import { createUploadCache, useCheckoutLeaveGuard } from '../../composables/useCheckoutGuard'
 
 // Foto "antes" del check-in: se pide en un diálogo y el flujo espera a que el técnico la confirme o cancele.
 const photoDialogVisible = ref(false)
@@ -99,6 +102,28 @@ const checkoutForm = reactive({
 
 const installationFilter = reactive({ clientId: '' })
 
+// ¿Hay algo llenado en el check-out que se perdería al salir de la página?
+const checkoutDirty = computed(
+  () =>
+    (!!activeTicket.value || !!activeOrder.value || !!activeInstallation.value) &&
+    (!!checkoutForm.notes.trim() ||
+      !!checkoutForm.area.trim() ||
+      checkoutForm.initialCounterValue != null ||
+      !!checkoutForm.externalAssetBrand.trim() ||
+      !!checkoutForm.externalAssetModel.trim() ||
+      checkoutForm.externalAssetCounter != null ||
+      !!afterPhoto.value ||
+      !!counterPhoto.value ||
+      usedParts.value.length > 0 ||
+      signatureSigned.value ||
+      !!signerName.value.trim())
+)
+useCheckoutLeaveGuard(checkoutDirty)
+
+// Fotos ya subidas en un intento de check-out que falló: se reutilizan al reintentar.
+const afterUploads = createUploadCache<Awaited<ReturnType<typeof selfApi.uploadEvidence>>>()
+const counterUploads = createUploadCache<Awaited<ReturnType<typeof selfApi.uploadEvidence>>>()
+
 const isBusy = computed(() => status.value?.status === 'Ocupado')
 
 const activeTicket = computed(() =>
@@ -124,6 +149,49 @@ const lastCounterHint = computed(() => lastCounterText(lastCounter.value))
 
 // Ticket de un cliente externo (sin Asset catalogado) — habilita los campos opcionales del equipo.
 const isExternalTicket = computed(() => !!activeTicket.value && !activeTicket.value.assetId)
+
+// ── Datos de las tarjetas ───────────────────────────────────────────────────────────────────────────────────────
+const ticketTitle = (t: ServiceTicketDto) => (t.assetBrandName ? `${t.assetBrandName} ${t.assetModel ?? ''}`.trim() : 'Equipo del cliente')
+
+function requiredPartsList(parts?: { itemName: string; quantity: number }[]) {
+  return (parts ?? []).map((p) => (p.quantity > 1 ? `${p.itemName} (x${p.quantity})` : p.itemName))
+}
+
+function ticketLines(t: ServiceTicketDto, withAssignee = false): WorkLine[] {
+  const lines: WorkLine[] = [{ icon: 'client', text: `${t.clientName} — ${t.clientLocationName}` }]
+  const where = [t.cityName, t.assetArea].filter(Boolean).join(' · ')
+  if (where) lines.push({ icon: 'place', text: where })
+  if (t.assetSerialNumber) lines.push({ icon: 'machine', text: `Serie ${t.assetSerialNumber}` })
+  if (withAssignee) lines.push({ icon: 'person', text: t.technicianName ? `Lo atiende ${t.technicianName}` : 'Sin asignar' })
+  return lines
+}
+
+function orderLines(o: MaintenanceOrderDto, mode: 'mine' | 'zone'): WorkLine[] {
+  const lines: WorkLine[] = []
+  const place = [o.clientName, o.clientLocationName].filter(Boolean).join(' — ')
+  if (place) lines.push({ icon: 'client', text: place })
+  if (o.cityName) lines.push({ icon: 'place', text: o.cityName })
+  if (mode === 'mine') lines.push({ icon: 'calendar', text: o.plannedAt ? `Visita: ${formatPlannedAt(o.plannedAt)}` : 'Visita sin programar' })
+  else lines.push({ icon: 'person', text: o.technicianName ? `Lo atiende ${o.technicianName}` : 'Sin técnico' })
+  return lines
+}
+
+function installationLines(i: selfApi.PendingInstallationDto): WorkLine[] {
+  const lines: WorkLine[] = [{ icon: 'client', text: `${i.clientName} — ${i.clientLocationName}` }]
+  if (i.cityName) lines.push({ icon: 'place', text: i.area ? `${i.cityName} · ${i.area}` : i.cityName })
+  return lines
+}
+
+function scheduleLines(r: MaintenanceScheduleDto): WorkLine[] {
+  const date = (d: string) => new Date(d).toLocaleDateString()
+  return [
+    { icon: 'place', text: `${r.cityName ?? '—'} · ${r.clientName}` },
+    { icon: 'counter', text: `Último contador: ${r.lastKnownCounter ?? '—'}` },
+    { icon: 'calendar', text: `General: ${date(r.nextGeneralDueAt)} / ${r.nextGeneralDueCounter}` },
+    { icon: 'calendar', text: `Unidades: ${date(r.nextUnitsDueAt)} / ${r.nextUnitsDueCounter}` },
+    { icon: 'counter', text: `Insumos: ${r.nextConsumablesDueCounter}` }
+  ]
+}
 
 const checkInableTickets = computed(() =>
   tickets.value.filter((t) => t.status === 'Asignado' || t.status === 'EnProceso')
@@ -391,6 +459,27 @@ async function doCheckOut() {
     return
   }
 
+  // Ticket de tóner sin ninguna pieza: se pregunta antes de cerrar (es lo más fácil de olvidar).
+  if (
+    shouldConfirmMissingToner({
+      resolved: checkoutForm.resolved,
+      isTicket: !!activeTicket.value,
+      hasParts: usedParts.value.length > 0,
+      description: activeTicket.value?.description,
+      notes: checkoutForm.notes
+    })
+  ) {
+    try {
+      await ElMessageBox.confirm(
+        'Este ticket habla de un cambio de tóner, pero no agregaste ninguna pieza. Sin la pieza, el cambio no queda en el inventario, en el BI de tóner ni en el historial del equipo.',
+        '¿No cambiaste ningún tóner?',
+        { confirmButtonText: 'Cerrar sin pieza', cancelButtonText: 'Volver y agregarla', type: 'warning' }
+      )
+    } catch {
+      return
+    }
+  }
+
   checkingOut.value = true
   try {
     // Foto "después" (solo al resolver un ticket u orden) + ubicación (se registra, no bloquea).
@@ -402,7 +491,9 @@ async function doCheckOut() {
       return
     }
     const [evidence, position] = await Promise.all([
-      checkoutForm.resolved && visitTarget && afterPhoto.value ? selfApi.uploadEvidence(afterPhoto.value, 'Despues', visitTarget) : null,
+      checkoutForm.resolved && visitTarget && afterPhoto.value
+        ? afterUploads.once(afterPhoto.value, () => selfApi.uploadEvidence(afterPhoto.value!, 'Despues', visitTarget))
+        : null,
       getCurrentPosition()
     ])
     // En instalaciones la firma cuelga del activo (no hay ticket ni orden).
@@ -418,7 +509,7 @@ async function doCheckOut() {
     const counterTarget = visitTarget ?? (activeInstallation.value ? { assetId: activeInstallation.value.assetId } : null)
     const counterEvidence =
       (counterPhotoRequired.value || counterPhotoOptional.value) && counterTarget && counterPhoto.value
-        ? await selfApi.uploadEvidence(counterPhoto.value, 'Contador', counterTarget)
+        ? await counterUploads.once(counterPhoto.value, () => selfApi.uploadEvidence(counterPhoto.value!, 'Contador', counterTarget))
         : null
     await selfApi.checkOut({
       afterEvidenceId: evidence?.data.id ?? null,
@@ -432,7 +523,7 @@ async function doCheckOut() {
       notes: checkoutForm.notes || null,
       area: activeInstallation.value ? checkoutForm.area || null : null,
       initialCounterValue: checkoutForm.initialCounterValue ?? null,
-      initialCounterDate: checkoutForm.initialCounterDate ? new Date(checkoutForm.initialCounterDate).toISOString() : null,
+      initialCounterDate: checkoutForm.initialCounterDate ? dateInputToIso(checkoutForm.initialCounterDate) : null,
       generalMaintenanceDone: activeInstallation.value ? checkoutForm.generalMaintenanceDone : null,
       unitsMaintenanceDone: activeInstallation.value ? checkoutForm.unitsMaintenanceDone ?? null : null,
       existingConsumablesPrints:
@@ -458,6 +549,8 @@ async function doCheckOut() {
     checkoutForm.externalAssetCounter = undefined
     afterPhoto.value = null
     counterPhoto.value = null
+    afterUploads.clear()
+    counterUploads.clear()
     partsHaveToner.value = false
     partsShortage.value = null
     signaturePad.value?.clear()
@@ -476,7 +569,7 @@ async function doCheckOut() {
 }
 
 onMounted(loadAll)
-useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'TechnicianAsset', 'Asset', 'Zone'], () => loadAll(true))
+useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'TechnicianAsset', 'Asset', 'Zone', 'MeterReading'], () => loadAll(true))
 </script>
 
 <template>
@@ -544,7 +637,7 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
 
         <template v-if="checkoutForm.resolved">
           <el-form-item v-if="activeInstallation" label="Área donde quedó instalado">
-            <el-input v-model="checkoutForm.area" placeholder="Ej: Recepción" />
+            <el-input v-model="checkoutForm.area" maxlength="150" placeholder="Ej: Recepción" />
           </el-form-item>
 
           <template v-if="activeInstallation || activeOrder || activeTicket">
@@ -600,10 +693,10 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
               identificaste (todo opcional).
             </p>
             <el-form-item label="Marca del equipo (opcional)">
-              <el-input v-model="checkoutForm.externalAssetBrand" placeholder="Ej: Epson" />
+              <el-input v-model="checkoutForm.externalAssetBrand" maxlength="100" placeholder="Ej: Epson" />
             </el-form-item>
             <el-form-item label="Modelo del equipo (opcional)">
-              <el-input v-model="checkoutForm.externalAssetModel" placeholder="Ej: L3250" />
+              <el-input v-model="checkoutForm.externalAssetModel" maxlength="150" placeholder="Ej: L3250" />
             </el-form-item>
             <el-form-item label="Contador del equipo (opcional)">
               <el-input-number v-model="checkoutForm.externalAssetCounter" :min="0" style="width: 100%" />
@@ -627,6 +720,18 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
           </el-form-item>
         </template>
 
+        <el-alert
+          v-if="checkoutForm.resolved && activeTicket?.requiredParts?.length"
+          type="warning"
+          :closable="false"
+          show-icon
+          title="Piezas obligatorias de este ticket"
+          style="margin-bottom: 0.75rem"
+        >
+          <ul class="required-list">
+            <li v-for="item in requiredPartsList(activeTicket.requiredParts)" :key="item">{{ item }}</li>
+          </ul>
+        </el-alert>
         <el-form-item v-if="activeTicket || activeOrder" label="Piezas cambiadas">
           <VisitPartsPicker
             ref="partsPicker"
@@ -636,6 +741,7 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
             :asset-id="visitAssetId"
             :client-location-id="visitClientLocationId"
             :include-kit="!!activeOrder?.includesConsumables"
+            :required="checkoutForm.resolved ? (activeTicket?.requiredParts ?? []) : []"
           />
         </el-form-item>
 
@@ -647,7 +753,7 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
         </el-form-item>
 
         <el-form-item label="Notas (opcional)">
-          <el-input v-model="checkoutForm.notes" type="textarea" :rows="2" />
+          <el-input v-model="checkoutForm.notes" type="textarea" :rows="2" maxlength="1000" show-word-limit />
         </el-form-item>
         <el-button type="primary" class="tap-btn" :loading="checkingOut" :disabled="!checkoutFormValid" @click="doCheckOut">
           Check-out
@@ -667,73 +773,71 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
         </template>
         <el-tabs v-model="ticketsTab">
           <el-tab-pane :label="`Mis tickets (${checkInableTickets.length})`" name="mine">
-            <el-table v-if="checkInableTickets.length > 0" :data="checkInableTickets">
-              <el-table-column label="Cliente / Sede">
-                <template #default="{ row }">{{ row.clientName }} — {{ row.clientLocationName }}</template>
-              </el-table-column>
-              <el-table-column prop="description" label="Descripción" show-overflow-tooltip />
-              <el-table-column label="Estado" width="120">
-                <template #default="{ row }">
-                  <el-tag size="small">{{ ServiceTicketStatusLabels[row.status] ?? row.status }}</el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column label="" width="130">
-                <template #default="{ row }">
+            <div v-if="checkInableTickets.length > 0" class="work-grid">
+              <WorkCard
+                v-for="row in checkInableTickets"
+                :key="row.id"
+                kind="ticket"
+                :title="ticketTitle(row)"
+                :subtitle="row.clientName"
+                :status-label="ServiceTicketStatusLabels[row.status] ?? row.status"
+                :priority="row.priority"
+                :lines="ticketLines(row)"
+                :description="row.description"
+                :required-items="requiredPartsList(row.requiredParts)"
+              >
+                <template #actions>
                   <el-button type="primary" class="tap-btn" :loading="checkingIn === row.id" @click="checkInTicket(row)">
                     Check-in
                   </el-button>
                 </template>
-              </el-table-column>
-            </el-table>
+              </WorkCard>
+            </div>
             <p v-else class="muted">No tienes tickets asignados pendientes.</p>
           </el-tab-pane>
 
           <el-tab-pane :label="`De mis máquinas (${machineTickets.length})`" name="machines">
             <p class="hint">Pendientes de las máquinas que tienes vinculadas y que atiende otra persona (o nadie todavía). Solo para que estés al tanto.</p>
-            <el-table v-if="machineTickets.length > 0" :data="machineTickets">
-              <el-table-column label="Máquina">
-                <template #default="{ row }">{{ row.assetBrandName }} {{ row.assetModel }} — {{ row.assetSerialNumber }}</template>
-              </el-table-column>
-              <el-table-column label="Cliente / Sede">
-                <template #default="{ row }">{{ row.clientName }} — {{ row.clientLocationName }}</template>
-              </el-table-column>
-              <el-table-column prop="description" label="Descripción" show-overflow-tooltip />
-              <el-table-column label="Lo atiende">
-                <template #default="{ row }">{{ row.technicianName ?? 'Sin asignar' }}</template>
-              </el-table-column>
-              <el-table-column label="Estado" width="120">
-                <template #default="{ row }">
-                  <el-tag size="small">{{ ServiceTicketStatusLabels[row.status] ?? row.status }}</el-tag>
-                </template>
-              </el-table-column>
-            </el-table>
+            <div v-if="machineTickets.length > 0" class="work-grid">
+              <WorkCard
+                v-for="row in machineTickets"
+                :key="row.id"
+                kind="ticket"
+                :title="ticketTitle(row)"
+                :subtitle="row.clientName"
+                :status-label="ServiceTicketStatusLabels[row.status] ?? row.status"
+                :priority="row.priority"
+                :lines="ticketLines(row, true)"
+                :description="row.description"
+                :required-items="requiredPartsList(row.requiredParts)"
+              />
+            </div>
             <p v-else class="muted">Tus máquinas no tienen tickets pendientes.</p>
           </el-tab-pane>
 
           <el-tab-pane :label="`En mi zona (${coverageTickets.length})`" name="coverage">
             <p class="hint">De otros técnicos en ciudades que también cubres. Puedes tomar los que aún no arrancó nadie.</p>
-            <el-table v-if="coverageTickets.length > 0" :data="coverageTickets">
-              <el-table-column label="Cliente / Sede">
-                <template #default="{ row }">{{ row.clientName }} — {{ row.clientLocationName }}</template>
-              </el-table-column>
-              <el-table-column prop="description" label="Descripción" show-overflow-tooltip />
-              <el-table-column label="Técnico asignado">
-                <template #default="{ row }">{{ row.technicianName ?? 'Sin asignar' }}</template>
-              </el-table-column>
-              <el-table-column label="Estado" width="120">
-                <template #default="{ row }">
-                  <el-tag size="small">{{ ServiceTicketStatusLabels[row.status] ?? row.status }}</el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column label="" width="130">
-                <template #default="{ row }">
+            <div v-if="coverageTickets.length > 0" class="work-grid">
+              <WorkCard
+                v-for="row in coverageTickets"
+                :key="row.id"
+                kind="ticket"
+                :title="ticketTitle(row)"
+                :subtitle="row.clientName"
+                :status-label="ServiceTicketStatusLabels[row.status] ?? row.status"
+                :priority="row.priority"
+                :lines="ticketLines(row, true)"
+                :description="row.description"
+                :required-items="requiredPartsList(row.requiredParts)"
+              >
+                <template #actions>
                   <el-tag v-if="!isClaimable(row.status)" type="info" size="small">En curso</el-tag>
                   <el-button v-else class="tap-btn" :loading="claiming === row.id" @click="claimTicketRow(row)">
                     Tomar
                   </el-button>
                 </template>
-              </el-table-column>
-            </el-table>
+              </WorkCard>
+            </div>
             <p v-else class="muted">No hay tickets de otros técnicos en tu zona.</p>
           </el-tab-pane>
         </el-tabs>
@@ -748,23 +852,17 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
         </template>
         <el-tabs v-model="ordersTab">
           <el-tab-pane :label="`Mis mantenimientos (${checkInableOrders.length})`" name="mine">
-            <el-table v-if="checkInableOrders.length > 0" :data="checkInableOrders">
-              <el-table-column label="Activo">
-                <template #default="{ row }">{{ row.assetBrandName }} {{ row.assetModel }} — {{ row.assetSerialNumber }}</template>
-              </el-table-column>
-              <el-table-column label="Estado" width="120">
-                <template #default="{ row }">
-                  <el-tag size="small">{{ MaintenanceOrderStatusLabels[row.status] ?? row.status }}</el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column label="Programado" width="170">
-                <template #default="{ row }">
-                  <span v-if="row.plannedAt" class="planned-at">{{ formatPlannedAt(row.plannedAt) }}</span>
-                  <span v-else class="muted">Sin programar</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="Cliente" width="290">
-                <template #default="{ row }">
+            <div v-if="checkInableOrders.length > 0" class="work-grid">
+              <WorkCard
+                v-for="row in checkInableOrders"
+                :key="row.id"
+                kind="order"
+                :title="`${row.assetBrandName} ${row.assetModel}`"
+                :subtitle="`Serie ${row.assetSerialNumber}`"
+                :status-label="MaintenanceOrderStatusLabels[row.status] ?? row.status"
+                :lines="orderLines(row, 'mine')"
+              >
+                <template #actions>
                   <el-button v-if="canScheduleOrder(row)" class="tap-btn" @click="openSchedule(row)">
                     {{ row.plannedAt ? 'Reprogramar' : 'Programar' }}
                   </el-button>
@@ -773,10 +871,6 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
                       Comentarios<template v-if="row.commentCount > 0"> ({{ row.commentCount }})</template>
                     </el-button>
                   </el-badge>
-                </template>
-              </el-table-column>
-              <el-table-column label="" width="230">
-                <template #default="{ row }">
                   <el-button v-if="canCancelStarted(row)" class="tap-btn" :loading="cancelingOrder === row.id" @click="cancelStartedOrder(row)">
                     Cancelar
                   </el-button>
@@ -784,37 +878,31 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
                     Check-in
                   </el-button>
                 </template>
-              </el-table-column>
-            </el-table>
+              </WorkCard>
+            </div>
             <p v-else class="muted">No tienes órdenes de mantenimiento pendientes.</p>
           </el-tab-pane>
 
           <el-tab-pane :label="`En mi zona (${coverageOrders.length})`" name="coverage">
             <p class="hint">De otros técnicos en ciudades que también cubres. Puedes tomar las que aún no arrancó nadie.</p>
-            <el-table v-if="coverageOrders.length > 0" :data="coverageOrders">
-              <el-table-column label="Activo">
-                <template #default="{ row }">{{ row.assetBrandName }} {{ row.assetModel }} — {{ row.assetSerialNumber }}</template>
-              </el-table-column>
-              <el-table-column label="Ubicación">
-                <template #default="{ row }">{{ row.clientLocationName ?? '—' }} · {{ row.cityName ?? '—' }}</template>
-              </el-table-column>
-              <el-table-column label="Técnico asignado">
-                <template #default="{ row }">{{ row.technicianName ?? '—' }}</template>
-              </el-table-column>
-              <el-table-column label="Estado" width="120">
-                <template #default="{ row }">
-                  <el-tag size="small">{{ MaintenanceOrderStatusLabels[row.status] ?? row.status }}</el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column label="" width="130">
-                <template #default="{ row }">
+            <div v-if="coverageOrders.length > 0" class="work-grid">
+              <WorkCard
+                v-for="row in coverageOrders"
+                :key="row.id"
+                kind="order"
+                :title="`${row.assetBrandName} ${row.assetModel}`"
+                :subtitle="`Serie ${row.assetSerialNumber}`"
+                :status-label="MaintenanceOrderStatusLabels[row.status] ?? row.status"
+                :lines="orderLines(row, 'zone')"
+              >
+                <template #actions>
                   <el-tag v-if="!isClaimable(row.status)" type="info" size="small">En curso</el-tag>
                   <el-button v-else class="tap-btn" :loading="claiming === row.id" @click="claimOrderRow(row)">
                     Tomar
                   </el-button>
                 </template>
-              </el-table-column>
-            </el-table>
+              </WorkCard>
+            </div>
             <p v-else class="muted">No hay mantenimientos de otros técnicos en tu zona.</p>
           </el-tab-pane>
         </el-tabs>
@@ -838,18 +926,16 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
             </el-select>
           </div>
         </template>
-        <el-table v-if="filteredInstallations.length > 0" :data="filteredInstallations">
-          <el-table-column label="Cliente / Sede">
-            <template #default="{ row }">{{ row.clientName }} — {{ row.clientLocationName }}</template>
-          </el-table-column>
-          <el-table-column label="Equipo">
-            <template #default="{ row }">{{ row.assetBrandName }} {{ row.model }} — {{ row.serialNumber }}</template>
-          </el-table-column>
-          <el-table-column label="Ciudad" width="140">
-            <template #default="{ row }">{{ row.cityName ?? '—' }}</template>
-          </el-table-column>
-          <el-table-column label="" width="160">
-            <template #default="{ row }">
+        <div v-if="filteredInstallations.length > 0" class="work-grid">
+          <WorkCard
+            v-for="row in filteredInstallations"
+            :key="row.assetId"
+            kind="install"
+            :title="`${row.assetBrandName} ${row.model}`"
+            :subtitle="`Serie ${row.serialNumber}`"
+            :lines="installationLines(row)"
+          >
+            <template #actions>
               <el-tag v-if="row.takenByAnotherTechnician" type="info" size="small">Tomada por otro técnico</el-tag>
               <el-tooltip v-else-if="!row.canStartNow" content="Fuera de tu horario laboral, festivo o en permiso" placement="left">
                 <el-tag type="warning" size="small">Fuera de horario</el-tag>
@@ -864,8 +950,8 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
                 Check-in
               </el-button>
             </template>
-          </el-table-column>
-        </el-table>
+          </WorkCard>
+        </div>
         <p v-else class="muted">
           {{ installationFilter.clientId ? 'No hay instalaciones pendientes para ese cliente.' : 'No hay instalaciones pendientes.' }}
         </p>
@@ -878,30 +964,16 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
             <span>Cronograma en mi zona ({{ coverageSchedules.length }})</span>
           </div>
         </template>
-        <el-table v-if="coverageSchedules.length > 0" :data="coverageSchedules">
-          <el-table-column label="Activo">
-            <template #default="{ row }">{{ row.assetBrandName }} {{ row.assetModel }} — {{ row.assetSerialNumber }}</template>
-          </el-table-column>
-          <el-table-column label="Ciudad / Cliente">
-            <template #default="{ row }">{{ row.cityName ?? '—' }} · {{ row.clientName }}</template>
-          </el-table-column>
-          <el-table-column label="Último contador" width="130">
-            <template #default="{ row }">{{ row.lastKnownCounter ?? '—' }}</template>
-          </el-table-column>
-          <el-table-column label="Próx. general" width="170">
-            <template #default="{ row }">
-              {{ new Date(row.nextGeneralDueAt).toLocaleDateString() }} / {{ row.nextGeneralDueCounter }}
-            </template>
-          </el-table-column>
-          <el-table-column label="Próx. unidades" width="170">
-            <template #default="{ row }">
-              {{ new Date(row.nextUnitsDueAt).toLocaleDateString() }} / {{ row.nextUnitsDueCounter }}
-            </template>
-          </el-table-column>
-          <el-table-column label="Próx. insumos" width="120">
-            <template #default="{ row }">{{ row.nextConsumablesDueCounter }}</template>
-          </el-table-column>
-        </el-table>
+        <div v-if="coverageSchedules.length > 0" class="work-grid">
+          <WorkCard
+            v-for="row in coverageSchedules"
+            :key="row.id"
+            kind="schedule"
+            :title="`${row.assetBrandName} ${row.assetModel}`"
+            :subtitle="`Serie ${row.assetSerialNumber}`"
+            :lines="scheduleLines(row)"
+          />
+        </div>
         <p v-else class="muted">No hay cronogramas de activos en tu zona.</p>
       </el-card>
     </template>
@@ -928,6 +1000,13 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
 </template>
 
 <style scoped>
+.required-list { margin: 0.25rem 0 0; padding-left: 1.2rem; list-style: disc; }
+.work-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 0.9rem;
+}
+
 .visit-machine {
   margin: 12px 0;
 }

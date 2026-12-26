@@ -202,6 +202,7 @@ builder.Services.AddScoped<IMaintenanceScheduleEngine, MaintenanceScheduleEngine
 builder.Services.AddScoped<IMaintenanceScheduleService, MaintenanceScheduleService>();
 builder.Services.AddScoped<IMaintenanceOrderService, MaintenanceOrderService>();
 builder.Services.AddScoped<MaintenanceScheduleEvaluationJob>();
+builder.Services.AddScoped<ContractExpiryJob>();
 builder.Services.AddScoped<IServiceTicketService, ServiceTicketService>();
 builder.Services.AddScoped<ITechnicianService, TechnicianService>();
 builder.Services.AddScoped<ITechnicianCheckInService, TechnicianCheckInService>();
@@ -435,6 +436,16 @@ RecurringJob.AddOrUpdate<DataRetentionJob>(
 // Cron.Daily en la zona del calendario laboral (00:00 hora de Bogotá), no en UTC (AUDIT.md H-26).
 RecurringJob.AddOrUpdate<MaintenanceScheduleEvaluationJob>(
     "evaluate-maintenance-schedules",
+    job => job.RunAsync(CancellationToken.None),
+    Cron.Daily,
+    new RecurringJobOptions
+    {
+        TimeZone = RecurringJobTimeZone.Resolve(builder.Configuration["WorkCalendar:TimeZoneId"])
+    });
+
+// Vence los contratos cuya fecha de fin ya pasó: diario, a las 00:00 hora de Bogotá.
+RecurringJob.AddOrUpdate<ContractExpiryJob>(
+    "expire-contracts",
     job => job.RunAsync(CancellationToken.None),
     Cron.Daily,
     new RecurringJobOptions

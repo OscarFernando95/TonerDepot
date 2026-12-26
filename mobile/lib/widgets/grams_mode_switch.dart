@@ -38,7 +38,10 @@ class _GramsModeSwitchState extends State<GramsModeSwitch> {
             ),
             segments: const [
               ButtonSegment(value: GramsMode.grams, label: Text('Gramos')),
-              ButtonSegment(value: GramsMode.kgBags, label: Text('Kg y bolsas')),
+              ButtonSegment(
+                value: GramsMode.kgBags,
+                label: Text('Kg y bolsas'),
+              ),
             ],
             selected: {mode},
             onSelectionChanged: (s) => setGramsMode(s.first),

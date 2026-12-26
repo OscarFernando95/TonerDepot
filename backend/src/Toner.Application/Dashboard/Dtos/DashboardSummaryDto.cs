@@ -10,6 +10,9 @@ public class DashboardSummaryDto
     public IReadOnlyList<CityTicketBacklogDto> TicketsByCity { get; set; } = new List<CityTicketBacklogDto>();
     public IReadOnlyList<TechnicianUtilizationDto> TechnicianUtilization { get; set; } = new List<TechnicianUtilizationDto>();
     public SlaComplianceDto SlaCompliance { get; set; } = null!;
+
+    // Contratos vencidos o cancelados que todavía tienen equipos vinculados: el staff debe decidir qué hacer con ellos.
+    public IReadOnlyList<ExpiredContractDto> ExpiredContracts { get; set; } = new List<ExpiredContractDto>();
 }
 
 public class MttrDto
@@ -55,4 +58,14 @@ public class SlaPriorityComplianceDto
     public int ResolvedCount { get; set; }
     public int WithinSlaCount { get; set; }
     public double? CompliancePercentage { get; set; }
+}
+
+public class ExpiredContractDto
+{
+    public Guid ContractId { get; set; }
+    public string ClientName { get; set; } = string.Empty;
+    // Vencido | Cancelado
+    public string Status { get; set; } = string.Empty;
+    public DateTime? EndDate { get; set; }
+    public int AssetCount { get; set; }
 }

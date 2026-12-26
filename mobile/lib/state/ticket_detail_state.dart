@@ -18,11 +18,14 @@ class TicketDetailState extends ChangeNotifier {
     : _api = TicketApi(client),
       _technicianApi = TechnicianManagementApi(client) {
     // Cambios hechos desde otro usuario/dispositivo (o un resync tras reconexión): recarga silenciosa.
-    _unsubscribe = RealtimeService.instance.subscribe(['Ticket'], (e) {
-      if (assigning || changingStatus) return;
-      if (!(e.affects(ticketId))) return;
-      load(silent: true);
-    });
+    _unsubscribe = RealtimeService.instance.subscribe(
+      ['Ticket', 'MeterReading'],
+      (e) {
+        if (assigning || changingStatus) return;
+        if (!(e.affects(ticketId))) return;
+        load(silent: true);
+      },
+    );
   }
 
   final TicketApi _api;
@@ -95,6 +98,25 @@ class TicketDetailState extends ChangeNotifier {
       return e is ApiException ? e.message : 'No se pudo asignar el ticket.';
     } finally {
       assigning = false;
+      notifyListeners();
+    }
+  }
+
+  bool savingRequired = false;
+
+  Future<String?> saveRequiredParts(List<RequiredPart> parts) async {
+    savingRequired = true;
+    notifyListeners();
+    try {
+      ticket = await _api.setRequiredParts(ticketId, parts);
+      return null;
+    } catch (e, st) {
+      debugPrint('TicketDetailState.saveRequiredParts failed: $e\n$st');
+      return e is ApiException
+          ? e.message
+          : 'No se pudieron guardar las piezas obligatorias.';
+    } finally {
+      savingRequired = false;
       notifyListeners();
     }
   }

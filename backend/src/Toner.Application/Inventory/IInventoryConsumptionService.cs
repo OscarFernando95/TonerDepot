@@ -20,6 +20,9 @@ public interface IInventoryConsumptionService
     // Kit base (efectivo) del modelo del equipo, con el saldo de la ubicación de donde se descontaría.
     // clientLocationId es el respaldo cuando no hay assetId (ticket de equipo no catalogado): resuelve la zona por
     // la sede del ticket en vez de caer directo a la bodega principal.
+    /// <summary>Saldo de cada ítem en la ubicación (zona o principal) que atiende el equipo/sede indicados.</summary>
+    Task<Dictionary<Guid, int>> GetStockAsync(Guid? assetId, Guid? clientLocationId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default);
+
     Task<VisitKitDto> GetKitForAssetAsync(Guid? assetId, Guid? clientLocationId = null, CancellationToken cancellationToken = default, Guid? requesterUserId = null);
 
     // Búsqueda de repuestos con el saldo de esa misma ubicación.

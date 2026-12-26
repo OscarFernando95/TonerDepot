@@ -189,6 +189,13 @@ public class InstallationSignatureTests
     {
         var s = await SeedInstallationInCourseAsync();
         var firma = await UploadSignatureAsync(s);
+        using (var link = TonerTestDb.CreateContext(s.DbName))
+        {
+            // La firma solo cuenta cuando el check-out la ata a la visita.
+            (await link.Evidences.SingleAsync(e => e.Id == firma.Id)).TimeLogId = Guid.NewGuid();
+            await link.SaveChangesAsync();
+        }
+
         using var db = TonerTestDb.CreateContext(s.DbName);
 
         var listed = Assert.Single(await BuildEvidence(db).ListAsync(null, null, s.AssetId, requesterTechnicianId: null));

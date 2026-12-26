@@ -1,3 +1,4 @@
+using Toner.Application.Contracts;
 using FluentValidation;
 using FluentValidation.Results;
 using Toner.Application.Geo;
@@ -441,6 +442,24 @@ public class TechnicianCheckInService : ITechnicianCheckInService
             }
         }
 
+        // Piezas obligatorias que el personal fijó en el ticket: no se puede resolver sin registrarlas. Una pausa no las exige.
+        if (request.Resolved && openTicket is not null)
+        {
+            var required = await _db.TicketRequiredParts
+                .Where(p => p.ServiceTicketId == openTicket.Id)
+                .Select(p => new { p.InventoryItemId, p.Quantity, p.InventoryItem.Name })
+                .ToListAsync(cancellationToken);
+            var missing = required
+                .Where(r => request.Parts.Where(p => p.ItemId == r.InventoryItemId).Sum(p => p.Quantity) < r.Quantity)
+                .Select(r => r.Quantity > 1 ? $"{r.Name} (x{r.Quantity})" : r.Name)
+                .ToList();
+            if (missing.Count > 0)
+            {
+                throw InvalidInput(nameof(CheckOutRequest.Parts),
+                    $"Falta registrar las piezas obligatorias de este ticket: {string.Join(", ", missing)}. Si no aplican, el coordinador debe quitarlas del ticket.");
+            }
+        }
+
         if (assetForCounterCheck.HasValue && request.InitialCounterValue.HasValue)
         {
             var lastReading = await _db.MeterReadings
@@ -768,8 +787,7 @@ public class TechnicianCheckInService : ITechnicianCheckInService
         var contract = await _db.Contracts.FirstOrDefaultAsync(c => c.Id == contractId.Value, cancellationToken);
         if (contract is null) return;
 
-        var date = counterDate.Date;
-        if (date < contract.StartDate.Date || (contract.EndDate.HasValue && date > contract.EndDate.Value.Date))
+        if (ContractDateRule.IsOutside(contract, counterDate))
         {
             var rango = contract.EndDate.HasValue
                 ? $"entre el {contract.StartDate:dd/MM/yyyy} y el {contract.EndDate.Value:dd/MM/yyyy}"

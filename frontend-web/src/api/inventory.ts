@@ -255,9 +255,10 @@ export function searchParts(params: {
 }
 
 // assetId / clientLocationId: los mismos con los que se pidió el saldo, para que el servidor mire la misma ubicación.
-export function createPartRequest(request: { itemId: string; assetId?: string | null; clientLocationId?: string | null }) {
+export function createPartRequest(request: { itemId: string; assetId?: string | null; clientLocationId?: string | null; inventoryLocationId?: string | null }) {
   return http.post<PartRequestDto>('/inventory/part-requests', {
     itemId: request.itemId,
+    inventoryLocationId: request.inventoryLocationId || undefined,
     assetId: request.assetId || undefined,
     clientLocationId: request.clientLocationId || undefined
   })

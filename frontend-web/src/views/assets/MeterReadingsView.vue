@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { dateInputToIso } from '../../utils/dates'
+import MachineCard from '../../components/assets/MachineCard.vue'
+import { tonerSummaryLine } from '../../composables/useMachineToner'
 import { counterError, isCounterBelowLast, lastCounterText } from '../../composables/useCounterLimit'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
@@ -31,11 +34,8 @@ const isTechnician = computed(() => auth.hasRole(RoleNames.Tecnico))
 const tab = ref<'linked' | 'coverage'>('coverage')
 const activeTab = computed(() => (isTechnician.value ? tab.value : 'linked'))
 
-const tonerDate = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' })
 function lastTonerLabel(a: MeterReadingAssetDto) {
-  if (!a.lastTonerAt) return 'Sin tóner registrado'
-  const counter = a.lastTonerCounter != null ? ` · contador ${a.lastTonerCounter}` : ''
-  return `${tonerDate.format(new Date(a.lastTonerAt))}${counter} · ${a.tonerUnitsLast90Days} en 90 días`
+  return tonerSummaryLine(a)
 }
 
 // Listado paginado y filtrado EN EL SERVIDOR (AUDIT.md H-11): antes se traían hasta 200 filas, se filtraban y
@@ -149,7 +149,7 @@ async function handleSave() {
   try {
     await meterReadingsApi.registerMeterReading(registeringAsset.value.assetId, {
       counterValue: form.counterValue,
-      readingDate: form.readingDate ? new Date(form.readingDate).toISOString() : null
+      readingDate: form.readingDate ? dateInputToIso(form.readingDate) : null
     })
     ElMessage.success('Contador registrado.')
     dialogVisible.value = false
@@ -205,8 +205,23 @@ useRealtimeUpdates(['MeterReading', 'Asset', 'TechnicianAsset', 'Inventory', 'Te
       <span class="results-count">{{ total }} {{ total === 1 ? 'resultado' : 'resultados' }}</span>
     </div>
 
+    <!-- Técnico: tarjetas con la información de cada máquina y sus tres acciones. -->
+    <div v-if="isTechnician" v-loading="loading" class="machine-grid">
+      <MachineCard
+        v-for="a in assets"
+        :key="a.assetId"
+        :asset="a"
+        @register="openRegisterDialog(a)"
+        @toner="openToner(a)"
+        @maintenance="openMaintenanceDialog(a)"
+      />
+      <p v-if="!loading && assets.length === 0" class="machine-empty">
+        {{ hasFilters ? 'Ninguna máquina coincide con la búsqueda.' : 'No tienes máquinas asignadas.' }}
+      </p>
+    </div>
+
     <!-- Sin columnas ordenables: con paginación del servidor un orden por columna solo reordenaría la página visible. -->
-    <el-table :data="assets" v-loading="loading" stripe :empty-text="hasFilters ? 'Ninguna máquina coincide con los filtros.' : 'No hay máquinas.'">
+    <el-table v-else :data="assets" v-loading="loading" stripe :empty-text="hasFilters ? 'Ninguna máquina coincide con los filtros.' : 'No hay máquinas.'">
       <el-table-column prop="assetBrandName" label="Marca" width="120" />
       <el-table-column prop="model" label="Modelo" />
       <el-table-column prop="serialNumber" label="Serie" width="140" />
@@ -300,6 +315,20 @@ useRealtimeUpdates(['MeterReading', 'Asset', 'TechnicianAsset', 'Inventory', 'Te
 
 .tab-toggle {
   margin-bottom: 1rem;
+}
+
+.machine-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 1rem;
+  min-height: 4rem;
+}
+
+.machine-empty {
+  grid-column: 1 / -1;
+  color: var(--el-text-color-secondary);
+  text-align: center;
+  padding: 2rem 0;
 }
 
 .filters-bar {

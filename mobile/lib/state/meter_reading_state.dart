@@ -56,7 +56,14 @@ class MeterReadingState extends ChangeNotifier {
     // cobertura" se quedaba mostrando el municipio nuevo pero vacío hasta cerrar y reabrir la app,
     // porque nunca se entendía que debía recargar.
     _unsubscribe = RealtimeService.instance.subscribe(
-      ['MeterReading', 'Asset', 'TechnicianAsset', 'Technician', 'Zone'],
+      [
+        'MeterReading',
+        'Asset',
+        'TechnicianAsset',
+        'Technician',
+        'Zone',
+        'Inventory',
+      ],
       (e) {
         if (saving) return;
         load(silent: true);

@@ -60,17 +60,14 @@ List<CityGroup<T>> groupByCityClientContract<T>(
           contractLabel: contractLabels[contractEntry.key] ?? contractEntry.key,
           items: contractEntry.value,
         );
-      }).toList()
-        ..sort((a, b) => a.contractLabel.compareTo(b.contractLabel));
+      }).toList()..sort((a, b) => a.contractLabel.compareTo(b.contractLabel));
       return ClientGroup<T>(
         clientLabel: clientLabels[clientEntry.key] ?? clientEntry.key,
         contractGroups: contractGroups,
       );
-    }).toList()
-      ..sort((a, b) => a.clientLabel.compareTo(b.clientLabel));
+    }).toList()..sort((a, b) => a.clientLabel.compareTo(b.clientLabel));
     return CityGroup<T>(city: cityEntry.key, clientGroups: clientGroups);
-  }).toList()
-    ..sort((a, b) => a.city.compareTo(b.city));
+  }).toList()..sort((a, b) => a.city.compareTo(b.city));
 
   return cityGroups;
 }

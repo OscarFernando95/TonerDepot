@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/dashboard_summary.dart';
@@ -44,10 +45,7 @@ class _DashboardBody extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(
-            'Indicadores',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
+          Text('Indicadores', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 12),
           ClaySegmentedControl<int>(
             selected: state.periodDays,
@@ -87,6 +85,10 @@ class _DashboardBody extends StatelessWidget {
     );
 
     return [
+      if (summary.expiredContracts.isNotEmpty) ...[
+        _ExpiredContractsCard(contracts: summary.expiredContracts),
+        const SizedBox(height: 16),
+      ],
       // Dos Row en vez de GridView.count: cada tarjeta alta según su propio
       // contenido (el valor puede ser "Sin datos" o un número corto), un
       // aspect ratio fijo se desbordaba verticalmente con la insignia de
@@ -389,6 +391,100 @@ class _EmptyRow extends StatelessWidget {
       child: Text(
         message,
         style: const TextStyle(color: AppColors.inkSecondary),
+      ),
+    );
+  }
+}
+
+/// Alerta para el staff: contratos que ya terminaron y todavía tienen equipos vinculados.
+class _ExpiredContractsCard extends StatelessWidget {
+  const _ExpiredContractsCard({required this.contracts});
+  final List<ExpiredContract> contracts;
+
+  String _date(DateTime? d) {
+    if (d == null) return 'sin fecha';
+    final l = d.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(l.day)}/${two(l.month)}/${l.year}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ClaySurface(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
+            child: Row(
+              children: [
+                ClayIconBadge(
+                  icon: Icons.warning_amber_rounded,
+                  color: AppColors.signalAmber,
+                  size: 30,
+                  iconSize: 16,
+                ),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Contratos terminados con equipos vinculados',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              'Decide qué hacer con cada equipo: finaliza el vínculo o renueva el contrato.',
+              style: TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+            ),
+          ),
+          for (final c in contracts)
+            InkWell(
+              onTap: () => context.push('/contracts/${c.contractId}'),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            c.clientName,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            '${c.status} · terminó ${_date(c.endDate)}',
+                            style: const TextStyle(
+                              color: AppColors.inkSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      '${c.assetCount} equipo${c.assetCount == 1 ? '' : 's'}',
+                      style: const TextStyle(
+                        color: AppColors.signalAmber,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right, color: AppColors.neutral),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 6),
+        ],
       ),
     );
   }
