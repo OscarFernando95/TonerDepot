@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import ViewToggle from '../../components/ViewToggle.vue'
+import { useViewMode } from '../../composables/useViewMode'
+import EmptyState from '../../components/EmptyState.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import { ElMessage } from 'element-plus'
@@ -34,11 +37,15 @@ async function loadAssets(silent = false) {
 
 onMounted(loadAssets)
 useRealtimeUpdates(['Asset', 'MeterReading'], () => loadAssets(true))
+
+const viewMode = useViewMode('my-assets')
+
 </script>
 
 <template>
-  <div>
+  <div :class="{ 'view-list': viewMode === 'list' }">
     <h1>Mis activos</h1>
+    <div class="view-bar"><ViewToggle v-model="viewMode" /></div>
     <p class="hint">Impresoras y equipos instalados actualmente en tus sedes.</p>
 
     <section v-if="pendingInstallations.length > 0" class="pending" aria-labelledby="pending-title">
@@ -54,7 +61,7 @@ useRealtimeUpdates(['Asset', 'MeterReading'], () => loadAssets(true))
       <ClientAssetCard v-for="a in installedAssets" :key="a.id" :asset="a" />
     </div>
 
-    <p v-if="loaded && !loading && installedAssets.length === 0" class="muted">
+    <EmptyState v-if="loaded && !loading && installedAssets.length === 0" compact>
       <template v-if="pendingInstallations.length > 0">
         Todavía no tienes equipos instalados. Cuando el técnico termine las instalaciones pendientes, aparecerán aquí.
       </template>
@@ -62,11 +69,17 @@ useRealtimeUpdates(['Asset', 'MeterReading'], () => loadAssets(true))
         Todavía no tienes activos instalados. Cuando el equipo técnico instale una impresora en una de tus sedes,
         aparecerá aquí.
       </template>
-    </p>
+    </EmptyState>
   </div>
 </template>
 
 <style scoped>
+.view-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.75rem;
+}
+
 .asset-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import ViewToggle from '../../components/ViewToggle.vue'
+import { useViewMode } from '../../composables/useViewMode'
+import WorkCard, { type WorkLine } from '../../components/technicians/WorkCard.vue'
+import EmptyState from '../../components/EmptyState.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import { usePagedList } from '../../composables/usePagedList'
@@ -118,14 +122,6 @@ const urgencyLabels: Record<Urgency, string> = {
   overdue: 'Vencido'
 }
 
-function urgencyTagStyle(schedule: MaintenanceScheduleDto) {
-  return { backgroundColor: urgencyColors[urgency(schedule)], color: '#fff', border: 'none' }
-}
-
-function rowUrgencyClass({ row }: { row: MaintenanceScheduleDto }) {
-  return `urgency-row-${urgency(row)}`
-}
-
 function counterDetail(at: string | null, counter: number | null | undefined): string {
   if (!at) return '—'
   return `${formatDateLocal(at)} / ${counter ?? '—'}`
@@ -176,10 +172,31 @@ async function backfill() {
 }
 
 useRealtimeUpdates(['Schedule', 'Contract', 'MaintenanceOrder'], () => loadData())
+
+const viewMode = useViewMode('maintenance-schedules')
+
+
+function scheduleLines(row: MaintenanceScheduleDto): WorkLine[] {
+  const next = row.nextMaintenanceAt ? formatDateLocal(row.nextMaintenanceAt) : 'Por contador'
+  const remaining = [
+    printsRemaining(row) !== null ? `${printsRemaining(row)} impr.` : '',
+    daysRemaining(row) !== null ? `${daysRemaining(row)} días` : ''
+  ].filter(Boolean).join(' · ')
+  const lines: WorkLine[] = [
+    { icon: 'client', text: [row.clientName, row.cityName, row.area].filter(Boolean).join(' — ') },
+    { icon: 'calendar', text: `Próximo: ${next} / ${row.nextMaintenanceCounter}${row.nextMaintenanceCodes.length ? ` (${row.nextMaintenanceCodes.join(', ')})` : ''}` },
+    { icon: 'clock', text: `${urgencyLabels[urgency(row)]}${remaining ? ` · faltan ${remaining}` : ''}` }
+  ]
+  if (row.lastMaintenanceAt) {
+    const codes = row.lastMaintenanceCodes.length ? ` (${row.lastMaintenanceCodes.join(', ')})` : ''
+    lines.push({ icon: 'calendar', text: `Último: ${formatDateLocal(row.lastMaintenanceAt)}${codes}` })
+  }
+  return lines
+}
 </script>
 
 <template>
-  <div>
+  <div :class="{ 'view-list': viewMode === 'list' }">
     <div class="page-header">
       <h1>Cronogramas de mantenimiento</h1>
       <div class="page-header-actions">
@@ -210,80 +227,40 @@ useRealtimeUpdates(['Schedule', 'Contract', 'MaintenanceOrder'], () => loadData(
       </el-select>
       <el-button v-if="hasFilters" link @click="clearFilters">Limpiar filtros</el-button>
       <span class="results-count">{{ total }} {{ total === 1 ? 'resultado' : 'resultados' }}</span>
+      <ViewToggle v-model="viewMode" />
     </div>
 
     <!-- Sin columnas ordenables: con paginación del servidor solo reordenarían la página visible. -->
-    <el-table
-      :data="schedules"
-      v-loading="loading"
-      stripe
-      :row-class-name="rowUrgencyClass"
-      :empty-text="emptySchedulesText"
-    >
-      <el-table-column
-        label="Activo"
+    <div v-loading="loading" class="record-grid">
+      <WorkCard
+        v-for="row in schedules"
+        :key="row.id"
+        kind="schedule"
+        :title="`${row.assetBrandName} ${row.assetModel}`"
+        :subtitle="`Serie ${row.assetSerialNumber}`"
+        :status-label="row.isActive ? 'Activo' : 'Pausado'"
+        :status-type="row.isActive ? 'success' : 'info'"
+        :lines="scheduleLines(row)"
+        :accent-color="urgencyColors[urgency(row)]"
+        :metric="{ label: 'Último contador', value: row.lastKnownCounter?.toLocaleString('es-CO') ?? 'Sin lecturas' }"
       >
-        <template #default="{ row }">{{ row.assetBrandName }} {{ row.assetModel }} — {{ row.assetSerialNumber }}</template>
-      </el-table-column>
-      <el-table-column prop="area" label="Área" width="130">
-        <template #default="{ row }">{{ row.area ?? '—' }}</template>
-      </el-table-column>
-      <el-table-column prop="cityName" label="Ciudad" width="130" />
-      <el-table-column prop="clientName" label="Cliente" />
-      <el-table-column prop="lastKnownCounter" label="Último contador" width="130">
-        <template #default="{ row }">{{ row.lastKnownCounter ?? '—' }}</template>
-      </el-table-column>
-      <el-table-column label="Último mantenimiento" width="190">
-        <template #default="{ row }">
-          <el-tooltip v-if="row.lastMaintenanceAt" placement="top">
-            <template #content>
-              <div>General: {{ counterDetail(row.lastGeneralMaintenanceAt, row.lastGeneralMaintenanceCounter) }}</div>
-              <div>Unidades: {{ counterDetail(row.lastUnitsMaintenanceAt, row.lastUnitsMaintenanceCounter) }}</div>
-              <div>Insumos: {{ counterDetail(row.lastConsumablesChangeAt, row.lastConsumablesChangeCounter) }}</div>
-            </template>
-            <div class="maintenance-cell">
-              <span>{{ formatDateLocal(row.lastMaintenanceAt) }}</span>
-              <el-tag v-for="code in row.lastMaintenanceCodes" :key="code" size="small">{{ code }}</el-tag>
-            </div>
-          </el-tooltip>
-          <span v-else>—</span>
+        <details class="rules">
+          <summary>Detalle por regla</summary>
+          <dl>
+            <dt>General</dt>
+            <dd>Último {{ counterDetail(row.lastGeneralMaintenanceAt, row.lastGeneralMaintenanceCounter) }} · Próximo {{ counterDetail(row.nextGeneralDueAt, row.nextGeneralDueCounter) }}</dd>
+            <dt>Unidades</dt>
+            <dd>Último {{ counterDetail(row.lastUnitsMaintenanceAt, row.lastUnitsMaintenanceCounter) }} · Próximo {{ counterDetail(row.nextUnitsDueAt, row.nextUnitsDueCounter) }}</dd>
+            <dt>Insumos</dt>
+            <dd>Último {{ counterDetail(row.lastConsumablesChangeAt, row.lastConsumablesChangeCounter) }} · Próximo al contador {{ row.nextConsumablesDueCounter }}</dd>
+          </dl>
+        </details>
+        <template #actions>
+          <el-button class="tap-btn" @click="toggleStatus(row)">{{ row.isActive ? 'Pausar' : 'Activar' }}</el-button>
         </template>
-      </el-table-column>
-      <el-table-column label="Próximo mantenimiento" width="210">
-        <template #default="{ row }">
-          <el-tooltip placement="top">
-            <template #content>
-              <div>General: {{ counterDetail(row.nextGeneralDueAt, row.nextGeneralDueCounter) }}</div>
-              <div>Unidades: {{ counterDetail(row.nextUnitsDueAt, row.nextUnitsDueCounter) }}</div>
-              <div>Insumos: contador {{ row.nextConsumablesDueCounter }}</div>
-            </template>
-            <div class="maintenance-cell">
-              <span>{{ row.nextMaintenanceAt ? formatDateLocal(row.nextMaintenanceAt) : 'Por contador' }} / {{ row.nextMaintenanceCounter }}</span>
-              <el-tag v-for="code in row.nextMaintenanceCodes" :key="code" size="small" type="warning">{{ code }}</el-tag>
-            </div>
-          </el-tooltip>
-        </template>
-      </el-table-column>
-      <el-table-column label="Faltante" width="180">
-        <template #default="{ row }">
-          <div class="faltante-cell">
-            <el-tag :style="urgencyTagStyle(row)" size="small">{{ urgencyLabels[urgency(row)] }}</el-tag>
-            <span v-if="printsRemaining(row) !== null">{{ printsRemaining(row) }} impr.</span>
-            <span v-if="daysRemaining(row) !== null">{{ daysRemaining(row) }} días</span>
-          </div>
-        </template>
-      </el-table-column>
-      <el-table-column label="Estado" width="100" prop="isActive">
-        <template #default="{ row }">
-          <el-tag :type="row.isActive ? 'success' : 'info'" size="small">{{ row.isActive ? 'Activo' : 'Pausado' }}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="" width="100">
-        <template #default="{ row }">
-          <el-button link @click="toggleStatus(row)">{{ row.isActive ? 'Pausar' : 'Activar' }}</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+      </WorkCard>
+      <EmptyState v-if="!loading && schedules.length === 0">{{ emptySchedulesText }}</EmptyState>
+    </div>
 
     <el-pagination
       v-if="total > PAGE_SIZE"
@@ -298,6 +275,23 @@ useRealtimeUpdates(['Schedule', 'Contract', 'MaintenanceOrder'], () => loadData(
 </template>
 
 <style scoped>
+.rules { font-size: 0.82rem; color: var(--el-text-color-secondary); }
+.rules summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.rules dl { margin: 0.25rem 0 0; display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.75rem; }
+.rules dt { font-weight: 600; }
+.rules dd { margin: 0; }
+
+.record-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  gap: 0.9rem;
+  min-height: 3rem;
+}
+
+.record-card {
+  cursor: pointer;
+}
+
 .page-header {
   display: flex;
   align-items: center;
@@ -335,20 +329,7 @@ useRealtimeUpdates(['Schedule', 'Contract', 'MaintenanceOrder'], () => loadData(
   justify-content: flex-end;
 }
 
-.maintenance-cell {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  flex-wrap: wrap;
-}
 
-.faltante-cell {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  flex-wrap: wrap;
-  font-size: 0.85rem;
-}
 
 :deep(tr.urgency-row-soon td.el-table__cell) {
   background-color: rgba(234, 179, 8, 0.08);

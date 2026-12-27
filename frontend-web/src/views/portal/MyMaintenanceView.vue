@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import ViewToggle from '../../components/ViewToggle.vue'
+import { useViewMode } from '../../composables/useViewMode'
+import EmptyState from '../../components/EmptyState.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as ordersApi from '../../api/maintenanceOrders'
@@ -80,11 +83,15 @@ const threadStatus = computed(() => orders.value.find((o) => o.id === threadOrde
 
 // Se actualiza sola cuando el equipo técnico programa, asigna o completa un mantenimiento (o tras un corte de red).
 useRealtimeUpdates(['MaintenanceOrder'], () => loadOrders())
+
+const viewMode = useViewMode('my-maintenance')
+
 </script>
 
 <template>
-  <div>
+  <div :class="{ 'view-list': viewMode === 'list' }">
     <h1>Mantenimientos</h1>
+    <div class="view-bar"><ViewToggle v-model="viewMode" /></div>
     <p class="hint">Mantenimientos programados de tus equipos y su avance.</p>
 
     <div class="filters-bar">
@@ -116,13 +123,13 @@ useRealtimeUpdates(['MaintenanceOrder'], () => loadOrders())
           </el-button>
         </template>
       </WorkCard>
-      <p v-if="!loading && orders.length === 0" class="empty">
+      <EmptyState v-if="!loading && orders.length === 0">
         <template v-if="hasFilters">Ningún mantenimiento coincide con los filtros.</template>
         <template v-else>
           Todavía no hay mantenimientos programados. Cuando el equipo técnico agende una visita a uno de tus equipos,
           la verás aquí.
         </template>
-      </p>
+      </EmptyState>
     </div>
 
     <MaintenanceOrderThreadDialog
@@ -147,6 +154,12 @@ useRealtimeUpdates(['MaintenanceOrder'], () => loadOrders())
 </template>
 
 <style scoped>
+.view-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.75rem;
+}
+
 .work-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));

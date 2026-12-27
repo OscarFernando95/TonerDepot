@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import { formatOrderDescription } from '../../composables/useOrderDescription'
+import ViewToggle from '../../components/ViewToggle.vue'
+import { useViewMode } from '../../composables/useViewMode'
+import WorkCard, { type WorkLine } from '../../components/technicians/WorkCard.vue'
+import EmptyState from '../../components/EmptyState.vue'
 import { dateInputToIso } from '../../utils/dates'
 import { counterError, isCounterBelowLast, lastCounterText } from '../../composables/useCounterLimit'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
@@ -110,10 +115,29 @@ function goToDetail(order: MaintenanceOrderDto) {
 }
 
 useRealtimeUpdates(['MaintenanceOrder', 'Visit', 'MeterReading'], () => loadOrders())
+
+const viewMode = useViewMode('maintenance-orders')
+
+
+const orderStatus = (o: MaintenanceOrderDto) =>
+  o.attendingTechnicianName
+    ? { label: 'En curso', type: 'warning' as const }
+    : { label: MaintenanceOrderStatusLabels[o.status] ?? o.status, type: statusTagType(o.status) }
+
+function orderLines(o: MaintenanceOrderDto): WorkLine[] {
+  const person = o.attendingTechnicianName ?? o.technicianName
+  const lines: WorkLine[] = [
+    { icon: 'person', text: person ? `Técnico: ${person}` : 'Sin técnico asignado' },
+    { icon: 'calendar', text: `Programada ${new Date(o.scheduledDate).toLocaleDateString()}` }
+  ]
+  if (o.plannedAt) lines.push({ icon: 'clock', text: `Visita ${formatPlannedAt(o.plannedAt)}` })
+  if (o.commentCount > 0) lines.push({ icon: 'person', text: `${o.commentCount} ${o.commentCount === 1 ? 'mensaje' : 'mensajes'}` })
+  return lines
+}
 </script>
 
 <template>
-  <div>
+  <div :class="{ 'view-list': viewMode === 'list' }">
     <h1>Órdenes de mantenimiento</h1>
     <p class="hint">Generadas automáticamente por el cronograma, con anticipación, a medida que se registran contadores.</p>
 
@@ -127,71 +151,35 @@ useRealtimeUpdates(['MaintenanceOrder', 'Visit', 'MeterReading'], () => loadOrde
       </el-select>
       <el-button v-if="hasFilters" link @click="clearFilters">Limpiar filtros</el-button>
       <span class="results-count">{{ total }} {{ total === 1 ? 'resultado' : 'resultados' }}</span>
+      <ViewToggle v-model="viewMode" />
     </div>
 
     <!-- Sin columnas ordenables: con paginación del servidor solo reordenarían la página visible. -->
-    <el-table
-      :data="orders"
-      v-loading="loading"
-      stripe
-      @row-click="goToDetail"
-      class="clickable-rows"
-      :empty-text="hasFilters ? 'Ninguna orden coincide con los filtros.' : 'No hay órdenes de mantenimiento registradas.'"
-    >
-      <el-table-column
-        label="Activo"
-        :sort-method="
-          (a: MaintenanceOrderDto, b: MaintenanceOrderDto) =>
-            `${a.assetBrandName} ${a.assetModel}`.localeCompare(`${b.assetBrandName} ${b.assetModel}`)
-        "
+    <div v-loading="loading" class="record-grid">
+      <WorkCard
+        v-for="row in orders"
+        :key="row.id"
+        class="record-card"
+        kind="order"
+        :title="`${row.assetBrandName} ${row.assetModel}`"
+        :subtitle="`Serie ${row.assetSerialNumber} · ${orderComboLabel(row)}${row.isManual ? ' · Manual' : ''}`"
+        :status-label="orderStatus(row).label"
+        :status-type="orderStatus(row).type"
+        :lines="orderLines(row)"
+        :description="row.description ? formatOrderDescription(row.description) : undefined"
+        :metric="{ label: 'Último contador', value: row.lastMeterReading?.toLocaleString('es-CO') ?? 'Sin lecturas' }"
+        @click="goToDetail(row)"
       >
-        <template #default="{ row }">{{ row.assetBrandName }} {{ row.assetModel }} — {{ row.assetSerialNumber }}</template>
-      </el-table-column>
-      <el-table-column label="Tipo" width="190">
-        <template #default="{ row }">
-          {{ orderComboLabel(row) }}
-          <el-tag v-if="row.isManual" size="small" type="warning" effect="plain" :title="row.reason ?? ''">Manual</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="Descripción" min-width="260" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.description ?? '—' }}</template>
-      </el-table-column>
-      <el-table-column label="Últ. contador" width="120" align="right">
-        <template #default="{ row }">{{ row.lastMeterReading?.toLocaleString('es-CO') ?? '—' }}</template>
-      </el-table-column>
-      <el-table-column prop="technicianName" label="Técnico" width="150">
-        <template #default="{ row }">{{ row.technicianName ?? '—' }}</template>
-      </el-table-column>
-      <el-table-column prop="scheduledDate" label="Programada" width="150">
-        <template #default="{ row }">{{ new Date(row.scheduledDate).toLocaleDateString() }}</template>
-      </el-table-column>
-      <el-table-column label="Visita" width="160">
-        <template #default="{ row }">
-          {{ row.plannedAt ? formatPlannedAt(row.plannedAt) : '—' }}
-          <el-tag v-if="row.commentCount > 0" size="small" type="info" effect="plain" :title="`${row.commentCount} mensajes`">
-            {{ row.commentCount }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="status" label="Estado" min-width="180">
-        <template #default="{ row }">
-          <el-tag v-if="row.attendingTechnicianName" type="warning" size="small" class="attending-tag">
-            Mantenimiento en curso | {{ row.attendingTechnicianName }}
-          </el-tag>
-          <el-tag v-else :type="statusTagType(row.status)" size="small">
-            {{ MaintenanceOrderStatusLabels[row.status] ?? row.status }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="" width="200">
-        <template #default="{ row }">
+        <template #actions>
           <template v-if="row.status === 'Pendiente' || row.status === 'Asignada'">
-            <el-button link @click.stop="openCompleteDialog(row)">Completar</el-button>
-            <el-button link @click.stop="cancel(row)">Cancelar</el-button>
+            <el-button class="tap-btn" @click.stop="openCompleteDialog(row)">Completar</el-button>
+            <el-button class="tap-btn" @click.stop="cancel(row)">Cancelar</el-button>
           </template>
+          <el-button class="tap-btn" @click.stop="goToDetail(row)">Ver detalle</el-button>
         </template>
-      </el-table-column>
-    </el-table>
+      </WorkCard>
+      <EmptyState v-if="!loading && orders.length === 0">{{ hasFilters ? 'Ninguna orden coincide con los filtros.' : 'No hay órdenes de mantenimiento registradas.' }}</EmptyState>
+    </div>
 
     <el-pagination
       v-if="total > PAGE_SIZE"
@@ -228,6 +216,17 @@ useRealtimeUpdates(['MaintenanceOrder', 'Visit', 'MeterReading'], () => loadOrde
 </template>
 
 <style scoped>
+.record-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  gap: 0.9rem;
+  min-height: 3rem;
+}
+
+.record-card {
+  cursor: pointer;
+}
+
 .attending-tag {
   height: auto;
   white-space: normal;

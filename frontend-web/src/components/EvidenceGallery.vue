@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmptyState from '../components/EmptyState.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import * as evidenceApi from '../api/evidence'
 import { useRealtimeUpdates } from '../composables/useRealtime'
@@ -64,7 +65,7 @@ onBeforeUnmount(() => photos.value.forEach((p) => p.url && URL.revokeObjectURL(p
 <template>
   <div v-loading="loading">
     <p v-if="error" class="error">{{ error }}</p>
-    <p v-else-if="!loading && photos.length === 0" class="muted">Todavía no hay fotos de evidencia.</p>
+    <EmptyState v-else-if="!loading && photos.length === 0" compact>Todavía no hay fotos de evidencia.</EmptyState>
     <div class="grid">
       <figure v-for="p in photos" :key="p.id" class="photo">
         <el-image v-if="p.url" :src="p.url" :preview-src-list="previewUrls" :fit="p.kind === 'Firma' ? 'contain' : 'cover'" :class="['thumb', { signature: p.kind === 'Firma' }]" preview-teleported />

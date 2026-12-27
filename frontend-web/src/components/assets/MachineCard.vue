@@ -7,7 +7,7 @@ import { tonerDateLabel, tonerDeliveryLabel } from '../../composables/useMachine
 
 // Tarjeta de una máquina del técnico: quién es, dónde está, cuánto marca y qué pasó con su último tóner, con las tres
 // acciones a la mano (registrar contador, entregar tóner, pedir mantenimiento).
-const props = defineProps<{ asset: MeterReadingAssetDto }>()
+const props = withDefaults(defineProps<{ asset: MeterReadingAssetDto; showMaintenance?: boolean }>(), { showMaintenance: true })
 defineEmits<{ register: []; toner: []; maintenance: [] }>()
 
 const counterFormatter = new Intl.NumberFormat('es-CO')
@@ -66,7 +66,7 @@ const deliveredToUser = computed(() => props.asset.lastTonerDeliveredToUser === 
     <footer class="machine-actions">
       <el-button type="primary" :icon="Edit" @click="$emit('register')">Registrar contador</el-button>
       <el-button @click="$emit('toner')">Entregar tóner</el-button>
-      <el-button @click="$emit('maintenance')">Pedir mantenimiento</el-button>
+      <el-button v-if="showMaintenance" @click="$emit('maintenance')">Pedir mantenimiento</el-button>
     </footer>
   </article>
 </template>

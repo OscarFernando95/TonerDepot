@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmptyState from '../../components/EmptyState.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as api from '../../api/tonerAnalytics'
@@ -193,7 +194,7 @@ useRealtimeUpdates(['Inventory'], () => void reload(true))
       <section v-if="summary" class="panel">
         <h3>Tóner usado por mes</h3>
         <MonthlyBarChart v-if="chartData.length" :data="chartData" unit="tóner" />
-        <p v-else class="muted">No hay tóner registrado en este rango.</p>
+        <EmptyState v-else compact>No hay tóner registrado en este rango.</EmptyState>
       </section>
 
       <el-tabs v-model="tab" class="tabs">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmptyState from '../../components/EmptyState.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -374,7 +375,7 @@ onMounted(async () => {
           </template>
         </el-table-column>
       </el-table>
-      <p v-if="!loading && models.length === 0" class="muted">Esta marca todavía no tiene modelos registrados.</p>
+      <EmptyState v-if="!loading && models.length === 0" compact>Esta marca todavía no tiene modelos registrados.</EmptyState>
 
       <el-card class="kit-card">
         <template #header>Kit base de consumibles de la marca</template>

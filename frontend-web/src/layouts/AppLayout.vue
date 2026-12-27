@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmptyState from '../components/EmptyState.vue'
 import { computed, onMounted, onUnmounted, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -240,7 +241,7 @@ async function handleLogout() {
             <strong>Avisos de tu servicio</strong>
             <el-button v-if="clientNotices.unread.value > 0" link size="small" @click="clientNotices.markAllRead()">Marcar leídos</el-button>
           </div>
-          <p v-if="clientNotices.notices.value.length === 0" class="notice-empty">Cuando haya novedades, aparecerán aquí.</p>
+          <EmptyState v-if="clientNotices.notices.value.length === 0" compact>Cuando haya novedades, aparecerán aquí.</EmptyState>
           <ul v-else class="notice-list">
             <li v-for="n in clientNotices.notices.value" :key="n.id" :class="{ unread: !n.read }">
               <button type="button" class="notice-item" @click="clientNotices.open(n)">

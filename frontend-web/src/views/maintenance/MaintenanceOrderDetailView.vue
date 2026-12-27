@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatOrderDescription } from '../../composables/useOrderDescription'
 import { dateInputToIso } from '../../utils/dates'
 import { counterError, isCounterBelowLast, lastCounterText } from '../../composables/useCounterLimit'
 import { onMounted, reactive, ref } from 'vue'
@@ -147,7 +148,7 @@ useRealtimeUpdates(['MaintenanceOrder', 'MeterReading'], (event) => {
           <dd>{{ orderComboLabel(order) }}</dd>
           <template v-if="order.description">
             <dt>Descripción</dt>
-            <dd>{{ order.description }}</dd>
+            <dd class="order-description">{{ formatOrderDescription(order.description) }}</dd>
           </template>
           <dt>Último contador</dt>
           <dd>
@@ -277,6 +278,10 @@ useRealtimeUpdates(['MaintenanceOrder', 'MeterReading'], (event) => {
 </template>
 
 <style scoped>
+.order-description {
+  white-space: pre-line;
+}
+
 .machine-panel {
   margin-bottom: 16px;
 }

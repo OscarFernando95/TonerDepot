@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import ViewToggle from '../../components/ViewToggle.vue'
+import { useViewMode } from '../../composables/useViewMode'
+import EmptyState from '../../components/EmptyState.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import { usePagedList } from '../../composables/usePagedList'
@@ -20,10 +23,9 @@ import {
   type CityDto,
   type ClientDto
 } from '../../api/types'
-import { useStatusTag } from '../../composables/useStatusTag'
 import { DEFAULT_WARNING_PRINTS, validateRentalRetirement } from '../../composables/useRentalRetirement'
 import RentalRetirementFields from '../../components/assets/RentalRetirementFields.vue'
-import RentalRetirementTag from '../../components/assets/RentalRetirementTag.vue'
+import AssetCard from '../../components/assets/AssetCard.vue'
 
 const router = useRouter()
 
@@ -138,6 +140,7 @@ async function saveQuickModel() {
 
 // Listado paginado y filtrado EN EL SERVIDOR (AUDIT.md H-11): antes se traían hasta 200 activos, se filtraban y
 // agrupaban en el cliente y, pasado ese tope, la lista quedaba incompleta sin avisar.
+const viewMode = useViewMode('assets')
 const PAGE_SIZE = 25
 const filters = reactive({ search: '', cityId: '', clientId: '', status: '' })
 const {
@@ -219,8 +222,6 @@ async function handleSave() {
   }
 }
 
-const { tagType: statusTagType } = useStatusTag('asset')
-
 function goToDetail(asset: AssetDto) {
   router.push({ name: 'asset-detail', params: { id: asset.id } })
 }
@@ -230,7 +231,7 @@ useRealtimeUpdates(['Asset', 'Client', 'Contract', 'Visit', 'MeterReading'], () 
 </script>
 
 <template>
-  <div>
+  <div :class="{ 'view-list': viewMode === 'list' }">
     <div class="page-header">
       <h1><el-icon><Printer /></el-icon> Activos</h1>
       <el-button type="primary" @click="openCreateDialog">Nuevo activo</el-button>
@@ -249,54 +250,13 @@ useRealtimeUpdates(['Asset', 'Client', 'Contract', 'Visit', 'MeterReading'], () 
       </el-select>
       <el-button v-if="hasActiveAssetFilters" link @click="clearFilters">Limpiar filtros</el-button>
       <span class="results-count">{{ total }} {{ total === 1 ? 'resultado' : 'resultados' }}</span>
+      <ViewToggle v-model="viewMode" />
     </div>
 
-    <!-- Sin columnas ordenables: con paginación del servidor solo reordenarían la página visible. -->
-    <el-table
-      :data="assets"
-      v-loading="loading"
-      stripe
-      @row-click="goToDetail"
-      class="clickable-rows"
-      :empty-text="emptyAssetsText"
-    >
-      <el-table-column prop="assetBrandName" label="Marca" width="120" />
-      <el-table-column prop="model" label="Modelo" />
-      <el-table-column prop="serialNumber" label="Serie" width="140" />
-      <el-table-column prop="type" label="Tipo" width="120" />
-      <el-table-column prop="lifecycleStatus" label="Estado" min-width="200">
-        <template #default="{ row }">
-          <el-tag v-if="row.installingTechnicianName" type="warning" size="small" class="installing-tag">
-            Instalación en curso | {{ row.installingTechnicianName }}
-          </el-tag>
-          <el-tag v-else :type="statusTagType(row.lifecycleStatus)" size="small">
-            {{ AssetLifecycleStatusLabels[row.lifecycleStatus as keyof typeof AssetLifecycleStatusLabels] }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column
-        label="Ubicación actual"
-      >
-        <template #default="{ row }">
-          <span v-if="row.currentClientLocationName">
-            {{ row.currentClientName }} — {{ row.currentClientLocationName }}
-          </span>
-          <span v-else class="muted">—</span>
-        </template>
-      </el-table-column>
-      <el-table-column prop="area" label="Área" width="140">
-        <template #default="{ row }">{{ row.area ?? '—' }}</template>
-      </el-table-column>
-      <el-table-column prop="cityName" label="Ciudad" width="140">
-        <template #default="{ row }">{{ row.cityName ?? '—' }}</template>
-      </el-table-column>
-      <el-table-column prop="lastMeterReading" label="Última lectura" width="210">
-        <template #default="{ row }">
-          {{ row.lastMeterReading ?? '—' }}
-          <RentalRetirementTag :subject="row" />
-        </template>
-      </el-table-column>
-    </el-table>
+    <div v-loading="loading" class="asset-grid">
+      <AssetCard v-for="row in assets" :key="row.id" :asset="row" @open="goToDetail(row)" />
+      <EmptyState v-if="!loading && assets.length === 0">{{ emptyAssetsText }}</EmptyState>
+    </div>
 
     <el-pagination
       v-if="total > PAGE_SIZE"
@@ -399,11 +359,33 @@ useRealtimeUpdates(['Asset', 'Client', 'Contract', 'Visit', 'MeterReading'], () 
 </template>
 
 <style scoped>
+.asset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  gap: 0.9rem;
+  min-height: 3rem;
+}
+
+.asset-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 2rem 0;
+  color: var(--el-text-color-secondary);
+}
+
 .installing-tag {
   height: auto;
   white-space: normal;
   line-height: 1.4;
   padding-block: 0.15rem;
+}
+
+.muted {
+  color: var(--el-text-color-secondary);
+}
+
+.clickable-rows :deep(tbody tr) {
+  cursor: pointer;
 }
 
 .page-header {
@@ -436,14 +418,6 @@ useRealtimeUpdates(['Asset', 'Client', 'Contract', 'Visit', 'MeterReading'], () 
 .pager {
   margin-top: 1rem;
   justify-content: flex-end;
-}
-
-.clickable-rows :deep(tbody tr) {
-  cursor: pointer;
-}
-
-.muted {
-  color: #9ca3af;
 }
 
 .select-with-quick-create {

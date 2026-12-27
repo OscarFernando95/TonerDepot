@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { ArrowLeft } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { ArrowLeft, Box } from '@element-plus/icons-vue'
 import * as ticketsApi from '../../api/tickets'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import EvidenceGallery from '../../components/EvidenceGallery.vue'
@@ -118,10 +118,33 @@ async function saveAssign() {
   }
 }
 
+// Devolver un ticket resuelto a "En proceso" es reabrirlo: el técnico necesita saber qué faltó.
+async function askReopenReason(): Promise<string | null> {
+  try {
+    const { value } = await ElMessageBox.prompt('El técnico verá este mensaje en el ticket.', 'Reabrir ticket', {
+      inputType: 'textarea',
+      inputPlaceholder: '¿Qué faltó?',
+      inputValidator: (v: string) => (!!v?.trim() && v.trim().length <= 500) || 'Escribe el motivo (máximo 500 caracteres).',
+      confirmButtonText: 'Reabrir',
+      cancelButtonText: 'Cancelar'
+    })
+    return value.trim()
+  } catch (action) {
+    if (action !== 'cancel' && action !== 'close') console.error('TicketDetailView: no se pudo pedir el motivo', action)
+    return null
+  }
+}
+
 async function changeStatus(status: string) {
+  let reason: string | undefined
+  if (ticket.value?.status === 'Resuelto' && status === 'EnProceso') {
+    const answer = await askReopenReason()
+    if (answer === null) return
+    reason = answer
+  }
   changingStatus.value = true
   try {
-    const { data } = await ticketsApi.setTicketStatus(ticketId, status)
+    const { data } = await ticketsApi.setTicketStatus(ticketId, status, reason)
     ticket.value = data
     ElMessage.success('Estado actualizado.')
   } catch (err: any) {
@@ -171,6 +194,14 @@ useRealtimeUpdates(['Ticket', 'MeterReading'], (event) => {
           :area="ticket.assetArea"
           :last-meter-reading="ticket.lastMeterReading"
           :show-counter="!!ticket.assetId"
+        />
+        <el-alert
+          v-if="ticket.reopenReason"
+          type="warning"
+          :closable="false"
+          show-icon
+          title="Motivo de reapertura"
+          :description="ticket.reopenReason"
         />
         <dl class="detail-grid">
           <dt>Descripción</dt>
@@ -252,6 +283,24 @@ useRealtimeUpdates(['Ticket', 'MeterReading'], (event) => {
             </p>
           </section>
         </div>
+
+        <section class="consumed">
+          <h3 class="column-title">Piezas descargadas del inventario</h3>
+          <p v-if="!ticket.consumedParts?.length" class="muted">No se ha descargado ninguna pieza en este ticket.</p>
+          <ul v-else class="consumed-list">
+            <li v-for="(part, index) in ticket.consumedParts" :key="index">
+              <el-icon class="consumed-icon"><Box /></el-icon>
+              <div class="consumed-info">
+                <strong>{{ part.itemName }}</strong>
+                <span class="muted">
+                  De {{ part.sourceName }}<template v-if="part.registeredByName"> · {{ part.registeredByName }}</template>
+                  · {{ new Date(part.occurredAt).toLocaleString() }}<template v-if="part.deliveredToUser"> · Dejado al usuario</template>
+                </span>
+              </div>
+              <strong class="consumed-qty">{{ part.unit ? `${part.quantity} ${part.unit}` : `x${part.quantity}` }}</strong>
+            </li>
+          </ul>
+        </section>
       </el-card>
 
       <el-card v-if="isStaff" class="section-card">
@@ -344,6 +393,41 @@ useRealtimeUpdates(['Ticket', 'MeterReading'], (event) => {
   .evidence-resolution {
     grid-template-columns: 1fr;
   }
+}
+
+.consumed {
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--el-border-color-light);
+  padding-top: 1rem;
+}
+
+.consumed-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.consumed-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+}
+
+.consumed-icon {
+  color: var(--el-color-primary);
+  font-size: 1.3rem;
+}
+
+.consumed-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.consumed-info .muted {
+  font-size: 0.8rem;
 }
 
 .column-title {

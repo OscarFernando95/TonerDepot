@@ -575,6 +575,16 @@ export interface TicketRequiredPartDto {
   quantity: number
 }
 
+export interface TicketConsumedPartDto {
+  itemName: string
+  quantity: number
+  unit: string | null
+  sourceName: string
+  registeredByName: string | null
+  deliveredToUser: boolean | null
+  occurredAt: string
+}
+
 export interface ServiceTicketDto {
   // Piezas que el personal exige registrar para poder resolver el ticket.
   requiredParts?: TicketRequiredPartDto[]
@@ -608,6 +618,12 @@ export interface ServiceTicketDto {
   technicianName: string | null
   resolvedAt: string | null
   closedAt: string | null
+  // Qué faltó cuando el personal reabrió el ticket (nunca llega al cliente).
+  reopenReason?: string | null
+  reopenedAt?: string | null
+  assetHasCounter?: boolean
+  // Solo llega al personal, en el detalle: lo que salió del inventario en las visitas del ticket.
+  consumedParts?: TicketConsumedPartDto[]
   // Solo vienen en el detalle y solo para staff/técnico (ver ServiceTicketDto.cs).
   resolutionNotes?: string | null
   resolutionDurationMinutes?: number | null
