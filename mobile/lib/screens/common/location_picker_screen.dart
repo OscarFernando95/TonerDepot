@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../services/device_capture.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_feedback.dart';
 
 /// Selector de ubicación en mapa (OpenStreetMap: sin clave ni cuenta). Toca el mapa para fijar el punto; la
 /// búsqueda de dirección usa Nominatim (un pedido por búsqueda del usuario). Devuelve un [LatLng] o null si se
@@ -98,10 +99,9 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
       setState(() => _results = results);
       if (results.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'No se encontró esa dirección. Prueba con menos detalle o marca el punto en el mapa.',
-            ),
+          appSnackBar(
+            'No se encontró esa dirección. Prueba con menos detalle o marca el punto en el mapa.',
+            type: AppMessageType.error,
           ),
         );
       }
@@ -109,10 +109,9 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
       debugPrint('LocationPickerScreen search failed: $e\n$st');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'No se pudo buscar la dirección. Marca el punto directamente en el mapa.',
-            ),
+          appSnackBar(
+            'No se pudo buscar la dirección. Marca el punto directamente en el mapa.',
+            type: AppMessageType.error,
           ),
         );
       }
@@ -126,8 +125,9 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
     if (!mounted) return;
     if (fix == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No se pudo obtener la ubicación. Revisa el permiso.'),
+        appSnackBar(
+          'No se pudo obtener la ubicación. Revisa el permiso.',
+          type: AppMessageType.error,
         ),
       );
       return;

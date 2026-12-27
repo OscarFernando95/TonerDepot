@@ -13,6 +13,7 @@ import '../services/device_capture.dart';
 import '../services/inventory_api.dart';
 import '../services/technician_api.dart';
 import 'animated_gradient_border.dart';
+import 'checkout_bits.dart';
 import 'clay_date_field.dart';
 import 'parts_section.dart';
 import 'work_card_frame.dart';
@@ -34,6 +35,7 @@ import 'work_card_frame.dart';
 /// orden) y, en una orden, la foto del contador que respalda la lectura. Las fotos se suben en
 /// MyWorkState.checkOut, no acá.
 /// Además lleva la firma del cliente (PNG), obligatoria bajo la misma condición que la foto "después".
+/// Excepción: un ticket reabierto no pide foto "después" ni firma; solo el contador y su foto (si el equipo lleva).
 class CheckoutSubmission {
   const CheckoutSubmission(
     this.request,
@@ -58,7 +60,8 @@ bool checkoutRequiresSignature({
   required bool hasTicket,
   required bool hasOrder,
   required bool hasInstallation,
-}) => resolved && (hasTicket || hasOrder || hasInstallation);
+  bool revisit = false,
+}) => resolved && !revisit && (hasTicket || hasOrder || hasInstallation);
 
 /// La lectura de contador es obligatoria al resolver una orden o instalación, y en un ticket solo si entre las
 /// piezas hay tóner (cambio o entrega de tóner). Con cierre parcial (resolved=false) nunca se exige.
@@ -67,7 +70,10 @@ bool checkoutRequiresCounter({
   required bool hasOrder,
   required bool hasInstallation,
   required bool includesToner,
-}) => resolved && (hasOrder || hasInstallation || includesToner);
+  bool revisitCounter = false,
+}) =>
+    resolved &&
+    (hasOrder || hasInstallation || includesToner || revisitCounter);
 
 /// La foto del contador se exige al resolver una orden o una instalación. En un ticket, solo si el equipo tiene
 /// contrato vigente y se registró una lectura (con o sin cierre completo); sin contrato es opcional. El servidor
@@ -78,8 +84,9 @@ bool checkoutRequiresCounterPhoto({
   required bool hasInstallation,
   bool contractedTicket = false,
   bool hasCounterValue = false,
+  bool revisitCounter = false,
 }) =>
-    (resolved && (hasOrder || hasInstallation)) ||
+    (resolved && (hasOrder || hasInstallation || revisitCounter)) ||
     (contractedTicket && hasCounterValue);
 
 /// ¿El texto habla de un cambio de tóner? (la descripción del ticket o lo que escribió el técnico en las notas.)
@@ -181,15 +188,21 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
   // Piezas cambiadas (kit base marcado + repuestos). Solo tickets y órdenes; sin piezas se cierra normal.
   final _parts = PartsSelection();
 
+  // Ticket reabierto: no repite fotos ni firma; solo el contador y su foto si el equipo lleva contador.
+  bool get _isRevisit => widget.activeTicket?.isRevisit ?? false;
+  bool get _revisitCounter =>
+      _isRevisit && (widget.activeTicket?.assetHasCounter ?? false);
+
   // Foto del resultado: obligatoria al resolver un ticket u orden (no una instalación).
   bool get _requiresPhoto =>
-      _resolved && (widget.activeTicket != null || _hasOrder);
+      _resolved && !_isRevisit && (widget.activeTicket != null || _hasOrder);
 
   bool get _requiresSignature => checkoutRequiresSignature(
     resolved: _resolved,
     hasTicket: widget.activeTicket != null,
     hasOrder: _hasOrder,
     hasInstallation: _hasInstallation,
+    revisit: _isRevisit,
   );
 
   // Foto del contador: respalda la lectura obligatoria al completar una orden o instalación.
@@ -199,6 +212,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
     hasInstallation: _hasInstallation,
     contractedTicket: _ticketUnderContract,
     hasCounterValue: int.tryParse(_counterController.text.trim()) != null,
+    revisitCounter: _revisitCounter,
   );
 
   // Ticket de un equipo con contrato vigente: ofrece la foto del contador (obligatoria en cuanto hay una lectura).
@@ -211,6 +225,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
     hasOrder: _hasOrder,
     hasInstallation: _hasInstallation,
     includesToner: _offersParts && _parts.includesToner,
+    revisitCounter: _revisitCounter,
   );
 
   // En tickets el contador es opcional (se ofrece salvo en equipos no catalogados, que ya tienen su bloque
@@ -259,24 +274,26 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
   // Piezas seleccionadas sin saldo suficiente (también en un cierre parcial, que las descuenta igual).
   List<String> get _shortages => _offersParts ? _parts.shortages : const [];
 
-  bool get _isValid {
-    if (_shortages.isNotEmpty) return false;
-    // Antes del cierre parcial: con contrato y una lectura, el servidor exige la foto también al pausar.
-    if (_requiresCounterPhoto && _counterPhoto == null) return false;
-    if (!_resolved) return true;
-    if (_requiresSignature && _signature == null) return false;
-    if (!_counterOk) return false;
-    if (_showsCounterField &&
-        isCounterBelowLast(_counterController.text, _lastCounter)) {
-      return false;
-    }
-    if (_hasInstallation) {
-      return _areaController.text.trim().isNotEmpty &&
-          _unitsMaintenanceDone != null;
-    }
-    if (_hasOrder) return _photo != null;
-    return !_requiresPhoto || _photo != null;
+  /// Lo que todavía falta para poder confirmar; vacío = listo. Es lo que se muestra junto al botón.
+  List<String> get _missing {
+    final noCounterPhoto = _requiresCounterPhoto && _counterPhoto == null;
+    // La foto del contador se exige también en un cierre parcial (equipo con contrato y lectura).
+    if (!_resolved) return [if (noCounterPhoto) 'foto del contador'];
+    return [
+      if (_hasInstallation && _areaController.text.trim().isEmpty) 'área',
+      if (!_counterOk) 'lectura del contador',
+      if (_showsCounterField &&
+          isCounterBelowLast(_counterController.text, _lastCounter))
+        'una lectura válida',
+      if (noCounterPhoto) 'foto del contador',
+      if (_requiresPhoto && _photo == null) 'foto del resultado',
+      if (_hasInstallation && _unitsMaintenanceDone == null)
+        'unidades o insumos',
+      if (_requiresSignature && _signature == null) 'firma del cliente',
+    ];
   }
+
+  bool get _isValid => _shortages.isEmpty && _missing.isEmpty;
 
   // Último contador registrado de la máquina del servicio (instalación, orden o ticket). Se muestra como texto de ayuda
   // dentro del campo (se borra al escribir); no se precarga, así el técnico siempre digita la lectura real.
@@ -454,458 +471,518 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
     );
   }
 
+  Future<void> _takePhoto(ValueChanged<XFile> onTaken) async {
+    final photo = await DeviceCapture.takePhoto();
+    if (photo != null && mounted) setState(() => onTaken(photo));
+  }
+
+  /// Qué se está cerrando: equipo y cliente, para no confirmar la visita equivocada.
+  (String, String) get _subject {
+    final ticket = widget.activeTicket;
+    if (ticket != null) {
+      return (
+        ticket.clientName,
+        '${ticket.clientLocationName} · ${ticket.description}',
+      );
+    }
+    final order = widget.activeOrder;
+    if (order != null) {
+      return (
+        '${order.assetBrandName} ${order.assetModel}',
+        'Mantenimiento · Serie ${order.assetSerialNumber}',
+      );
+    }
+    final installation = widget.activeInstallation;
+    if (installation != null) {
+      return (
+        '${installation.assetBrandName} ${installation.model}',
+        'Instalación · ${installation.clientName}',
+      );
+    }
+    return ('Visita', '');
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    final (title, subtitle) = _subject;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Check-out',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                if (subtitle.isNotEmpty)
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.inkSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Salir del check-out',
+            icon: const Icon(Icons.close),
+            onPressed: _submitting ? null : _onBack,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildResolvedChoice() {
+    return CheckoutSection(
+      icon: Icons.task_alt_outlined,
+      title: '¿Quedó terminado?',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: CheckoutChoice(
+                  icon: Icons.check_circle_outline,
+                  label: 'Sí, terminado',
+                  selected: _resolved,
+                  onTap: () => setState(() => _resolved = true),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: CheckoutChoice(
+                  icon: Icons.pause_circle_outline,
+                  label: 'No, solo pausar',
+                  selected: !_resolved,
+                  onTap: () => setState(() => _resolved = false),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _resolved
+                ? 'Se marcará como resuelto/completado.'
+                : 'Cierre parcial — puedes retomarlo más tarde.',
+            style: const TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCounterSection() {
+    final hasValue = int.tryParse(_counterController.text.trim()) != null;
+    final wantsPhoto = _requiresCounterPhoto || _ticketUnderContract;
+    return CheckoutSection(
+      icon: Icons.speed_outlined,
+      title: 'Contador',
+      required: _requiresCounter || _requiresCounterPhoto,
+      done:
+          hasValue &&
+          !isCounterBelowLast(_counterController.text, _lastCounter) &&
+          (!wantsPhoto || _counterPhoto != null),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _counterController,
+            keyboardType: TextInputType.number,
+            onChanged: (_) => setState(() {}),
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+            ).merge(AppTextStyles.tabularNumber),
+            decoration: InputDecoration(
+              labelText: _requiresCounter
+                  ? 'Lectura de contador *'
+                  : 'Lectura de contador (opcional)',
+              helperText: _lastCounterHint,
+              helperMaxLines: 2,
+              errorText: counterError(_counterController.text, _lastCounter),
+              floatingLabelBehavior: FloatingLabelBehavior.always,
+            ),
+          ),
+          if (wantsPhoto) ...[
+            const SizedBox(height: 10),
+            PhotoTile(
+              photo: _counterPhoto,
+              label: _requiresCounterPhoto
+                  ? 'Foto del contador *'
+                  : 'Foto del contador (obligatoria con lectura)',
+              onTap: () => _takePhoto((p) => _counterPhoto = p),
+            ),
+          ],
+          const SizedBox(height: 10),
+          if (_hasInstallation &&
+              widget.activeInstallation?.contractStartDate != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                widget.activeInstallation!.contractEndDate != null
+                    ? 'Debe estar dentro del contrato: '
+                          '${_firstCounterDate.toIso8601String().split('T').first} a '
+                          '${_lastCounterDate.toIso8601String().split('T').first}'
+                    : 'Debe ser a partir del ${_firstCounterDate.toIso8601String().split('T').first} (inicio del contrato)',
+                style: const TextStyle(
+                  color: AppColors.inkSecondary,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ClayDateField(
+            label: 'Fecha de la lectura (opcional)',
+            value: _counterDate == null
+                ? 'Sin definir'
+                : _counterDate!.toIso8601String().split('T').first,
+            onTap: _pickCounterDate,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickCounterDate() async {
+    final firstDate = _firstCounterDate;
+    final lastDate = _lastCounterDate;
+    var initialDate = _counterDate ?? DateTime.now();
+    if (initialDate.isBefore(firstDate)) initialDate = firstDate;
+    if (initialDate.isAfter(lastDate)) initialDate = lastDate;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: firstDate,
+      lastDate: lastDate,
+    );
+    if (picked != null && mounted) setState(() => _counterDate = picked);
+  }
+
+  Widget _buildMaintenanceSection() {
+    return CheckoutSection(
+      icon: Icons.build_outlined,
+      title: 'Estado del equipo',
+      required: true,
+      done: _unitsMaintenanceDone != null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('¿Mantenimiento general realizado?'),
+            value: _generalMaintenanceDone,
+            onChanged: (v) => setState(() => _generalMaintenanceDone = v),
+          ),
+          const Text('¿Unidades con mantenimiento, o insumos nuevos? *'),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: CheckoutChoice(
+                  icon: Icons.settings_suggest_outlined,
+                  label: 'Unidades',
+                  selected: _unitsMaintenanceDone == true,
+                  onTap: () => setState(() => _unitsMaintenanceDone = true),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: CheckoutChoice(
+                  icon: Icons.fiber_new_outlined,
+                  label: 'Insumos nuevos',
+                  selected: _unitsMaintenanceDone == false,
+                  onTap: () => setState(() => _unitsMaintenanceDone = false),
+                ),
+              ),
+            ],
+          ),
+          if (_unitsMaintenanceDone == true) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _consumablesController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Impresiones de insumos existentes',
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildExternalSection() {
+    return CheckoutSection(
+      icon: Icons.devices_other_outlined,
+      title: 'Equipo del cliente (opcional)',
+      child: Column(
+        children: [
+          TextField(
+            controller: _externalBrandController,
+            maxLength: 100,
+            decoration: const InputDecoration(labelText: 'Marca'),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _externalModelController,
+            maxLength: 150,
+            decoration: const InputDecoration(labelText: 'Modelo'),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _externalCounterController,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Contador'),
+          ),
+          const SizedBox(height: 10),
+          PhotoTile(
+            photo: _counterPhoto,
+            label: 'Foto del contador (opcional)',
+            onTap: () => _takePhoto((p) => _counterPhoto = p),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPartsSection() {
+    final required = widget.activeTicket?.requiredParts ?? const [];
+    return CheckoutSection(
+      icon: Icons.inventory_2_outlined,
+      title: 'Piezas cambiadas',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!_resolved)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Cierre parcial: las piezas marcadas abajo se descuentan ahora.',
+                style: TextStyle(color: AppColors.signalAmber, fontSize: 12),
+              ),
+            ),
+          if (_resolved && required.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: WorkCallout(
+                'Piezas obligatorias de este ticket:\n${widget.activeTicket!.requiredPartsBullets}',
+                highlight: true,
+              ),
+            ),
+          PartsSection(
+            selection: _parts,
+            api: widget.inventoryApi,
+            assetId: _partsAssetId,
+            clientLocationId: _partsClientLocationId,
+            loadKit: _loadsKit,
+            requiredParts: _resolved ? required : const [],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSignatureSection() {
+    final signature = _signature;
+    return CheckoutSection(
+      icon: Icons.draw_outlined,
+      title: 'Firma del cliente',
+      required: true,
+      done: signature != null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (signature != null) ...[
+            Container(
+              height: 100,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.neutralSoft),
+              ),
+              child: Image.memory(signature.png, fit: BoxFit.contain),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${signature.signerName} - ${signature.signerRole}',
+              style: const TextStyle(
+                color: AppColors.inkSecondary,
+                fontSize: 12,
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                final result = await SignatureScreen.show(context);
+                if (result != null && mounted) {
+                  setState(() => _signature = result);
+                }
+              },
+              icon: const Icon(Icons.draw_outlined, size: 18),
+              label: Text(
+                signature == null ? 'Recoger firma' : 'Volver a firmar',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Fijo abajo: qué falta (o el error del último intento) y el botón de confirmar.
+  Widget _buildFooter() {
+    final shortages = _shortages;
+    final missing = _missing;
+    final warning = _error != null
+        ? _error!
+        : shortages.isNotEmpty
+        ? 'Sin stock suficiente de: ${shortages.join(', ')}. Quita esas piezas, baja la cantidad o espera a que repongan.'
+        : null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (warning != null || missing.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                warning ?? 'Falta: ${missing.join(', ')}.',
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: warning != null
+                      ? AppColors.signalRed
+                      : AppColors.inkSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          AnimatedGradientBorder(
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: _isValid && !_submitting ? _submit : null,
+                child: Text(_submitting ? 'Enviando…' : 'Confirmar check-out'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final reopenReason = widget.activeTicket?.reopenReason;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _onBack();
       },
       child: Padding(
-        // viewInsets.bottom cubre el teclado; padding.bottom cubre la barra de
-        // navegación/gestos del teléfono (los showModalBottomSheet no la
-        // respetan solos) — sin esto último, "Confirmar check-out" queda
-        // tapado en celulares con navegación por gestos.
+        // viewInsets.bottom cubre el teclado; padding.bottom, la barra de gestos (el bottom sheet no la respeta solo).
         padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          top: 16,
-          bottom:
-              MediaQuery.of(context).viewInsets.bottom +
-              MediaQuery.of(context).padding.bottom +
-              16,
+          bottom: media.viewInsets.bottom + media.padding.bottom,
         ),
-        child: StatefulBuilder(
-          builder: (context, setModalState) {
-            return SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: media.size.height * 0.92 - media.viewInsets.bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildHeader(context),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: Text(
-                          'Check-out',
-                          style: Theme.of(context).textTheme.titleLarge,
+                      if (_isRevisit)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: WorkCallout(
+                            'Ticket reabierto. Faltó: $reopenReason\n'
+                            'Esta visita no pide foto del resultado ni firma.',
+                            highlight: true,
+                          ),
+                        ),
+                      _buildResolvedChoice(),
+                      if (_hasInstallation)
+                        CheckoutSection(
+                          icon: Icons.meeting_room_outlined,
+                          title: 'Área de instalación',
+                          required: _resolved,
+                          done: _areaController.text.trim().isNotEmpty,
+                          child: TextField(
+                            controller: _areaController,
+                            maxLength: 150,
+                            onChanged: (_) => setState(() {}),
+                            decoration: InputDecoration(
+                              labelText: _resolved
+                                  ? 'Área de instalación *'
+                                  : 'Área (opcional)',
+                            ),
+                          ),
+                        ),
+                      if (_showsCounterField) _buildCounterSection(),
+                      if (_hasInstallation) _buildMaintenanceSection(),
+                      if (_isExternalTicket) _buildExternalSection(),
+                      if (_offersParts) _buildPartsSection(),
+                      if (_requiresPhoto)
+                        CheckoutSection(
+                          icon: Icons.photo_camera_outlined,
+                          title: 'Foto del resultado',
+                          required: true,
+                          done: _photo != null,
+                          child: PhotoTile(
+                            photo: _photo,
+                            label: 'Foto del resultado *',
+                            onTap: () => _takePhoto((p) => _photo = p),
+                          ),
+                        ),
+                      CheckoutSection(
+                        icon: Icons.notes_outlined,
+                        title: 'Notas (opcional)',
+                        child: TextField(
+                          controller: _notesController,
+                          minLines: 2,
+                          maxLines: 4,
+                          maxLength: 1000,
+                          decoration: const InputDecoration(
+                            hintText: '¿Qué hiciste en la visita?',
+                          ),
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'Salir del check-out',
-                        icon: const Icon(Icons.close),
-                        onPressed: _submitting ? null : _onBack,
-                      ),
+                      if (_requiresSignature) _buildSignatureSection(),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('¿Quedó terminado?'),
-                    subtitle: Text(
-                      _resolved
-                          ? 'Se marcará como resuelto/completado.'
-                          : 'Cierre parcial — puedes retomarlo más tarde.',
-                    ),
-                    value: _resolved,
-                    onChanged: (v) => setModalState(() => _resolved = v),
-                  ),
-                  if (_requiresPhoto) ...[
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: () async {
-                            final photo = await DeviceCapture.takePhoto();
-                            if (photo != null) {
-                              setModalState(() => _photo = photo);
-                            }
-                          },
-                          icon: const Icon(
-                            Icons.photo_camera_outlined,
-                            size: 18,
-                          ),
-                          label: Text(
-                            _photo == null
-                                ? 'Foto del resultado *'
-                                : 'Cambiar foto',
-                          ),
-                        ),
-                        if (_photo != null) ...[
-                          const SizedBox(width: 12),
-                          const Icon(
-                            Icons.check_circle,
-                            color: AppColors.signalBlue,
-                          ),
-                          const SizedBox(width: 4),
-                          const Text('Foto lista'),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                  TextField(
-                    controller: _notesController,
-                    minLines: 2,
-                    maxLines: 4,
-                    maxLength: 1000,
-                    decoration: const InputDecoration(
-                      labelText: 'Notas (opcional)',
-                    ),
-                  ),
-                  if (_hasInstallation) ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _areaController,
-                      maxLength: 150,
-                      onChanged: (_) => setModalState(() {}),
-                      decoration: InputDecoration(
-                        labelText: _resolved
-                            ? 'Área de instalación *'
-                            : 'Área (opcional)',
-                      ),
-                    ),
-                  ],
-                  if (_showsCounterField) ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _counterController,
-                      keyboardType: TextInputType.number,
-                      onChanged: (_) => setModalState(() {}),
-                      decoration: InputDecoration(
-                        labelText: _requiresCounter
-                            ? 'Lectura de contador *'
-                            : 'Lectura de contador (opcional)',
-                        hintText: _lastCounterHint,
-                        errorText: counterError(
-                          _counterController.text,
-                          _lastCounter,
-                        ),
-                        floatingLabelBehavior: FloatingLabelBehavior.always,
-                      ),
-                    ),
-                    if (_requiresCounterPhoto || _ticketUnderContract) ...[
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: () async {
-                              final photo = await DeviceCapture.takePhoto();
-                              if (photo != null) {
-                                setModalState(() => _counterPhoto = photo);
-                              }
-                            },
-                            icon: const Icon(
-                              Icons.photo_camera_outlined,
-                              size: 18,
-                            ),
-                            label: Text(
-                              _counterPhoto == null
-                                  ? (_requiresCounterPhoto
-                                        ? 'Foto del contador *'
-                                        : 'Foto del contador (obligatoria con lectura)')
-                                  : 'Cambiar foto',
-                            ),
-                          ),
-                          if (_counterPhoto != null) ...[
-                            const SizedBox(width: 12),
-                            const Icon(
-                              Icons.check_circle,
-                              color: AppColors.signalBlue,
-                            ),
-                            const SizedBox(width: 4),
-                            const Text('Foto lista'),
-                          ],
-                        ],
-                      ),
-                    ],
-                    const SizedBox(height: 8),
-                    if (_hasInstallation &&
-                        widget.activeInstallation?.contractStartDate != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text(
-                          widget.activeInstallation!.contractEndDate != null
-                              ? 'Debe estar dentro del contrato: '
-                                    '${_firstCounterDate.toIso8601String().split('T').first} a '
-                                    '${_lastCounterDate.toIso8601String().split('T').first}'
-                              : 'Debe ser a partir del ${_firstCounterDate.toIso8601String().split('T').first} (inicio del contrato)',
-                          style: const TextStyle(
-                            color: AppColors.inkSecondary,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ClayDateField(
-                      label: 'Fecha de la lectura (opcional)',
-                      value: _counterDate == null
-                          ? 'Sin definir'
-                          : _counterDate!.toIso8601String().split('T').first,
-                      onTap: () async {
-                        final firstDate = _firstCounterDate;
-                        final lastDate = _lastCounterDate;
-                        var initialDate = _counterDate ?? DateTime.now();
-                        if (initialDate.isBefore(firstDate)) {
-                          initialDate = firstDate;
-                        }
-                        if (initialDate.isAfter(lastDate)) {
-                          initialDate = lastDate;
-                        }
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: initialDate,
-                          firstDate: firstDate,
-                          lastDate: lastDate,
-                        );
-                        if (picked != null) {
-                          setModalState(() => _counterDate = picked);
-                        }
-                      },
-                    ),
-                  ],
-                  if (_hasInstallation) ...[
-                    const Divider(height: 24, color: AppColors.neutralSoft),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('¿Mantenimiento general realizado?'),
-                      value: _generalMaintenanceDone,
-                      onChanged: (v) =>
-                          setModalState(() => _generalMaintenanceDone = v),
-                    ),
-                    Text(
-                      '¿Mantenimiento de unidades realizado, o se dejaron insumos nuevos? *',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: RadioListTile<bool>(
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text(
-                              'Unidades',
-                              style: TextStyle(fontSize: 13),
-                            ),
-                            value: true,
-                            // ignore: deprecated_member_use
-                            groupValue: _unitsMaintenanceDone,
-                            // ignore: deprecated_member_use
-                            onChanged: (v) =>
-                                setModalState(() => _unitsMaintenanceDone = v),
-                          ),
-                        ),
-                        Expanded(
-                          child: RadioListTile<bool>(
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text(
-                              'Insumos nuevos',
-                              style: TextStyle(fontSize: 13),
-                            ),
-                            value: false,
-                            // ignore: deprecated_member_use
-                            groupValue: _unitsMaintenanceDone,
-                            // ignore: deprecated_member_use
-                            onChanged: (v) =>
-                                setModalState(() => _unitsMaintenanceDone = v),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (_unitsMaintenanceDone == true) ...[
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: _consumablesController,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Impresiones de insumos existentes',
-                        ),
-                      ),
-                    ],
-                  ],
-                  if (_isExternalTicket) ...[
-                    const Divider(height: 24, color: AppColors.neutralSoft),
-                    const Text(
-                      'Equipo del cliente (no catalogado) — opcional',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: _externalBrandController,
-                      maxLength: 100,
-                      decoration: const InputDecoration(labelText: 'Marca'),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: _externalModelController,
-                      maxLength: 150,
-                      decoration: const InputDecoration(labelText: 'Modelo'),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: _externalCounterController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Contador'),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: () async {
-                            final photo = await DeviceCapture.takePhoto();
-                            if (photo != null) {
-                              setModalState(() => _counterPhoto = photo);
-                            }
-                          },
-                          icon: const Icon(
-                            Icons.photo_camera_outlined,
-                            size: 18,
-                          ),
-                          label: Text(
-                            _counterPhoto == null
-                                ? 'Foto del contador (opcional)'
-                                : 'Cambiar foto',
-                          ),
-                        ),
-                        if (_counterPhoto != null) ...[
-                          const SizedBox(width: 12),
-                          const Icon(
-                            Icons.check_circle,
-                            color: AppColors.signalBlue,
-                          ),
-                          const SizedBox(width: 4),
-                          const Text('Foto lista'),
-                        ],
-                      ],
-                    ),
-                  ],
-                  if (_offersParts && !_resolved)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 8),
-                      child: Text(
-                        'Cierre parcial: las piezas marcadas abajo se descuentan ahora.',
-                        style: TextStyle(
-                          color: AppColors.signalAmber,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                  if (_offersParts &&
-                      _resolved &&
-                      (widget.activeTicket?.requiredParts.isNotEmpty ?? false))
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: WorkCallout(
-                        'Piezas obligatorias de este ticket:\n${widget.activeTicket!.requiredPartsBullets}',
-                        highlight: true,
-                      ),
-                    ),
-                  if (_offersParts)
-                    PartsSection(
-                      selection: _parts,
-                      api: widget.inventoryApi,
-                      assetId: _partsAssetId,
-                      clientLocationId: _partsClientLocationId,
-                      loadKit: _loadsKit,
-                      requiredParts: _resolved
-                          ? (widget.activeTicket?.requiredParts ?? const [])
-                          : const [],
-                    ),
-                  if (_requiresSignature) ...[
-                    const Divider(height: 24, color: AppColors.neutralSoft),
-                    const Text(
-                      'Firma del cliente *',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 8),
-                    if (_signature != null) ...[
-                      Container(
-                        height: 100,
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.neutralSoft),
-                        ),
-                        child: Image.memory(
-                          _signature!.png,
-                          fit: BoxFit.contain,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${_signature!.signerName} - ${_signature!.signerRole}',
-                        style: const TextStyle(
-                          color: AppColors.inkSecondary,
-                          fontSize: 12,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        final result = await SignatureScreen.show(context);
-                        if (result != null) {
-                          setModalState(() => _signature = result);
-                        }
-                      },
-                      icon: const Icon(Icons.draw_outlined, size: 18),
-                      label: Text(
-                        _signature == null
-                            ? 'Recoger firma'
-                            : 'Volver a firmar',
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  AnimatedGradientBorder(
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: _isValid && !_submitting ? _submit : null,
-                        child: Text(
-                          _submitting ? 'Enviando…' : 'Confirmar check-out',
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        _error!,
-                        style: const TextStyle(
-                          color: AppColors.signalRed,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                  if (!_isValid)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        _shortages.isNotEmpty
-                            ? 'Sin stock suficiente de: ${_shortages.join(', ')}. Quita esas piezas, baja la cantidad o espera a que repongan.'
-                            : widget.activeTicket != null &&
-                                  _requiresCounterPhoto &&
-                                  _counterPhoto == null
-                            ? 'Toma la foto del contador: es obligatoria porque registraste una lectura en un equipo con contrato.'
-                            : _hasInstallation
-                            ? 'Completa área, lectura y foto del contador, tipo de mantenimiento y firma del cliente para cerrar esta instalación.'
-                            : _hasOrder
-                            ? 'Completa la lectura, las fotos y la firma del cliente para cerrar esta orden.'
-                            : _requiresCounter
-                            ? 'Ingresa la lectura del contador (obligatoria con tóner) y recoge la firma del cliente.'
-                            : 'Recoge la firma del cliente para continuar.',
-                        style: const TextStyle(
-                          color: AppColors.signalRed,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-                ],
+                ),
               ),
-            );
-          },
+              _buildFooter(),
+            ],
+          ),
         ),
       ),
     );

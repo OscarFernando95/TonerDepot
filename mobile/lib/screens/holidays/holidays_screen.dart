@@ -10,6 +10,8 @@ import '../../theme/app_theme.dart';
 import '../../widgets/clay_choice_chip.dart';
 import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
+import '../../widgets/app_feedback.dart';
+import '../common/placeholder_screen.dart';
 
 const _months = [
   'ene',
@@ -179,9 +181,8 @@ class HolidaysScreen extends StatelessWidget {
         nameController.text.trim(),
       );
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error ?? 'Día no laborable agregado.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(appResultSnackBar(error, 'Día no laborable agregado.'));
     }
   }
 }
@@ -225,7 +226,7 @@ class _HolidaysBody extends StatelessWidget {
     final error = await state.markWorking(h);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(error ?? 'Ajuste guardado.')));
+        .showSnackBar(appResultSnackBar(error, 'Ajuste guardado.'));
   }
 
   Future<void> _removeOverride(
@@ -238,7 +239,7 @@ class _HolidaysBody extends StatelessWidget {
     final error = await state.removeOverride(h);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(error ?? 'Ajuste eliminado.')));
+        .showSnackBar(appResultSnackBar(error, 'Ajuste eliminado.'));
   }
 
   @override
@@ -279,12 +280,7 @@ class _HolidaysBody extends StatelessWidget {
                     return const Center(child: CircularProgressIndicator());
                   }
                   if (state.error != null && state.holidays.isEmpty) {
-                    return Center(
-                      child: Text(
-                        state.error!,
-                        style: const TextStyle(color: AppColors.signalRed),
-                      ),
-                    );
+                    return PlaceholderScreen.error(state.error!);
                   }
                   return RefreshIndicator(
                     onRefresh: state.load,

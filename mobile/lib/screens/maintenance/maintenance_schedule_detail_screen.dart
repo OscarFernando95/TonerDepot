@@ -10,6 +10,7 @@ import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
 import '../../widgets/status_chip.dart';
 import '../../utils/date_only.dart';
+import '../../widgets/app_feedback.dart';
 
 String _date(String? iso) =>
     iso == null ? '—' : formatDateOnly(DateTime.parse(iso).toLocal());
@@ -77,9 +78,8 @@ class _Body extends StatelessWidget {
     if (confirmed != true || !context.mounted) return;
     final error = await state.setStatus(next);
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error ?? 'Cronograma actualizado.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(appResultSnackBar(error, 'Cronograma actualizado.'));
     }
   }
 

@@ -13,6 +13,8 @@ import '../../theme/app_theme.dart';
 import '../../utils/phone_input.dart';
 import '../../widgets/client_location_access_picker.dart';
 import '../../widgets/department_city_picker.dart';
+import '../../widgets/app_feedback.dart';
+import '../common/placeholder_screen.dart';
 
 /// Crear usuario — el backend genera la contraseña y la manda por correo
 /// cifrado (nunca se acepta una escrita a mano acá); si el rol es Tecnico,
@@ -121,7 +123,10 @@ class _UserCreateScreenState extends State<UserCreateScreen> {
             onPressed: () {
               Clipboard.setData(ClipboardData(text: password));
               ScaffoldMessenger.of(dialogContext).showSnackBar(
-                const SnackBar(content: Text('Contraseña copiada.')),
+                appSnackBar(
+                  'Contraseña copiada.',
+                  type: AppMessageType.success,
+                ),
               );
             },
             child: const Text('Copiar'),
@@ -160,10 +165,9 @@ class _UserCreateScreenState extends State<UserCreateScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              e is ApiException ? e.message : 'No se pudo crear el usuario.',
-            ),
+          appSnackBar(
+            e is ApiException ? e.message : 'No se pudo crear el usuario.',
+            type: AppMessageType.error,
           ),
         );
       }
@@ -179,12 +183,7 @@ class _UserCreateScreenState extends State<UserCreateScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _loadError != null
-          ? Center(
-              child: Text(
-                _loadError!,
-                style: const TextStyle(color: AppColors.signalRed),
-              ),
-            )
+          ? PlaceholderScreen.error(_loadError!)
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [

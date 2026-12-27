@@ -73,7 +73,8 @@ final List<AppDestination> kAppDestinations = [
     label: 'Mi trabajo',
     icon: Icons.work_outline,
     roles: [RoleNames.tecnico],
-    builder: (context, state) => const MyWorkScreen(),
+    builder: (context, state) =>
+        MyWorkScreen(focusId: state.uri.queryParameters['job']),
   ),
   AppDestination(
     name: 'meter-readings',

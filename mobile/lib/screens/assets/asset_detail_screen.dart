@@ -23,6 +23,8 @@ import '../../widgets/rental_retirement_badge.dart';
 import '../../widgets/evidence_gallery.dart';
 import '../../widgets/maintenance_choice_dialog.dart';
 import '../../widgets/status_chip.dart';
+import '../../widgets/app_feedback.dart';
+import '../common/placeholder_screen.dart';
 
 /// Detalle de activo — Administrador/Coordinador (única puerta de entrada es
 /// el destino "Activos" del drawer, roles: staffRoles). La sección de
@@ -77,13 +79,11 @@ class _AssetDetailBody extends StatelessWidget {
     if (!context.mounted) return;
     final order = state.lastRequestedOrder;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          error ??
-              (order?.technicianName != null
-                  ? 'Mantenimiento pedido y asignado a ${order!.technicianName}.'
-                  : 'Mantenimiento pedido; queda pendiente de técnico.'),
-        ),
+      appResultSnackBar(
+        error,
+        (order?.technicianName != null
+            ? 'Mantenimiento pedido y asignado a ${order!.technicianName}.'
+            : 'Mantenimiento pedido; queda pendiente de técnico.'),
       ),
     );
   }
@@ -217,9 +217,7 @@ class _AssetDetailBody extends StatelessWidget {
                         );
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(error ?? 'Activo actualizado.'),
-                            ),
+                            appResultSnackBar(error, 'Activo actualizado.'),
                           );
                         }
                       },
@@ -397,9 +395,7 @@ class _AssetDetailBody extends StatelessWidget {
                       );
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(error ?? 'Estado actualizado.'),
-                          ),
+                          appResultSnackBar(error, 'Estado actualizado.'),
                         );
                       }
                     },
@@ -468,7 +464,8 @@ class _AssetDetailBody extends StatelessWidget {
                     style: AppTextStyles.tabularNumber,
                     decoration: InputDecoration(
                       labelText: 'Valor del contador',
-                      hintText: lastCounterText(asset.lastMeterReading),
+                      helperText: lastCounterText(asset.lastMeterReading),
+                      helperMaxLines: 2,
                     ),
                     autovalidateMode: AutovalidateMode.onUserInteraction,
                     validator: (v) {
@@ -516,9 +513,8 @@ class _AssetDetailBody extends StatelessWidget {
       final value = int.parse(counterController.text.trim());
       final error = await state.addMeterReading(value);
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error ?? 'Lectura registrada.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(appResultSnackBar(error, 'Lectura registrada.'));
       }
     }
   }
@@ -531,16 +527,7 @@ class _AssetDetailBody extends StatelessWidget {
           return const Center(child: CircularProgressIndicator());
         }
         if (state.error != null && state.asset == null) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                state.error!,
-                style: const TextStyle(color: AppColors.signalRed),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          );
+          return PlaceholderScreen.error(state.error!);
         }
         final asset = state.asset!;
         final canChangeStatus =

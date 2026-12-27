@@ -6,11 +6,10 @@ import '../../models/status_labels.dart';
 import '../../services/api_client.dart';
 import '../../state/my_assets_state.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/clay_icon_badge.dart';
-import '../../widgets/clay_surface.dart';
-import '../../widgets/machine_bits.dart';
 import '../../widgets/status_chip.dart';
 import '../common/placeholder_screen.dart';
+import '../../widgets/record_card.dart';
+import '../../widgets/view_mode_toggle.dart';
 
 /// Portal Cliente — espejo de solo lectura de MyAssetsView.vue. `MyAssetsState`
 /// se instancia local a esta pantalla (no vive en el árbol global de
@@ -38,16 +37,7 @@ class _MyAssetsBody extends StatelessWidget {
           return const Center(child: CircularProgressIndicator());
         }
         if (state.error != null && state.isEmpty) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                state.error!,
-                style: const TextStyle(color: AppColors.signalRed),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          );
+          return PlaceholderScreen.error(state.error!);
         }
         if (state.isEmpty) {
           return const PlaceholderScreen(
@@ -57,27 +47,50 @@ class _MyAssetsBody extends StatelessWidget {
         }
         final pending = state.pendingInstallations;
         final installed = state.assets;
-        return RefreshIndicator(
-          onRefresh: state.load,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              // Sin pendientes no se muestra la sección.
-              if (pending.isNotEmpty) ...[
-                const _SectionTitle('Instalaciones pendientes'),
-                for (final asset in pending)
-                  _AssetCard(asset: asset, pending: true),
-                const SizedBox(height: 8),
+        return ViewModeBuilder(
+          screen: 'my-assets',
+          builder: (context, compact, toggle) => RefreshIndicator(
+            onRefresh: state.load,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                ViewModeBar(compact: compact, onPressed: toggle),
+                // Sin pendientes no se muestra la sección.
+                if (pending.isNotEmpty) ...[
+                  const _SectionTitle('Instalaciones pendientes'),
+                  for (final asset in pending)
+                    _entry(asset, compact, pending: true),
+                  const SizedBox(height: 8),
+                ],
+                if (installed.isNotEmpty) ...[
+                  if (pending.isNotEmpty)
+                    const _SectionTitle('Equipos instalados'),
+                  for (final asset in installed) _entry(asset, compact),
+                ],
               ],
-              if (installed.isNotEmpty) ...[
-                if (pending.isNotEmpty)
-                  const _SectionTitle('Equipos instalados'),
-                for (final asset in installed) _AssetCard(asset: asset),
-              ],
-            ],
+            ),
           ),
         );
       },
+    );
+  }
+
+  Widget _entry(Asset asset, bool compact, {bool pending = false}) {
+    final card = _AssetCard(asset: asset, pending: pending);
+    if (!compact) return card;
+    return ExpandableCompactRow(
+      key: ValueKey(asset.id),
+      accent: pending
+          ? AppColors.signalAmber
+          : StatusLabels.assetLifecycleColor(asset.lifecycleStatus),
+      title: '${asset.assetBrandName} ${asset.model}',
+      subtitle: [
+        'Serie ${asset.serialNumber}',
+        asset.currentClientLocationName,
+        if (asset.area != null && asset.area!.isNotEmpty) 'Área ${asset.area}',
+      ].whereType<String>().join(' · '),
+      trailing: StatusChip.assetLifecycle(asset.lifecycleStatus),
+      card: card,
     );
   }
 }
@@ -119,75 +132,25 @@ class _AssetCard extends StatelessWidget {
       asset.currentClientLocationName,
       asset.cityName,
     ].where((e) => e != null && e.isNotEmpty).join(' — ');
-    return ClayCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              ClayIconBadge(
-                icon: pending ? Icons.schedule_outlined : Icons.print_outlined,
-                color: color,
-                size: 42,
-                iconSize: 21,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${asset.assetBrandName} ${asset.model}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Serie ${asset.serialNumber} · ${_assetTypeLabel(asset.type)}',
-                      style: const TextStyle(
-                        color: AppColors.inkSecondary,
-                        fontSize: 12,
-                      ).merge(AppTextStyles.tabularNumber),
-                    ),
-                  ],
-                ),
-              ),
-              if (!pending)
-                MachineCounterPill(value: asset.lastMeterReading?.toDouble()),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: StatusChip.assetLifecycle(asset.lifecycleStatus),
-          ),
-          if (place.isNotEmpty)
-            MachineInfoLine(icon: Icons.business_outlined, text: place),
-          if (asset.area != null && asset.area!.isNotEmpty)
-            MachineInfoLine(
-              icon: Icons.meeting_room_outlined,
-              text: 'Área ${asset.area}',
-            ),
-          if (pending) ...[
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppColors.signalAmber.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Text(
-                'Un técnico instalará este equipo próximamente.',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ],
-      ),
+    return RecordCard(
+      icon: pending ? Icons.schedule_outlined : Icons.print_outlined,
+      accent: color,
+      title: '${asset.assetBrandName} ${asset.model}',
+      subtitle: 'Serie ${asset.serialNumber} · ${_assetTypeLabel(asset.type)}',
+      status: StatusChip.assetLifecycle(asset.lifecycleStatus),
+      lines: [
+        if (place.isNotEmpty) (Icons.business_outlined, place),
+        if (asset.area != null && asset.area!.isNotEmpty)
+          (Icons.meeting_room_outlined, 'Área ${asset.area}'),
+      ],
+      metricLabel: pending ? null : 'Último contador',
+      metricValue: counterLabel(asset.lastMeterReading),
+      footer: pending
+          ? const Text(
+              'Un técnico instalará este equipo próximamente.',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            )
+          : null,
     );
   }
 }

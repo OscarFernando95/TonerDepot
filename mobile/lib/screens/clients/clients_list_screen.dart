@@ -6,11 +6,11 @@ import '../../models/client.dart';
 import '../../services/api_client.dart';
 import '../../state/clients_list_state.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/clay_icon_badge.dart';
-import '../../widgets/clay_surface.dart';
 import '../../widgets/list_filter_dropdown.dart';
 import '../../widgets/status_chip.dart';
 import '../common/placeholder_screen.dart';
+import '../../widgets/record_card.dart';
+import '../../widgets/view_mode_toggle.dart';
 
 /// Espejo de ClientsListView.vue — incluye el filtro por ciudad
 /// (client-side sobre lo ya cargado, igual que la web).
@@ -43,16 +43,7 @@ class ClientsListScreen extends StatelessWidget {
                 return const Center(child: CircularProgressIndicator());
               }
               if (state.error != null && state.clients.isEmpty) {
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      state.error!,
-                      style: const TextStyle(color: AppColors.signalRed),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                );
+                return PlaceholderScreen.error(state.error!);
               }
               if (state.clients.isEmpty) {
                 return const PlaceholderScreen(
@@ -61,43 +52,54 @@ class ClientsListScreen extends StatelessWidget {
                 );
               }
               final clients = state.filtered;
-              return Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          ListFilterDropdown(
-                            label: 'Ciudad',
-                            value: state.cityFilter,
-                            options: [
-                              for (final c in state.cityOptions) (c, c),
-                            ],
-                            onChanged: state.setCityFilter,
-                          ),
-                        ],
+              return ViewModeBuilder(
+                screen: 'clients',
+                builder: (context, compact, toggle) => Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            ListFilterDropdown(
+                              label: 'Ciudad',
+                              value: state.cityFilter,
+                              options: [
+                                for (final c in state.cityOptions) (c, c),
+                              ],
+                              onChanged: state.setCityFilter,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  Expanded(
-                    child: clients.isEmpty
-                        ? const PlaceholderScreen(
-                            title: 'Sin clientes',
-                            message: 'No hay clientes en esa ciudad.',
-                          )
-                        : RefreshIndicator(
-                            onRefresh: state.load,
-                            child: ListView.builder(
-                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                              itemCount: clients.length,
-                              itemBuilder: (context, index) =>
-                                  _ClientItem(client: clients[index]),
+                    ViewModeBar(compact: compact, onPressed: toggle),
+                    Expanded(
+                      child: clients.isEmpty
+                          ? const PlaceholderScreen(
+                              title: 'Sin clientes',
+                              message: 'No hay clientes en esa ciudad.',
+                            )
+                          : RefreshIndicator(
+                              onRefresh: state.load,
+                              child: ListView.builder(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  4,
+                                  16,
+                                  96,
+                                ),
+                                itemCount: clients.length,
+                                itemBuilder: (context, index) => _ClientItem(
+                                  client: clients[index],
+                                  compact: compact,
+                                ),
+                              ),
                             ),
-                          ),
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               );
             },
           ),
@@ -108,70 +110,46 @@ class ClientsListScreen extends StatelessWidget {
 }
 
 class _ClientItem extends StatelessWidget {
-  const _ClientItem({required this.client});
+  const _ClientItem({required this.client, required this.compact});
 
   final Client client;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    return ClayCard(
-      onTap: () => context.push('/clients/${client.id}'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              ClayIconBadge(
-                icon: Icons.business_outlined,
-                color: client.isActive
-                    ? AppColors.signalBlue
-                    : AppColors.neutral,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  client.name,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
-                ),
-              ),
-              StatusChip.activeState(client.isActive),
-            ],
-          ),
-          if (client.taxId != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              'NIT: ${client.taxId}',
-              style: const TextStyle(color: AppColors.inkSecondary),
-            ),
-          ],
-          const SizedBox(height: 6),
-          Text(
-            '${client.locationCount} sede(s)${client.cityNames.isEmpty ? '' : ' — ${client.cityNames.join(', ')}'}',
-            style: const TextStyle(color: AppColors.inkSecondary, fontSize: 12),
-          ),
-          if (client.supportCoverage == 'Continuo24x7') ...[
-            const SizedBox(height: 4),
-            const Text(
-              'Soporte 24/7',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: AppColors.signalBlue,
-              ),
-            ),
-          ],
-          if (!client.isContractClient) ...[
-            const SizedBox(height: 4),
-            const Text(
-              'Cliente externo (sin equipos catalogados)',
-              style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic),
-            ),
-          ],
-        ],
-      ),
+    void open() => context.push('/clients/${client.id}');
+    if (compact) {
+      return CompactRow(
+        accent: client.isActive ? AppColors.signalBlue : AppColors.neutral,
+        title: client.name,
+        subtitle: [
+          '${client.locationCount} sede(s)',
+          if (client.cityNames.isNotEmpty) client.cityNames.join(', '),
+          if (client.supportCoverage == 'Continuo24x7') 'Soporte 24/7',
+        ].join(' · '),
+        trailing: StatusChip.activeState(client.isActive),
+        onTap: open,
+      );
+    }
+    return RecordCard(
+      onTap: open,
+      icon: Icons.business_outlined,
+      accent: client.isActive ? AppColors.signalBlue : AppColors.neutral,
+      title: client.name,
+      subtitle: [
+        client.isContractClient ? 'Contrato' : 'Externo',
+        if (client.taxId != null) 'NIT ${client.taxId}',
+      ].join(' · '),
+      status: StatusChip.activeState(client.isActive),
+      lines: [
+        if (client.cityNames.isNotEmpty)
+          (Icons.place_outlined, client.cityNames.join(', ')),
+        if (client.supportCoverage == 'Continuo24x7')
+          (Icons.support_agent_outlined, 'Soporte 24/7'),
+      ],
+      metricIcon: Icons.store_outlined,
+      metricLabel: 'Sedes',
+      metricValue: '${client.locationCount}',
     );
   }
 }

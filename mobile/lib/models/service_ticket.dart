@@ -17,6 +17,40 @@ class RequiredPart {
   );
 }
 
+/// Pieza que salió del inventario en una visita del ticket (solo llega al personal).
+class ConsumedPart {
+  const ConsumedPart({
+    required this.itemName,
+    required this.quantity,
+    required this.sourceName,
+    required this.occurredAt,
+    this.unit,
+    this.registeredByName,
+    this.deliveredToUser,
+  });
+
+  final String itemName;
+  final int quantity;
+  final String sourceName;
+  final String occurredAt;
+  final String? unit;
+  final String? registeredByName;
+  final bool? deliveredToUser;
+
+  String get quantityLabel =>
+      unit == null || unit!.isEmpty ? 'x$quantity' : '$quantity $unit';
+
+  factory ConsumedPart.fromJson(Map<String, dynamic> json) => ConsumedPart(
+    itemName: json['itemName'] as String,
+    quantity: (json['quantity'] as num).toInt(),
+    sourceName: json['sourceName'] as String? ?? '',
+    occurredAt: json['occurredAt'] as String,
+    unit: json['unit'] as String?,
+    registeredByName: json['registeredByName'] as String?,
+    deliveredToUser: json['deliveredToUser'] as bool?,
+  );
+}
+
 class ServiceTicket {
   final String id;
   final String clientLocationId;
@@ -82,7 +116,25 @@ class ServiceTicket {
     this.resolutionDurationMinutes,
     this.assetUnderContract = false,
     this.requiredParts = const [],
+    this.reopenReason,
+    this.assetHasCounter = false,
+    this.consumedParts = const [],
   });
+
+  final List<ConsumedPart> consumedParts;
+
+  /// Qué faltó cuando el personal reabrió el ticket (nunca llega al cliente).
+  final String? reopenReason;
+
+  /// El equipo lleva contador (impresora): en una visita reabierta se exige su lectura y foto.
+  final bool assetHasCounter;
+
+  /// Reabierto: la visita no repite las fotos ni la firma (mismo criterio que el servidor).
+  bool get isRevisit => reopenReason != null;
+
+  /// Aviso a mostrar mientras la reapertura sigue pendiente de atender.
+  String? get pendingReopenReason =>
+      status == 'EnProceso' || status == 'Asignado' ? reopenReason : null;
 
   /// Piezas obligatorias definidas por el personal: sin registrarlas el técnico no puede resolver el ticket.
   final List<RequiredPart> requiredParts;
@@ -140,6 +192,12 @@ class ServiceTicket {
     priority: json['priority'] as String,
     technicianId: json['technicianId'] as String?,
     technicianName: json['technicianName'] as String?,
+    reopenReason: json['reopenReason'] as String?,
+    assetHasCounter: json['assetHasCounter'] as bool? ?? false,
+    consumedParts: [
+      for (final p in (json['consumedParts'] as List<dynamic>? ?? const []))
+        ConsumedPart.fromJson(p as Map<String, dynamic>),
+    ],
     resolvedAt: json['resolvedAt'] as String?,
     closedAt: json['closedAt'] as String?,
     createdAt: json['createdAt'] as String,

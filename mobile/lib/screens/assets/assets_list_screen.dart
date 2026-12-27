@@ -8,14 +8,15 @@ import '../../services/api_client.dart';
 import '../../state/assets_list_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/clay_choice_chip.dart';
-import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_segmented_control.dart';
-import '../../widgets/clay_surface.dart';
 import '../../widgets/grouped_collapse.dart';
 import '../../widgets/list_filter_dropdown.dart';
 import '../../widgets/rental_retirement_badge.dart';
 import '../../widgets/status_chip.dart';
+import '../../widgets/work_card_frame.dart';
 import '../common/placeholder_screen.dart';
+import '../../widgets/record_card.dart';
+import '../../widgets/view_mode_toggle.dart';
 
 /// Espejo de AssetsListView.vue — GET /assets no tiene filtros server-side,
 /// así que el filtro por estado + ciudad + cliente es client-side sobre lo
@@ -99,83 +100,112 @@ class AssetsListScreen extends StatelessWidget {
                           value: 'grouped',
                           label: 'Agrupar por ciudad',
                         ),
-                        ClaySegment(value: 'flat', label: 'Ver como lista'),
+                        ClaySegment(value: 'flat', label: 'Sin agrupar'),
                       ],
                     ),
                   ),
                   Expanded(
-                    child: Builder(
-                      builder: (context) {
-                        if (state.loading && state.assets.isEmpty) {
-                          return const Center(
-                            child: CircularProgressIndicator(),
-                          );
-                        }
-                        if (state.error != null && state.assets.isEmpty) {
-                          return Center(
+                    child: ViewModeBuilder(
+                      screen: 'assets',
+                      builder: (context, compact, toggle) => Column(
+                        children: [
+                          Align(
+                            alignment: Alignment.centerRight,
                             child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Text(
-                                state.error!,
-                                style: const TextStyle(
-                                  color: AppColors.signalRed,
-                                ),
-                                textAlign: TextAlign.center,
+                              padding: const EdgeInsets.only(right: 12),
+                              child: ViewModeButton(
+                                compact: compact,
+                                onPressed: toggle,
                               ),
                             ),
-                          );
-                        }
-                        final assets = state.filtered;
-                        if (assets.isEmpty) {
-                          return const PlaceholderScreen(
-                            title: 'Sin activos',
-                            message:
-                                'No hay activos que coincidan con el filtro.',
-                          );
-                        }
-                        if (state.viewMode == 'grouped') {
-                          return RefreshIndicator(
-                            onRefresh: state.load,
-                            child: GroupedCollapseList<Asset>(
-                              // 96 abajo: deja espacio para que el FAB
-                              // "+ Activo" no quede montado sobre el último
-                              // grupo (mismo criterio que ClientsListScreen).
-                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                              groups: state.groupedByCity,
-                              itemBuilder: (context, asset) =>
-                                  _AssetItem(asset: asset),
-                            ),
-                          );
-                        }
-                        return RefreshIndicator(
-                          onRefresh: state.load,
-                          child: NotificationListener<ScrollNotification>(
-                            onNotification: (notification) {
-                              if (notification.metrics.pixels >=
-                                  notification.metrics.maxScrollExtent - 200) {
-                                state.loadMore();
-                              }
-                              return false;
-                            },
-                            child: ListView.builder(
-                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                              itemCount:
-                                  assets.length + (state.hasMore ? 1 : 0),
-                              itemBuilder: (context, index) {
-                                if (index >= assets.length) {
-                                  return const Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 16),
-                                    child: Center(
-                                      child: CircularProgressIndicator(),
+                          ),
+                          Expanded(
+                            child: Builder(
+                              builder: (context) {
+                                if (state.loading && state.assets.isEmpty) {
+                                  return const Center(
+                                    child: CircularProgressIndicator(),
+                                  );
+                                }
+                                if (state.error != null &&
+                                    state.assets.isEmpty) {
+                                  return PlaceholderScreen.error(state.error!);
+                                }
+                                final assets = state.filtered;
+                                if (assets.isEmpty) {
+                                  return const PlaceholderScreen(
+                                    title: 'Sin activos',
+                                    message: 'No hay activos que coincidan con el filtro.',
+                                  );
+                                }
+                                if (state.viewMode == 'grouped') {
+                                  return RefreshIndicator(
+                                    onRefresh: state.load,
+                                    child: GroupedCollapseList<Asset>(
+                                      // 96 abajo: deja espacio para que el FAB
+                                      // "+ Activo" no quede montado sobre el último
+                                      // grupo (mismo criterio que ClientsListScreen).
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        4,
+                                        16,
+                                        96,
+                                      ),
+                                      groups: state.groupedByCity,
+                                      itemBuilder: (context, asset) =>
+                                          _AssetItem(
+                                            asset: asset,
+                                            compact: compact,
+                                          ),
                                     ),
                                   );
                                 }
-                                return _AssetItem(asset: assets[index]);
+                                return RefreshIndicator(
+                                  onRefresh: state.load,
+                                  child: NotificationListener<ScrollNotification>(
+                                    onNotification: (notification) {
+                                      if (notification.metrics.pixels >=
+                                          notification.metrics.maxScrollExtent -
+                                              200) {
+                                        state.loadMore();
+                                      }
+                                      return false;
+                                    },
+                                    child: ListView.builder(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        4,
+                                        16,
+                                        96,
+                                      ),
+                                      itemCount:
+                                          assets.length +
+                                          (state.hasMore ? 1 : 0),
+                                      itemBuilder: (context, index) {
+                                        if (index >= assets.length) {
+                                          return const Padding(
+                                            padding: EdgeInsets.symmetric(
+                                              vertical: 16,
+                                            ),
+                                            child: Center(
+                                              child:
+                                                  CircularProgressIndicator(),
+                                            ),
+                                          );
+                                        }
+                                        return _AssetItem(
+                                          asset: assets[index],
+                                          compact: compact,
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                );
                               },
                             ),
                           ),
-                        );
-                      },
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -189,9 +219,10 @@ class AssetsListScreen extends StatelessWidget {
 }
 
 class _AssetItem extends StatelessWidget {
-  const _AssetItem({required this.asset});
+  const _AssetItem({required this.asset, required this.compact});
 
   final Asset asset;
+  final bool compact;
 
   Color get _statusColor {
     switch (asset.lifecycleStatus) {
@@ -209,55 +240,52 @@ class _AssetItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClayCard(
+    final where = [
+      asset.cityName,
+      asset.area,
+    ].whereType<String>().where((e) => e.isNotEmpty).join(' · ');
+    if (compact) {
+      return CompactRow(
+        accent: _statusColor,
+        title: '${asset.assetBrandName} ${asset.model}',
+        subtitle: [
+          'Serie ${asset.serialNumber}',
+          asset.currentClientName,
+          asset.cityName,
+        ].whereType<String>().join(' · '),
+        onTap: () => context.push('/assets/${asset.id}'),
+        trailing: StatusChip.assetLifecycle(asset.lifecycleStatus),
+      );
+    }
+    return RecordCard(
       onTap: () => context.push('/assets/${asset.id}'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              ClayIconBadge(icon: Icons.print_outlined, color: _statusColor),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  '${asset.assetBrandName} ${asset.model}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
-                ),
-              ),
-              if (asset.installingTechnicianName == null)
-                StatusChip.assetLifecycle(asset.lifecycleStatus),
-            ],
-          ),
-          if (asset.installingTechnicianName != null)
-            Text(
-              'Instalación en curso | ${asset.installingTechnicianName}',
-              style: const TextStyle(
-                color: AppColors.signalBlue,
-                fontWeight: FontWeight.w600,
-              ),
+      icon: Icons.print_outlined,
+      accent: asset.installingTechnicianName == null
+          ? _statusColor
+          : AppColors.signalAmber,
+      title: '${asset.assetBrandName} ${asset.model}',
+      subtitle: 'Serie ${asset.serialNumber}',
+      status: asset.installingTechnicianName == null
+          ? StatusChip.assetLifecycle(asset.lifecycleStatus)
+          : WorkChip(
+              icon: Icons.engineering_outlined,
+              label: 'Instalación en curso | ${asset.installingTechnicianName}',
+              color: AppColors.signalBlue,
             ),
-          const SizedBox(height: 4),
-          Text(
-            'Serie: ${asset.serialNumber}',
-            style: const TextStyle(color: AppColors.inkSecondary),
-          ),
-          if (asset.currentClientName != null)
-            Text(
-              '${asset.currentClientName}${asset.currentClientLocationName != null ? ' — ${asset.currentClientLocationName}' : ''}',
-              style: const TextStyle(
-                color: AppColors.inkSecondary,
-                fontSize: 12,
-              ),
-            ),
-          if (asset.rentalRetirementAlert != null) ...[
-            const SizedBox(height: 6),
-            RentalRetirementBadge(alert: asset.rentalRetirementAlert),
-          ],
-        ],
-      ),
+      lines: [
+        (
+          Icons.business_outlined,
+          asset.currentClientLocationName == null
+              ? 'Sin ubicación asignada'
+              : '${asset.currentClientName} — ${asset.currentClientLocationName}',
+        ),
+        if (where.isNotEmpty) (Icons.place_outlined, where),
+      ],
+      metricLabel: 'Último contador',
+      metricValue: counterLabel(asset.lastMeterReading),
+      footer: asset.rentalRetirementAlert == null
+          ? null
+          : RentalRetirementBadge(alert: asset.rentalRetirementAlert),
     );
   }
 }

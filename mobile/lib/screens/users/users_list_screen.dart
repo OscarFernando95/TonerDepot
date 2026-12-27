@@ -74,18 +74,7 @@ class UsersListScreen extends StatelessWidget {
                           );
                         }
                         if (state.error != null && state.users.isEmpty) {
-                          return Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Text(
-                                state.error!,
-                                style: const TextStyle(
-                                  color: AppColors.signalRed,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                          );
+                          return PlaceholderScreen.error(state.error!);
                         }
                         final users = state.filtered;
                         if (users.isEmpty) {

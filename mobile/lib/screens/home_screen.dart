@@ -15,6 +15,9 @@ import '../state/technician_home_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/clay_icon_badge.dart';
 import '../widgets/clay_surface.dart';
+import '../widgets/app_feedback.dart';
+import '../utils/date_only.dart';
+import '../widgets/machine_bits.dart';
 
 /// Contenido de "/dashboard" para el rol Tecnico (ver DashboardHomeScreen). Mismo contenido que el Inicio del técnico
 /// en la web (DashboardView.vue): estado y jornada, visita en curso o siguiente trabajo, agenda, resumen del día y
@@ -264,8 +267,9 @@ Future<void> _openDirections(BuildContext context, HomeJob job) async {
   final messenger = ScaffoldMessenger.of(context);
   if (uri == null) {
     messenger.showSnackBar(
-      const SnackBar(
-        content: Text('Esta sede no tiene dirección ni ubicación.'),
+      appSnackBar(
+        'Esta sede no tiene dirección ni ubicación.',
+        type: AppMessageType.warning,
       ),
     );
     return;
@@ -274,13 +278,13 @@ Future<void> _openDirections(BuildContext context, HomeJob job) async {
     final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!opened) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('No se pudo abrir el mapa.')),
+        appSnackBar('No se pudo abrir el mapa.', type: AppMessageType.error),
       );
     }
   } catch (e, st) {
     debugPrint('HomeScreen._openDirections failed: $e\n$st');
     messenger.showSnackBar(
-      const SnackBar(content: Text('No se pudo abrir el mapa.')),
+      appSnackBar('No se pudo abrir el mapa.', type: AppMessageType.error),
     );
   }
 }
@@ -331,30 +335,25 @@ class _NextJobCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(job.summary!, style: const TextStyle(fontSize: 13)),
           ],
-          const SizedBox(height: 8),
-          Text(
-            job.placeLabel,
-            style: const TextStyle(color: AppColors.inkSecondary, fontSize: 13),
-          ),
-          if (job.address != null && job.address!.isNotEmpty)
-            Text(
-              job.address!,
-              style: const TextStyle(
-                color: AppColors.inkSecondary,
-                fontSize: 12,
-              ),
+          const SizedBox(height: 10),
+          if (job.clientName != null)
+            MachineInfoLine(
+              icon: Icons.business_outlined,
+              text: job.clientName!,
             ),
-          const SizedBox(height: 4),
-          Text(
-            '${job.kind} · ${ageLabel(job.since, DateTime.now().toUtc())}',
-            style: const TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+          if (job.whereLabel.isNotEmpty)
+            MachineInfoLine(icon: Icons.place_outlined, text: job.whereLabel),
+          MachineInfoLine(
+            icon: Icons.schedule_outlined,
+            text:
+                '${job.sinceTitle} ${ageLabel(job.since, DateTime.now().toUtc())} · ${formatDateTimeShort(job.since)}',
           ),
           const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: () => context.push('/my-work'),
+                  onPressed: () => context.go('/my-work?job=${job.id}'),
                   icon: const Icon(Icons.login, size: 18),
                   label: const Text('Iniciar'),
                 ),

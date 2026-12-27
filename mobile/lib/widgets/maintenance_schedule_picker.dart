@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/maintenance_thread_text.dart';
+import 'app_feedback.dart';
 
 /// El técnico elige día y hora (locales) para el mantenimiento. Devuelve el instante local elegido, o null si
 /// canceló o la combinación no sirve (pasado o a más de 365 días; en ese caso avisa con un SnackBar). Quien llama
@@ -33,7 +34,7 @@ Future<DateTime?> pickMaintenanceSchedule(
   final invalid = validatePlannedAt(chosen);
   if (invalid != null) {
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(invalid)));
+        .showSnackBar(appSnackBar(invalid, type: AppMessageType.warning));
     return null;
   }
   return chosen;

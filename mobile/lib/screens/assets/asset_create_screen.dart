@@ -7,7 +7,8 @@ import '../../services/api_client.dart';
 import '../../services/asset_api.dart';
 import '../../services/asset_brand_api.dart';
 import '../../services/asset_model_api.dart';
-import '../../theme/app_theme.dart';
+import '../../widgets/app_feedback.dart';
+import '../common/placeholder_screen.dart';
 
 /// Se crea referenciando un AssetModel ya existente (no hay marca/modelo
 /// libres) — de ahí el selector en cascada marca → modelo. Arranca en
@@ -90,12 +91,11 @@ class _AssetCreateScreenState extends State<AssetCreateScreen> {
       setState(() => _loadingModels = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              e is ApiException
-                  ? e.message
-                  : 'No se pudieron cargar los modelos.',
-            ),
+          appSnackBar(
+            e is ApiException
+                ? e.message
+                : 'No se pudieron cargar los modelos.',
+            type: AppMessageType.error,
           ),
         );
       }
@@ -146,10 +146,9 @@ class _AssetCreateScreenState extends State<AssetCreateScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              e is ApiException ? e.message : 'No se pudo crear la marca.',
-            ),
+          appSnackBar(
+            e is ApiException ? e.message : 'No se pudo crear la marca.',
+            type: AppMessageType.error,
           ),
         );
       }
@@ -315,10 +314,9 @@ class _AssetCreateScreenState extends State<AssetCreateScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              e is ApiException ? e.message : 'No se pudo crear el modelo.',
-            ),
+          appSnackBar(
+            e is ApiException ? e.message : 'No se pudo crear el modelo.',
+            type: AppMessageType.error,
           ),
         );
       }
@@ -341,10 +339,9 @@ class _AssetCreateScreenState extends State<AssetCreateScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              e is ApiException ? e.message : 'No se pudo crear el activo.',
-            ),
+          appSnackBar(
+            e is ApiException ? e.message : 'No se pudo crear el activo.',
+            type: AppMessageType.error,
           ),
         );
       }
@@ -360,12 +357,7 @@ class _AssetCreateScreenState extends State<AssetCreateScreen> {
       body: _loadingBrands
           ? const Center(child: CircularProgressIndicator())
           : _loadError != null
-          ? Center(
-              child: Text(
-                _loadError!,
-                style: const TextStyle(color: AppColors.signalRed),
-              ),
-            )
+          ? PlaceholderScreen.error(_loadError!)
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [

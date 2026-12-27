@@ -16,6 +16,8 @@ import '../../services/ticket_api.dart';
 import '../../state/auth_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/required_parts_editor.dart';
+import '../../widgets/app_feedback.dart';
+import '../common/placeholder_screen.dart';
 
 /// Formulario de creación de ticket. Cliente reporta sobre su propia sede
 /// (sedes/activos ya filtrados por el backend). Staff (Administrador/
@@ -186,12 +188,9 @@ class _TicketCreateSheetState extends State<TicketCreateSheet> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              e is ApiException
-                  ? e.message
-                  : 'No se pudieron cargar las sedes.',
-            ),
+          appSnackBar(
+            e is ApiException ? e.message : 'No se pudieron cargar las sedes.',
+            type: AppMessageType.error,
           ),
         );
       }
@@ -224,10 +223,9 @@ class _TicketCreateSheetState extends State<TicketCreateSheet> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              e is ApiException ? e.message : 'No se pudo reportar el ticket.',
-            ),
+          appSnackBar(
+            e is ApiException ? e.message : 'No se pudo reportar el ticket.',
+            type: AppMessageType.error,
           ),
         );
       }
@@ -261,16 +259,7 @@ class _TicketCreateSheetState extends State<TicketCreateSheet> {
               child: Center(child: CircularProgressIndicator()),
             )
           : _loadError != null
-          ? SizedBox(
-              height: 160,
-              child: Center(
-                child: Text(
-                  _loadError!,
-                  style: const TextStyle(color: AppColors.signalRed),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            )
+          ? SizedBox(height: 160, child: PlaceholderScreen.error(_loadError!))
           : SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,

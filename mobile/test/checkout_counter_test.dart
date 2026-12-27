@@ -158,4 +158,36 @@ void main() {
     expect(ask(ticket: false), isFalse);
     expect(ask(description: 'Atasca el papel'), isFalse);
   });
+
+  test('ticket reabierto: solo contador y su foto, sin firma', () {
+    expect(
+      checkoutRequiresSignature(
+        resolved: true,
+        hasTicket: true,
+        hasOrder: false,
+        hasInstallation: false,
+        revisit: true,
+      ),
+      isFalse,
+    );
+    expect(
+      checkoutRequiresCounter(
+        resolved: true,
+        hasOrder: false,
+        hasInstallation: false,
+        includesToner: false,
+        revisitCounter: true,
+      ),
+      isTrue,
+    );
+    expect(
+      checkoutRequiresCounterPhoto(
+        resolved: true,
+        hasOrder: false,
+        hasInstallation: false,
+        revisitCounter: true,
+      ),
+      isTrue,
+    );
+  });
 }

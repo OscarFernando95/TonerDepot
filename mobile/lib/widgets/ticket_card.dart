@@ -18,7 +18,11 @@ class TicketCard extends StatelessWidget {
     required this.checkingIn,
     required this.onCheckIn,
     this.assigneeLabel,
+    this.focused = false,
   });
+
+  /// Se llegó aquí a ver este ticket: se resalta y se muestra completo.
+  final bool focused;
 
   final ServiceTicket ticket;
   final bool canCheckIn;
@@ -36,7 +40,7 @@ class TicketCard extends StatelessWidget {
         : '${ticket.assetBrandName ?? ''} ${ticket.assetModel ?? ''}'.trim();
     return WorkCardFrame(
       accent: StatusLabels.priorityColor(ticket.priority),
-      highlighted: isActive,
+      highlighted: isActive || focused,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -93,7 +97,14 @@ class TicketCard extends StatelessWidget {
             compact: true,
           ),
           const SizedBox(height: 10),
-          WorkCallout(ticket.description),
+          if (ticket.pendingReopenReason != null) ...[
+            WorkCallout(
+              'Reabierto. Falta:\n${ticket.pendingReopenReason}',
+              highlight: true,
+            ),
+            const SizedBox(height: 8),
+          ],
+          WorkCallout(ticket.description, expanded: focused),
           if (ticket.requiredParts.isNotEmpty) ...[
             const SizedBox(height: 8),
             WorkCallout(

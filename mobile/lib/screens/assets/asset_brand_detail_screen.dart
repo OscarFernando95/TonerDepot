@@ -11,6 +11,8 @@ import '../../widgets/base_kit_brand_card.dart';
 import '../../widgets/base_kit_model_sheet.dart';
 import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
+import '../../widgets/app_feedback.dart';
+import '../common/placeholder_screen.dart';
 
 class AssetBrandDetailScreen extends StatelessWidget {
   const AssetBrandDetailScreen({
@@ -261,7 +263,7 @@ class _BrandDetailBody extends StatelessWidget {
             );
       if (context.mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error ?? 'Modelo guardado.')));
+            .showSnackBar(appResultSnackBar(error, 'Modelo guardado.'));
       }
     }
   }
@@ -274,16 +276,7 @@ class _BrandDetailBody extends StatelessWidget {
           return const Center(child: CircularProgressIndicator());
         }
         if (state.error != null && state.models.isEmpty) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                state.error!,
-                style: const TextStyle(color: AppColors.signalRed),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          );
+          return PlaceholderScreen.error(state.error!);
         }
         return ListView(
           padding: const EdgeInsets.all(16),

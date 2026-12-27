@@ -36,12 +36,19 @@ void main() {
     );
   });
 
-  test('instalación disponible abre Mi trabajo, donde viven las pendientes', () {
-    expect(
-      pushTargetPath({'type': 'installation', 'id': id, 'event': 'available'}),
-      '/my-work',
-    );
-  });
+  test(
+    'instalación disponible abre Mi trabajo, donde viven las pendientes',
+    () {
+      expect(
+        pushTargetPath({
+          'type': 'installation',
+          'id': id,
+          'event': 'available',
+        }),
+        '/my-work',
+      );
+    },
+  );
 
   test('un payload raro no navega a ninguna parte', () {
     expect(pushTargetPath({}), isNull);
@@ -78,7 +85,11 @@ void main() {
     );
     // Un id raro nunca llega a la ruta: se cae a la lista.
     expect(
-      pushTargetPath({'type': 'client-ticket', 'id': '../x', 'event': 'resolved'}),
+      pushTargetPath({
+        'type': 'client-ticket',
+        'id': '../x',
+        'event': 'resolved',
+      }),
       '/tickets',
     );
     expect(

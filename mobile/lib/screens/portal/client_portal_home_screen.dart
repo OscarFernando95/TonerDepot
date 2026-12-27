@@ -10,6 +10,7 @@ import '../../state/client_home_state.dart';
 import '../../theme/app_theme.dart';
 import '../tickets/ticket_create_sheet.dart';
 import 'client_home_cards.dart';
+import '../../widgets/app_feedback.dart';
 
 /// Ancho a partir del cual Tickets y Mantenimientos (y luego Instalaciones y Máquinas) van en fila.
 const double _wideBreakpoint = 600;
@@ -40,8 +41,9 @@ class _ClientHomeBody extends StatelessWidget {
     final created = await TicketCreateSheet.show(context);
     if (created != true) return;
     messenger.showSnackBar(
-      const SnackBar(
-        content: Text('Reportamos tu problema. Lo verás aquí en un momento.'),
+      appSnackBar(
+        'Reportamos tu problema. Lo verás aquí en un momento.',
+        type: AppMessageType.success,
       ),
     );
     state.load(silent: true);

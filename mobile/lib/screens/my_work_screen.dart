@@ -1,14 +1,15 @@
-import '../services/device_capture.dart';
-
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/maintenance_order.dart';
 import '../models/my_work_filters.dart';
+import '../models/status_labels.dart';
+import '../widgets/status_chip.dart';
 import '../state/my_work_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_gradient_border.dart';
+import '../widgets/checkin_sheet.dart';
 import '../widgets/checkout_sheet.dart';
 import '../widgets/clay_surface.dart';
 import '../widgets/installation_card.dart';
@@ -17,12 +18,19 @@ import '../widgets/maintenance_order_thread.dart';
 import '../widgets/maintenance_schedule_picker.dart';
 import '../widgets/order_card.dart';
 import '../widgets/ticket_card.dart';
+import '../models/service_ticket.dart';
+import '../models/pending_installation.dart';
+import '../widgets/app_feedback.dart';
+import '../widgets/view_mode_toggle.dart';
 
 /// Contenido de "/my-work" — sin Scaffold/AppBar propios, porque vive como
 /// el `child` de AppShell (ver screens/app_shell.dart), que provee AppBar,
 /// Drawer y logout comunes a todas las rutas.
 class MyWorkScreen extends StatefulWidget {
-  const MyWorkScreen({super.key});
+  const MyWorkScreen({super.key, this.focusId});
+
+  /// Trabajo que se quiere ver (viene del botón "Iniciar" del Inicio): sale de primero y resaltado.
+  final String? focusId;
 
   @override
   State<MyWorkScreen> createState() => _MyWorkScreenState();
@@ -38,43 +46,70 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
     _state = context.read<MyWorkState>();
   }
 
-  Future<void> _handleCheckIn(
-    Future<String?> Function() action,
-    String id,
-  ) async {
-    setState(() => _actingOnId = id);
-    final error = await action();
-    if (!mounted) return;
-    setState(() => _actingOnId = null);
-    if (error != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
-    } else {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Check-in registrado.')));
-    }
+  /// Todo check-in pasa por la misma hoja de confirmación; nada se registra por tocar la tarjeta.
+  Future<void> _openCheckIn({
+    required CheckInSubject subject,
+    required bool requiresPhoto,
+    required Future<String?> Function(XFile? photo) action,
+  }) async {
+    final done = await CheckInSheet.show(
+      context,
+      subject: subject,
+      requiresPhoto: requiresPhoto,
+      onSubmit: action,
+    );
+    if (done != true || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      appSnackBar('Check-in registrado.', type: AppMessageType.success),
+    );
   }
 
-  /// Tickets y órdenes: la foto "antes" es obligatoria, se toma con la cámara antes de llamar al check-in.
-  Future<void> _handleVisitCheckIn(
-    Future<String?> Function(XFile photo) action,
-    String id,
-  ) async {
-    final photo = await DeviceCapture.takePhoto();
-    if (photo == null) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Necesitas tomar la foto de la falla o del equipo para hacer check-in.',
-            ),
-          ),
-        );
-      }
-      return;
-    }
-    await _handleCheckIn(() => action(photo), id);
-  }
+  Future<void> _checkInTicket(ServiceTicket t) => _openCheckIn(
+    subject: CheckInSubject(
+      kind: 'Ticket',
+      title: t.assetModel == null
+          ? 'Equipo del cliente'
+          : '${t.assetBrandName} ${t.assetModel}',
+      serialNumber: t.assetSerialNumber,
+      clientName: t.clientName,
+      locationName: t.clientLocationName,
+      cityName: t.cityName,
+      area: t.assetArea,
+      detail: t.description,
+      reopenReason: t.reopenReason,
+    ),
+    requiresPhoto: !t.isRevisit,
+    action: (photo) => _state.checkInTicket(t, photo),
+  );
+
+  Future<void> _checkInOrder(MaintenanceOrder o) => _openCheckIn(
+    subject: CheckInSubject(
+      kind: 'Mantenimiento',
+      title: '${o.assetBrandName} ${o.assetModel}',
+      serialNumber: o.assetSerialNumber,
+      clientName: o.clientName ?? 'Sin cliente',
+      locationName: o.clientLocationName,
+      cityName: o.cityName,
+      area: o.assetArea,
+      detail: o.descriptionLines,
+    ),
+    requiresPhoto: true,
+    action: (photo) => _state.checkInOrder(o, photo!),
+  );
+
+  Future<void> _checkInInstallation(PendingInstallation i) => _openCheckIn(
+    subject: CheckInSubject(
+      kind: 'Instalación',
+      title: '${i.assetBrandName} ${i.model}',
+      serialNumber: i.serialNumber,
+      clientName: i.clientName,
+      locationName: i.clientLocationName,
+      cityName: i.cityName,
+      area: i.area,
+    ),
+    requiresPhoto: false,
+    action: (_) => _state.checkInInstallation(i),
+  );
 
   /// Confirma y cancela un mantenimiento que el técnico inició y todavía no empezó.
   Future<void> _handleCancelStarted(MaintenanceOrder order) async {
@@ -106,9 +141,8 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
     final error = await _state.cancelStartedMaintenance(order);
     if (!mounted) return;
     setState(() => _actingOnId = null);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(error ?? 'Mantenimiento cancelado.')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(appResultSnackBar(error, 'Mantenimiento cancelado.'));
   }
 
   /// Día y hora del mantenimiento: se elige en hora local y se manda como ISO UTC (ver MyWorkState.scheduleOrder).
@@ -120,9 +154,8 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
     if (chosen == null || !mounted) return;
     final error = await _state.scheduleOrder(order, chosen);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(error ?? 'Mantenimiento programado.')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(appResultSnackBar(error, 'Mantenimiento programado.'));
   }
 
   /// Con la visita en curso (EnProceso) el hilo queda de solo lectura para el técnico.
@@ -161,12 +194,11 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
     );
     if (done != true || !mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          resolved
-              ? 'Check-out registrado. Trabajo resuelto.'
-              : 'Check-out registrado.',
-        ),
+      appSnackBar(
+        resolved
+            ? 'Check-out registrado. Trabajo resuelto.'
+            : 'Check-out registrado.',
+        type: AppMessageType.success,
       ),
     );
     // La visita ya quedó cerrada; los avisos de stock son informativos.
@@ -207,141 +239,221 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<MyWorkState>(
-      builder: (context, state, _) {
-        if (state.loading && state.tickets.isEmpty && state.orders.isEmpty) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        return RefreshIndicator(
-          onRefresh: state.loadAll,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              if (state.error != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: ClaySurface(
-                    color: AppColors.signalRedWash,
-                    borderColor: AppColors.signalRed,
-                    padding: const EdgeInsets.all(12),
+    return ViewModeBuilder(
+      screen: 'my-work',
+      builder: (context, compact, toggle) => Consumer<MyWorkState>(
+        builder: (context, state, _) {
+          if (state.loading && state.tickets.isEmpty && state.orders.isEmpty) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final focus = widget.focusId;
+          final focusedTicket = state.checkInableTickets
+              .where((t) => t.id == focus)
+              .firstOrNull;
+          final focusedOrder = state.checkInableOrders
+              .where((o) => o.id == focus)
+              .firstOrNull;
+          final focusedInstallation = state.pendingInstallations
+              .where((i) => i.assetId == focus)
+              .firstOrNull;
+          // En vista de lista cada trabajo queda plegado; el seleccionado y la visita en curso van completos.
+          Widget entry({
+            required String id,
+            required Widget card,
+            required String title,
+            required String subtitle,
+            required Color accent,
+            required Widget trailing,
+            bool isActive = false,
+          }) {
+            if (!compact || id == focus) return card;
+            return ExpandableCompactRow(
+              key: ValueKey(id),
+              accent: accent,
+              title: title,
+              subtitle: subtitle,
+              trailing: trailing,
+              initiallyExpanded: isActive,
+              card: card,
+            );
+          }
+
+          Widget ticketEntry(ServiceTicket t, TicketCard card) => entry(
+            id: t.id,
+            card: card,
+            title: t.clientName,
+            subtitle: '${t.clientLocationName} · ${t.description}',
+            accent: StatusLabels.colorFor(t.status),
+            trailing: StatusChip(value: t.status),
+            isActive: card.isActive,
+          );
+          Widget ticketCard(ServiceTicket t) => ticketEntry(
+            t,
+            TicketCard(
+              ticket: t,
+              focused: t.id == focus,
+              canCheckIn: !state.isBusy,
+              isActive: state.activeTicket?.id == t.id,
+              checkingIn: _actingOnId == t.id,
+              onCheckIn: () => _checkInTicket(t),
+            ),
+          );
+          Widget orderCard(MaintenanceOrder o) => entry(
+            id: o.id,
+            title: '${o.assetBrandName} ${o.assetModel}',
+            subtitle: [
+              o.clientName,
+              o.clientLocationName,
+              'Serie ${o.assetSerialNumber}',
+            ].whereType<String>().join(' · '),
+            accent: StatusLabels.colorFor(o.status),
+            trailing: StatusChip(value: o.status),
+            isActive: state.activeOrder?.id == o.id,
+            card: OrderCard(
+              order: o,
+              canCheckIn: !state.isBusy,
+              isActive: state.activeOrder?.id == o.id,
+              checkingIn: _actingOnId == o.id,
+              onCheckIn: () => _checkInOrder(o),
+              onCancel: () => _handleCancelStarted(o),
+              onSchedule: () => _handleSchedule(o),
+              onOpenThread: () => _handleOpenThread(o),
+            ),
+          );
+          Widget installationCard(PendingInstallation i) => entry(
+            id: i.assetId,
+            title: '${i.assetBrandName} ${i.model}',
+            subtitle: '${i.clientName} · ${i.clientLocationName}',
+            accent: i.takenByAnotherTechnician
+                ? AppColors.signalAmber
+                : AppColors.signalBlueBright,
+            trailing: Text(
+              i.takenByAnotherTechnician ? 'Tomada' : 'Por instalar',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+            isActive: state.activeInstallation?.assetId == i.assetId,
+            card: InstallationCard(
+              installation: i,
+              canCheckIn: !state.isBusy,
+              isActive: state.activeInstallation?.assetId == i.assetId,
+              checkingIn: _actingOnId == i.assetId,
+              onCheckIn: () => _checkInInstallation(i),
+            ),
+          );
+          return RefreshIndicator(
+            onRefresh: state.loadAll,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (state.error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: ClaySurface(
+                      color: AppColors.signalRedWash,
+                      borderColor: AppColors.signalRed,
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        state.error!,
+                        style: const TextStyle(color: AppColors.signalRed),
+                      ),
+                    ),
+                  ),
+                if (state.isBusy)
+                  _ActiveVisitCard(
+                    state: state,
+                    onCheckOut: () => _handleCheckOut(state),
+                  ),
+                ViewModeBar(compact: compact, onPressed: toggle),
+                if (focusedTicket != null ||
+                    focusedOrder != null ||
+                    focusedInstallation != null) ...[
+                  const _SectionHeader(title: 'Trabajo seleccionado', count: 1),
+                  if (focusedTicket != null) ticketCard(focusedTicket),
+                  if (focusedOrder != null) orderCard(focusedOrder),
+                  if (focusedInstallation != null)
+                    installationCard(focusedInstallation),
+                ],
+                const SizedBox(height: 16),
+                _SectionHeader(
+                  title: 'Mis tickets',
+                  count: state.checkInableTickets.length,
+                ),
+                if (state.checkInableTickets.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(8),
                     child: Text(
-                      state.error!,
-                      style: const TextStyle(color: AppColors.signalRed),
+                      'No tienes tickets pendientes.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ...state.checkInableTickets
+                    .where((t) => t.id != focus)
+                    .map(ticketCard),
+                const SizedBox(height: 16),
+                _SectionHeader(
+                  title: 'Órdenes de mantenimiento',
+                  count: state.checkInableOrders.length,
+                ),
+                if (state.checkInableOrders.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: Text(
+                      'No tienes órdenes pendientes.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ...state.checkInableOrders
+                    .where((o) => o.id != focus)
+                    .map(orderCard),
+                const SizedBox(height: 16),
+                _SectionHeader(
+                  title: 'De mis máquinas',
+                  count: state.machineTickets.length,
+                ),
+                if (state.machineTickets.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: Text(
+                      'Tus máquinas no tienen tickets pendientes.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                // Solo lectura: son tickets de otro técnico o sin asignar, sin check-in.
+                ...state.machineTickets.map(
+                  (t) => ticketEntry(
+                    t,
+                    TicketCard(
+                      ticket: t,
+                      canCheckIn: false,
+                      isActive: false,
+                      checkingIn: false,
+                      onCheckIn: () {},
+                      assigneeLabel: ticketAssigneeLabel(t),
                     ),
                   ),
                 ),
-              if (state.isBusy)
-                _ActiveVisitCard(
-                  state: state,
-                  onCheckOut: () => _handleCheckOut(state),
+                const SizedBox(height: 16),
+                _SectionHeader(
+                  title: 'Instalaciones pendientes',
+                  count: state.pendingInstallations.length,
                 ),
-              const SizedBox(height: 16),
-              _SectionHeader(
-                title: 'Mis tickets',
-                count: state.checkInableTickets.length,
-              ),
-              if (state.checkInableTickets.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(8),
-                  child: Text(
-                    'No tienes tickets pendientes.',
-                    textAlign: TextAlign.center,
+                if (state.pendingInstallations.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: Text(
+                      'No hay instalaciones pendientes.',
+                      textAlign: TextAlign.center,
+                    ),
                   ),
-                ),
-              ...state.checkInableTickets.map(
-                (t) => TicketCard(
-                  ticket: t,
-                  canCheckIn: !state.isBusy,
-                  isActive: state.activeTicket?.id == t.id,
-                  checkingIn: _actingOnId == t.id,
-                  onCheckIn: () => _handleVisitCheckIn(
-                    (photo) => _state.checkInTicket(t, photo),
-                    t.id,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              _SectionHeader(
-                title: 'Órdenes de mantenimiento',
-                count: state.checkInableOrders.length,
-              ),
-              if (state.checkInableOrders.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(8),
-                  child: Text(
-                    'No tienes órdenes pendientes.',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ...state.checkInableOrders.map(
-                (o) => OrderCard(
-                  order: o,
-                  canCheckIn: !state.isBusy,
-                  isActive: state.activeOrder?.id == o.id,
-                  checkingIn: _actingOnId == o.id,
-                  onCheckIn: () => _handleVisitCheckIn(
-                    (photo) => _state.checkInOrder(o, photo),
-                    o.id,
-                  ),
-                  onCancel: () => _handleCancelStarted(o),
-                  onSchedule: () => _handleSchedule(o),
-                  onOpenThread: () => _handleOpenThread(o),
-                ),
-              ),
-              const SizedBox(height: 16),
-              _SectionHeader(
-                title: 'De mis máquinas',
-                count: state.machineTickets.length,
-              ),
-              if (state.machineTickets.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(8),
-                  child: Text(
-                    'Tus máquinas no tienen tickets pendientes.',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              // Solo lectura: son tickets de otro técnico o sin asignar, sin check-in.
-              ...state.machineTickets.map(
-                (t) => TicketCard(
-                  ticket: t,
-                  canCheckIn: false,
-                  isActive: false,
-                  checkingIn: false,
-                  onCheckIn: () {},
-                  assigneeLabel: ticketAssigneeLabel(t),
-                ),
-              ),
-              const SizedBox(height: 16),
-              _SectionHeader(
-                title: 'Instalaciones pendientes',
-                count: state.pendingInstallations.length,
-              ),
-              if (state.pendingInstallations.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(8),
-                  child: Text(
-                    'No hay instalaciones pendientes.',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ...state.pendingInstallations.map(
-                (i) => InstallationCard(
-                  installation: i,
-                  canCheckIn: !state.isBusy,
-                  isActive: state.activeInstallation?.assetId == i.assetId,
-                  checkingIn: _actingOnId == i.assetId,
-                  onCheckIn: () => _handleCheckIn(
-                    () => _state.checkInInstallation(i),
-                    i.assetId,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 32),
-            ],
-          ),
-        );
-      },
+                ...state.pendingInstallations
+                    .where((i) => i.assetId != focus)
+                    .map(installationCard),
+                const SizedBox(height: 32),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }

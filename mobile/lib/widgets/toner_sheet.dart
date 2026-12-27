@@ -326,7 +326,8 @@ class _TonerSheetState extends State<TonerSheet> {
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: 'Contador de la máquina *',
-                hintText: lastCounterText(widget.asset.lastMeterReading),
+                helperText: lastCounterText(widget.asset.lastMeterReading),
+                helperMaxLines: 2,
                 floatingLabelBehavior: FloatingLabelBehavior.always,
                 errorText: counterError(_counterController.text, _counterLimit),
               ),

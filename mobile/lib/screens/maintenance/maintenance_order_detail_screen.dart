@@ -20,6 +20,8 @@ import '../../widgets/maintenance_order_thread.dart';
 import '../../widgets/maintenance_schedule_picker.dart';
 import '../../widgets/machine_info_panel.dart';
 import '../../widgets/status_chip.dart';
+import '../../widgets/app_feedback.dart';
+import '../common/placeholder_screen.dart';
 
 /// Detalle de orden de mantenimiento — Coordinador/Administrador. Espejo de
 /// MaintenanceOrderDetailView.vue: asignar/completar/cancelar solo visibles
@@ -117,9 +119,8 @@ class _OrderDetailBody extends StatelessWidget {
             : reasonController.text.trim(),
       );
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error ?? 'Técnico asignado.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(appResultSnackBar(error, 'Técnico asignado.'));
       }
     }
   }
@@ -148,7 +149,8 @@ class _OrderDetailBody extends StatelessWidget {
                 onChanged: (_) => setDialogState(() {}),
                 decoration: InputDecoration(
                   labelText: 'Lectura de contador',
-                  hintText: lastCounterText(state.order?.lastMeterReading),
+                  helperText: lastCounterText(state.order?.lastMeterReading),
+                  helperMaxLines: 2,
                   errorText: counterError(
                     counterController.text,
                     state.order?.lastMeterReading,
@@ -200,9 +202,8 @@ class _OrderDetailBody extends StatelessWidget {
         readingDate,
       );
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error ?? 'Orden completada.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(appResultSnackBar(error, 'Orden completada.'));
       }
     }
   }
@@ -219,9 +220,8 @@ class _OrderDetailBody extends StatelessWidget {
     if (chosen == null || !context.mounted) return;
     final error = await state.schedule(chosen);
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error ?? 'Mantenimiento programado.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(appResultSnackBar(error, 'Mantenimiento programado.'));
     }
   }
 
@@ -266,7 +266,7 @@ class _OrderDetailBody extends StatelessWidget {
       final error = await state.cancel();
       if (context.mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error ?? 'Orden cancelada.')));
+            .showSnackBar(appResultSnackBar(error, 'Orden cancelada.'));
       }
     }
   }
@@ -279,16 +279,7 @@ class _OrderDetailBody extends StatelessWidget {
           return const Center(child: CircularProgressIndicator());
         }
         if (state.error != null && state.order == null) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                state.error!,
-                style: const TextStyle(color: AppColors.signalRed),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          );
+          return PlaceholderScreen.error(state.error!);
         }
         final order = state.order!;
         return RefreshIndicator(
@@ -344,7 +335,10 @@ class _OrderDetailBody extends StatelessWidget {
                     if (order.technicianName != null)
                       _InfoRow(label: 'Técnico', value: order.technicianName!),
                     if (order.description != null)
-                      _InfoRow(label: 'Descripción', value: order.description!),
+                      _InfoRow(
+                        label: 'Descripción',
+                        value: order.descriptionLines!,
+                      ),
                     if (order.isManual)
                       _InfoRow(
                         label: 'Origen',

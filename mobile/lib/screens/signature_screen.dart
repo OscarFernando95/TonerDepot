@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../widgets/signature_pad.dart';
+import '../widgets/work_card_frame.dart';
 
 /// Firma recogida: PNG más quién firmó y su cargo.
 class SignatureResult {
@@ -81,9 +82,9 @@ class _SignatureScreenState extends State<SignatureScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              const WorkCallout(
                 'Entrega el teléfono al cliente para que firme aquí',
-                style: TextStyle(color: AppColors.inkSecondary),
+                highlight: true,
               ),
               const SizedBox(height: 8),
               Row(
@@ -124,14 +125,33 @@ class _SignatureScreenState extends State<SignatureScreen> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.neutralSoft, width: 2),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: AppColors.signalBlue, width: 2),
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: SignaturePad(
-                      controller: _controller,
-                      onSize: (s) => _canvasSize = s,
+                    borderRadius: BorderRadius.circular(16),
+                    child: Stack(
+                      children: [
+                        // Guía detrás del trazo; desaparece al empezar a firmar y no sale en la imagen.
+                        ListenableBuilder(
+                          listenable: _controller,
+                          builder: (context, _) => _controller.strokes.isEmpty
+                              ? const Center(
+                                  child: Text(
+                                    'Firme aquí con el dedo',
+                                    style: TextStyle(
+                                      color: AppColors.neutral,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        SignaturePad(
+                          controller: _controller,
+                          onSize: (s) => _canvasSize = s,
+                        ),
+                      ],
                     ),
                   ),
                 ),

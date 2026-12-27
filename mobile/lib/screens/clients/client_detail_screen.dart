@@ -14,6 +14,8 @@ import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
 import '../../widgets/department_city_picker.dart';
 import '../../widgets/status_chip.dart';
+import '../../widgets/app_feedback.dart';
+import '../common/placeholder_screen.dart';
 
 class ClientDetailScreen extends StatelessWidget {
   const ClientDetailScreen({super.key, required this.clientId});
@@ -158,9 +160,8 @@ class _ClientDetailBody extends StatelessWidget {
         supportCoverage: supportCoverage,
       );
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error ?? 'Cliente actualizado.')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(appResultSnackBar(error, 'Cliente actualizado.'));
       }
     }
   }
@@ -331,10 +332,9 @@ class _ClientDetailBody extends StatelessWidget {
                         if (fix == null) {
                           if (dialogContext.mounted) {
                             ScaffoldMessenger.of(dialogContext).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'No se pudo obtener la ubicación. Revisa el permiso.',
-                                ),
+                              appSnackBar(
+                                'No se pudo obtener la ubicación. Revisa el permiso.',
+                                type: AppMessageType.error,
                               ),
                             );
                           }
@@ -409,7 +409,7 @@ class _ClientDetailBody extends StatelessWidget {
             );
       if (context.mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error ?? 'Sede guardada.')));
+            .showSnackBar(appResultSnackBar(error, 'Sede guardada.'));
       }
     }
   }
@@ -422,16 +422,7 @@ class _ClientDetailBody extends StatelessWidget {
           return const Center(child: CircularProgressIndicator());
         }
         if (state.error != null && state.client == null) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                state.error!,
-                style: const TextStyle(color: AppColors.signalRed),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          );
+          return PlaceholderScreen.error(state.error!);
         }
         final client = state.client!;
         return RefreshIndicator(

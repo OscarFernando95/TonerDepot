@@ -168,13 +168,20 @@ class MyWorkState extends ChangeNotifier {
 
   /// Tickets y órdenes exigen la foto "antes" (ya tomada por quien llama). Se sube primero, y su id viaja en el
   /// check-in junto con la ubicación (se registra y se alerta si falta o está lejos; nunca bloquea).
-  Future<String?> checkInTicket(ServiceTicket ticket, XFile photo) =>
+  /// `photo` es null solo en un ticket reabierto: ya tiene las fotos de la primera visita.
+  Future<String?> checkInTicket(ServiceTicket ticket, XFile? photo) =>
       _runAction(() async {
-        final (evidenceId, position) = await _uploadAndLocate(
-          photo,
-          'Antes',
-          ticketId: ticket.id,
-        );
+        String? evidenceId;
+        PositionFix? position;
+        if (photo == null) {
+          position = await DeviceCapture.currentPosition();
+        } else {
+          (evidenceId, position) = await _uploadAndLocate(
+            photo,
+            'Antes',
+            ticketId: ticket.id,
+          );
+        }
         return _technicianApi.checkIn(
           CheckInRequest(
             serviceTicketId: ticket.id,

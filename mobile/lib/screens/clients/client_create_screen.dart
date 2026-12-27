@@ -10,6 +10,8 @@ import '../../theme/app_theme.dart';
 import '../../utils/phone_input.dart';
 import '../../widgets/clay_surface.dart';
 import '../../widgets/department_city_picker.dart';
+import '../../widgets/app_feedback.dart';
+import '../common/placeholder_screen.dart';
 
 /// Crear cliente — el backend exige al menos una sede (locations no puede
 /// venir vacío, ver CreateClientRequestValidator), por eso el form arranca
@@ -144,10 +146,9 @@ class _ClientCreateScreenState extends State<ClientCreateScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              e is ApiException ? e.message : 'No se pudo crear el cliente.',
-            ),
+          appSnackBar(
+            e is ApiException ? e.message : 'No se pudo crear el cliente.',
+            type: AppMessageType.error,
           ),
         );
       }
@@ -163,12 +164,7 @@ class _ClientCreateScreenState extends State<ClientCreateScreen> {
       body: _loadingCities
           ? const Center(child: CircularProgressIndicator())
           : _loadError != null
-          ? Center(
-              child: Text(
-                _loadError!,
-                style: const TextStyle(color: AppColors.signalRed),
-              ),
-            )
+          ? PlaceholderScreen.error(_loadError!)
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [

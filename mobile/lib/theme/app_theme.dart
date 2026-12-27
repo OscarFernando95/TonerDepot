@@ -160,6 +160,15 @@ class AppTheme {
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(22)),
         ),
+        titleTextStyle: textTheme.titleLarge?.copyWith(
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+        ),
+        contentTextStyle: textTheme.bodyMedium?.copyWith(
+          color: AppColors.inkSecondary,
+          height: 1.45,
+        ),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       ),
       // Tema único para TODO calendario/selector de hora de la app — ningún
       // `showDatePicker`/`showTimePicker` pasa un `builder` propio (ver

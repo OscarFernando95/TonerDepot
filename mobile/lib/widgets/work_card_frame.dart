@@ -48,11 +48,19 @@ class WorkCardFrame extends StatelessWidget {
 
 /// Texto largo (descripción del problema o del mantenimiento) en un recuadro suave, para separarlo de los datos.
 class WorkCallout extends StatelessWidget {
-  const WorkCallout(this.text, {super.key, this.highlight = false});
+  const WorkCallout(
+    this.text, {
+    super.key,
+    this.highlight = false,
+    this.expanded = false,
+  });
   final String text;
 
   /// Aviso importante (p. ej. piezas obligatorias): fondo ámbar y sin recorte.
   final bool highlight;
+
+  /// Texto completo, sin recortar.
+  final bool expanded;
 
   @override
   Widget build(BuildContext context) {
@@ -67,8 +75,10 @@ class WorkCallout extends StatelessWidget {
       ),
       child: Text(
         text,
-        maxLines: highlight ? null : 4,
-        overflow: highlight ? TextOverflow.visible : TextOverflow.ellipsis,
+        maxLines: highlight || expanded ? null : 4,
+        overflow: highlight || expanded
+            ? TextOverflow.visible
+            : TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: 13,
           height: 1.35,
