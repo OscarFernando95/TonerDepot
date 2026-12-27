@@ -79,7 +79,7 @@ public class ServiceTicketsController : ControllerBase
     {
         await _statusValidator.ValidateAndThrowAsync(request, cancellationToken);
 
-        return Ok(await _ticketService.SetStatusAsync(id, request.Status, cancellationToken));
+        return Ok(await _ticketService.SetStatusAsync(id, request.Status, cancellationToken, request.Reason));
     }
 
     [HttpPut("{id:guid}/required-parts")]

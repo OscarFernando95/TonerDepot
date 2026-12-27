@@ -16,6 +16,7 @@ public class ServiceTicketConfiguration : IEntityTypeConfiguration<ServiceTicket
         builder.Property(t => t.Priority).HasConversion<string>().HasMaxLength(20);
         builder.Property(t => t.ExternalAssetBrand).HasMaxLength(100);
         builder.Property(t => t.ExternalAssetModel).HasMaxLength(150);
+        builder.Property(t => t.ReopenReason).HasMaxLength(500);
 
         // CODE_QUALITY_AUDIT.md hallazgo #11: los listados ordenan por CreatedAt DESC sin índice de
         // soporte; el dashboard filtra por Status y por ResolvedAt (este último acotado a las filas

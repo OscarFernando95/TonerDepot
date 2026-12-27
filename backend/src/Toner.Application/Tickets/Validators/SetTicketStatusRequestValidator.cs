@@ -8,6 +8,9 @@ public class SetTicketStatusRequestValidator : AbstractValidator<SetTicketStatus
 {
     public SetTicketStatusRequestValidator()
     {
+        RuleFor(x => x.Reason)
+            .MaximumLength(500).WithMessage("El motivo admite máximo 500 caracteres.");
+
         RuleFor(x => x.Status)
             .NotEmpty()
             .Must(s => Enum.TryParse<ServiceTicketStatus>(s, out _))
