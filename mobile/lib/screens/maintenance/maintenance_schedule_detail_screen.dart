@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+
+import '../../widgets/screen_title.dart';
+
+import '../../widgets/detail_kit.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -6,7 +11,6 @@ import '../../models/maintenance_schedule.dart';
 import '../../services/api_client.dart';
 import '../../state/maintenance_schedule_detail_state.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
 import '../../widgets/status_chip.dart';
 import '../../utils/date_only.dart';
@@ -42,7 +46,13 @@ class MaintenanceScheduleDetailScreen extends StatelessWidget {
           MaintenanceScheduleDetailState(ApiClient.instance, scheduleId)
             ..load(),
       child: Scaffold(
-        appBar: AppBar(title: const Text('Cronograma')),
+        appBar: AppBar(
+          title: const ScreenTitle(
+            icon: Icons.event_repeat_outlined,
+            title: 'Cronograma',
+            subtitle: 'Plan del equipo',
+          ),
+        ),
         body: const _Body(),
       ),
     );
@@ -110,95 +120,86 @@ class _Body extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          ClaySurface(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    // Insignia de cabecera — mismo ícono que
-                    // maintenance_schedules_list_screen.dart (llave inglesa),
-                    // color por urgencia del cronograma.
-                    ClayIconBadge(
-                      icon: Icons.build_outlined,
-                      color: _urgencyColor(schedule.urgency),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        '${schedule.assetBrandName} ${schedule.assetModel}',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                    StatusChip.urgency(schedule.urgency),
-                  ],
-                ),
-                Text(
-                  'Serie: ${schedule.assetSerialNumber}',
-                  style: const TextStyle(color: AppColors.inkSecondary),
-                ),
-                Text(
-                  schedule.clientName,
-                  style: const TextStyle(color: AppColors.inkSecondary),
-                ),
-                if (schedule.clientLocationName != null ||
-                    schedule.cityName != null)
-                  Text(
-                    [
-                      ?schedule.clientLocationName,
-                      ?schedule.cityName,
-                    ].join(' — '),
-                    style: const TextStyle(color: AppColors.inkSecondary),
+          HeroCard(
+            icon: Icons.event_repeat_outlined,
+            title: '${schedule.assetBrandName} ${schedule.assetModel}',
+            subtitle: 'Serie ${schedule.assetSerialNumber}',
+            accent: _urgencyColor(schedule.urgency),
+            chips: [
+              StatusChip.urgency(schedule.urgency),
+              StatusChip.activeState(schedule.isActive),
+            ],
+            body: [
+              StatRow(
+                tiles: [
+                  StatTile(
+                    icon: Icons.print_outlined,
+                    value: '${prints ?? '—'}',
+                    label: 'Impresiones que faltan',
+                    color: _urgencyColor(schedule.urgency),
                   ),
-                if (schedule.area != null)
-                  Text(
-                    'Área: ${schedule.area}',
-                    style: const TextStyle(color: AppColors.inkSecondary),
+                  StatTile(
+                    icon: Icons.calendar_today_outlined,
+                    value: '${days ?? '—'}',
+                    label: 'Días que faltan',
+                    color: _urgencyColor(schedule.urgency),
                   ),
-                const SizedBox(height: 12),
-                Text('Último contador: ${schedule.lastKnownCounter ?? '—'}'),
-                Text(
-                  'Último mantenimiento: ${_date(schedule.lastMaintenanceAt)}'
-                  '${schedule.lastMaintenanceCodes.isEmpty ? '' : ' (${schedule.lastMaintenanceCodes.join(', ')})'}',
-                ),
-                Text(
-                  'Próximo: ${schedule.nextMaintenanceAt == null ? 'por contador' : _date(schedule.nextMaintenanceAt)} / ${schedule.nextMaintenanceCounter}'
-                  '${schedule.nextMaintenanceCodes.isEmpty ? '' : ' (${schedule.nextMaintenanceCodes.join(', ')})'}',
-                ),
-                Text(
-                  'Faltante: ${[if (prints != null) '$prints impr.', if (days != null) '$days días'].join(' · ')}',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: schedule.isActive
-                      ? OutlinedButton(
-                          onPressed: state.busyWithAction
-                              ? null
-                              : () => _toggle(context, state, schedule),
-                          child: const Text('Pausar cronograma'),
-                        )
-                      : FilledButton(
-                          onPressed: state.busyWithAction
-                              ? null
-                              : () => _toggle(context, state, schedule),
-                          child: const Text('Activar cronograma'),
-                        ),
-                ),
-              ],
-            ),
+                  StatTile(
+                    icon: Icons.speed_outlined,
+                    value: '${schedule.lastKnownCounter ?? '—'}',
+                    label: 'Último contador',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              FactRow(
+                icon: Icons.business_outlined,
+                label: schedule.clientName,
+                value: [
+                  ?schedule.clientLocationName,
+                  ?schedule.cityName,
+                  ?schedule.area,
+                ].join(' — '),
+              ),
+              FactRow(
+                icon: Icons.task_alt,
+                label: 'Último mantenimiento',
+                value:
+                    '${_date(schedule.lastMaintenanceAt)}'
+                    '${schedule.lastMaintenanceCodes.isEmpty ? '' : ' (${schedule.lastMaintenanceCodes.join(', ')})'}',
+              ),
+              FactRow(
+                icon: Icons.upcoming_outlined,
+                label: 'Próximo',
+                value:
+                    '${schedule.nextMaintenanceAt == null ? 'por contador' : _date(schedule.nextMaintenanceAt)} / ${schedule.nextMaintenanceCounter}'
+                    '${schedule.nextMaintenanceCodes.isEmpty ? '' : ' (${schedule.nextMaintenanceCodes.join(', ')})'}',
+              ),
+            ],
+            actions: [
+              HeroAction(
+                icon: schedule.isActive
+                    ? Icons.pause_circle_outline
+                    : Icons.play_circle_outline,
+                label: schedule.isActive
+                    ? 'Pausar cronograma'
+                    : 'Activar cronograma',
+                primary: !schedule.isActive,
+                onTap: state.busyWithAction
+                    ? null
+                    : () => _toggle(context, state, schedule),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-          Text(
-            'Órdenes generadas',
-            style: Theme.of(context).textTheme.titleSmall,
+          SectionHeader(
+            icon: Icons.assignment_outlined,
+            title: 'Órdenes generadas',
+            count: state.orders.length,
           ),
-          const SizedBox(height: 8),
           if (state.orders.isEmpty)
-            const Text(
-              'Este cronograma todavía no generó órdenes.',
-              style: TextStyle(color: AppColors.inkSecondary),
+            const EmptyHint(
+              icon: Icons.assignment_outlined,
+              text: 'Este cronograma todavía no generó órdenes.',
             )
           else
             for (final order in state.orders)
@@ -206,10 +207,16 @@ class _Body extends StatelessWidget {
                 onTap: () => context.push('/maintenance-orders/${order.id}'),
                 child: Row(
                   children: [
+                    const Icon(Icons.event_outlined, size: 20),
+                    const SizedBox(width: 10),
                     Expanded(
-                      child: Text('Programada: ${_date(order.scheduledDate)}'),
+                      child: Text(
+                        _date(order.scheduledDate),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
                     StatusChip(value: order.status),
+                    const Icon(Icons.chevron_right),
                   ],
                 ),
               ),

@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../../widgets/screen_title.dart';
+
 import 'package:provider/provider.dart';
 
 import '../../models/assignment_history.dart';
@@ -39,7 +42,13 @@ class TicketDetailScreen extends StatelessWidget {
           TicketDetailState(ApiClient.instance, ticketId, isStaff: isStaff)
             ..load(),
       child: Scaffold(
-        appBar: AppBar(title: const Text('Ticket')),
+        appBar: AppBar(
+          title: const ScreenTitle(
+            icon: Icons.confirmation_number_outlined,
+            title: 'Ticket',
+            subtitle: 'Detalle y seguimiento',
+          ),
+        ),
         body: const _TicketDetailBody(),
       ),
     );

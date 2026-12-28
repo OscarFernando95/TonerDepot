@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../widgets/detail_kit.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -8,11 +11,10 @@ import '../../services/api_client.dart';
 import '../../state/part_requests_state.dart';
 import '../../state/technicians_state.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/clay_icon_badge.dart';
-import '../../widgets/clay_surface.dart';
 import '../../widgets/part_request_card.dart';
 import '../../utils/date_only.dart';
 import '../../widgets/status_chip.dart';
+import '../../widgets/record_card.dart';
 import '../common/placeholder_screen.dart';
 
 /// Espejo de TechniciansView.vue — gestión de zonas (cobertura geográfica), no CRUD
@@ -116,123 +118,88 @@ class _TechnicianItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClayCard(
-      onTap: () => context.push(
-        '/technicians/${technician.id}',
-        extra: technician.fullName,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return RecordCard(
+      showChevron: true,
+      onTap: () async {
+        await context.push(
+          '/technicians/${technician.id}',
+          extra: technician.fullName,
+        );
+        if (context.mounted) context.read<TechniciansState>().load();
+      },
+      icon: Icons.engineering_outlined,
+      accent: _statusColor,
+      title: technician.fullName,
+      subtitle: technician.timeOffUntil == null
+          ? null
+          : 'Fuera hasta ${formatDateTimeShort(technician.timeOffUntil!)}',
+      status: Wrap(
+        spacing: 8,
+        runSpacing: 8,
         children: [
-          Row(
-            children: [
-              ClayIconBadge(
-                icon: Icons.engineering_outlined,
-                color: _statusColor,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  technician.fullName,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
-                ),
-              ),
-              StatusChip.technicianStatus(technician.status),
-            ],
+          StatusChip.technicianStatus(technician.status),
+          StatusChip.availability(
+            technician.timeOffUntil != null
+                ? 'timeOff'
+                : (technician.isWorkingNow ? 'working' : 'offHours'),
           ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              StatusChip.availability(
-                technician.timeOffUntil != null
-                    ? 'timeOff'
-                    : (technician.isWorkingNow ? 'working' : 'offHours'),
-              ),
-              if (technician.timeOffUntil != null) ...[
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'hasta ${formatDateTimeShort(technician.timeOffUntil!)}',
-                    style: const TextStyle(
-                      color: AppColors.inkSecondary,
-                      fontSize: 12,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ],
+        ],
+      ),
+      lines: [
+        if (technician.phone != null) (Icons.phone_outlined, technician.phone!),
+        (
+          Icons.map_outlined,
+          technician.zoneNames.isEmpty
+              ? 'Sin zona'
+              : technician.zoneNames.join(', '),
+        ),
+        (
+          Icons.location_city_outlined,
+          technician.coverageCityNames.isEmpty
+              ? 'Sin municipios de cobertura'
+              : technician.coverageCityNames.join(', '),
+        ),
+      ],
+      footer: ActionBar(
+        actions: [
+          HeroAction(
+            icon: Icons.map_outlined,
+            label: 'Zonas y activos',
+            primary: true,
+            onTap: () async {
+              await context.push(
+                '/technicians/${technician.id}',
+                extra: technician.fullName,
+              );
+              if (context.mounted) context.read<TechniciansState>().load();
+            },
           ),
-          if (technician.phone != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              technician.phone!,
-              style: const TextStyle(color: AppColors.inkSecondary),
+          HeroAction(
+            icon: Icons.schedule,
+            label: 'Horario',
+            onTap: () => context.push(
+              '/technicians/${technician.id}/schedule',
+              extra: technician.fullName,
             ),
-          ],
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              const Icon(
-                Icons.map_outlined,
-                size: 16,
-                color: AppColors.signalBlue,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  technician.zoneNames.isEmpty
-                      ? 'Sin zona'
-                      : technician.zoneNames.join(', '),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-            ],
           ),
-          const SizedBox(height: 2),
-          Text(
-            technician.coverageCityNames.isEmpty
-                ? 'Sin municipios de cobertura'
-                : technician.coverageCityNames.join(', '),
-            style: const TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+          HeroAction(
+            icon: Icons.beach_access_outlined,
+            label: 'Fuera de la oficina',
+            onTap: () async {
+              await context.push(
+                '/technicians/${technician.id}/time-off',
+                extra: technician.fullName,
+              );
+              if (context.mounted) context.read<TechniciansState>().load();
+            },
           ),
-          const SizedBox(height: 4),
-          Wrap(
-            children: [
-              TextButton.icon(
-                onPressed: () => context.push(
-                  '/technicians/${technician.id}/schedule',
-                  extra: technician.fullName,
-                ),
-                icon: const Icon(Icons.schedule, size: 18),
-                label: const Text('Horario'),
-              ),
-              TextButton.icon(
-                onPressed: () async {
-                  await context.push(
-                    '/technicians/${technician.id}/time-off',
-                    extra: technician.fullName,
-                  );
-                  if (context.mounted) context.read<TechniciansState>().load();
-                },
-                icon: const Icon(Icons.beach_access_outlined, size: 18),
-                label: const Text('Fuera de la oficina'),
-              ),
-              TextButton.icon(
-                onPressed: () => context.push(
-                  '/technicians/${technician.id}/visits',
-                  extra: technician.fullName,
-                ),
-                icon: const Icon(Icons.pin_drop_outlined, size: 18),
-                label: const Text('Visitas'),
-              ),
-            ],
+          HeroAction(
+            icon: Icons.pin_drop_outlined,
+            label: 'Visitas',
+            onTap: () => context.push(
+              '/technicians/${technician.id}/visits',
+              extra: technician.fullName,
+            ),
           ),
         ],
       ),

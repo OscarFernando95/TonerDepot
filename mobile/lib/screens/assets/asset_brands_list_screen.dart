@@ -5,8 +5,7 @@ import 'package:provider/provider.dart';
 import '../../services/api_client.dart';
 import '../../state/asset_brands_state.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/clay_icon_badge.dart';
-import '../../widgets/clay_surface.dart';
+import '../../widgets/record_card.dart';
 import '../common/placeholder_screen.dart';
 import '../../widgets/app_feedback.dart';
 
@@ -91,33 +90,15 @@ class AssetBrandsListScreen extends StatelessWidget {
                     itemCount: state.brands.length,
                     itemBuilder: (context, index) {
                       final brand = state.brands[index];
-                      return ClayCard(
+                      return RecordCard(
                         onTap: () => context.push(
                           '/asset-brands/${brand.id}',
                           extra: brand.name,
                         ),
-                        child: Row(
-                          children: [
-                            const ClayIconBadge(
-                              icon: Icons.category_outlined,
-                              color: AppColors.signalBlue,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                brand.name,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 15,
-                                ),
-                              ),
-                            ),
-                            const Icon(
-                              Icons.chevron_right,
-                              color: AppColors.inkSecondary,
-                            ),
-                          ],
-                        ),
+                        icon: Icons.category_outlined,
+                        accent: AppColors.signalBlue,
+                        title: brand.name,
+                        subtitle: 'Toca para ver sus modelos y kits',
                       );
                     },
                   ),

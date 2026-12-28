@@ -9,6 +9,25 @@ class TechnicianVisit {
     required this.checkInDistanceMeters,
     required this.checkOutStatus,
     required this.checkOutDistanceMeters,
+    this.serviceTicketId,
+    this.maintenanceOrderId,
+    this.notes,
+    this.clientName,
+    this.clientLocationName,
+    this.clientLocationAddress,
+    this.cityName,
+    this.assetBrandName,
+    this.assetModel,
+    this.assetSerialNumber,
+    this.assetArea,
+    this.workDescription,
+    this.workStatus,
+    this.priority,
+    this.reportedByName,
+    this.counterValue,
+    this.signerName,
+    this.signerRole,
+    this.photoCount = 0,
   });
 
   final String id;
@@ -21,6 +40,43 @@ class TechnicianVisit {
   final double? checkInDistanceMeters;
   final String? checkOutStatus;
   final double? checkOutDistanceMeters;
+
+  final String? serviceTicketId;
+  final String? maintenanceOrderId;
+
+  /// Notas del técnico al cerrar.
+  final String? notes;
+  final String? clientName;
+  final String? clientLocationName;
+  final String? clientLocationAddress;
+  final String? cityName;
+  final String? assetBrandName;
+  final String? assetModel;
+  final String? assetSerialNumber;
+  final String? assetArea;
+  final String? workDescription;
+
+  /// Estado actual del ticket u orden.
+  final String? workStatus;
+  final String? priority;
+  final String? reportedByName;
+  final int? counterValue;
+  final String? signerName;
+  final String? signerRole;
+  final int photoCount;
+
+  /// "Ricoh MP 2555", o null si el equipo no está identificado.
+  String? get machine {
+    final text = [assetBrandName, assetModel].nonNulls.join(' ').trim();
+    return text.isEmpty ? null : text;
+  }
+
+  /// Ruta del ticket u orden atendido; null en una instalación.
+  String? get detailRoute => serviceTicketId != null
+      ? '/tickets/$serviceTicketId'
+      : maintenanceOrderId != null
+      ? '/maintenance-orders/$maintenanceOrderId'
+      : null;
 
   factory TechnicianVisit.fromJson(Map<String, dynamic> json) =>
       TechnicianVisit(
@@ -40,6 +96,25 @@ class TechnicianVisit {
         checkOutStatus: json['checkOutLocationStatus'] as String?,
         checkOutDistanceMeters: (json['checkOutDistanceMeters'] as num?)
             ?.toDouble(),
+        serviceTicketId: json['serviceTicketId'] as String?,
+        maintenanceOrderId: json['maintenanceOrderId'] as String?,
+        notes: json['notes'] as String?,
+        clientName: json['clientName'] as String?,
+        clientLocationName: json['clientLocationName'] as String?,
+        clientLocationAddress: json['clientLocationAddress'] as String?,
+        cityName: json['cityName'] as String?,
+        assetBrandName: json['assetBrandName'] as String?,
+        assetModel: json['assetModel'] as String?,
+        assetSerialNumber: json['assetSerialNumber'] as String?,
+        assetArea: json['assetArea'] as String?,
+        workDescription: json['workDescription'] as String?,
+        workStatus: json['workStatus'] as String?,
+        priority: json['priority'] as String?,
+        reportedByName: json['reportedByName'] as String?,
+        counterValue: (json['counterValue'] as num?)?.toInt(),
+        signerName: json['signerName'] as String?,
+        signerRole: json['signerRole'] as String?,
+        photoCount: json['photoCount'] as int? ?? 0,
       );
 }
 

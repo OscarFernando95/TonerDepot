@@ -36,48 +36,57 @@ class PlaceholderScreen extends StatelessWidget {
     final wash = isError
         ? AppColors.signalRedWash
         : (pending ? AppColors.signalAmberWash : AppColors.signalBlueWash);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
+    // Si el espacio no alcanza (pantallas bajas, teclado o muchos filtros encima) se desplaza en vez de desbordar.
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: ClaySurface(
-            radius: 24,
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: wash,
-                  ),
-                  child: Icon(
-                    icon ??
-                        (pending
-                            ? Icons.hourglass_top_outlined
-                            : Icons.inbox_outlined),
-                    size: 30,
-                    color: color,
-                  ),
+          constraints: BoxConstraints(
+            minHeight: constraints.hasBoundedHeight ? constraints.maxHeight : 0,
+          ),
+          child: Center(child: _card(context, pending, color, wash)),
+        ),
+      ),
+    );
+  }
+
+  Widget _card(BuildContext context, bool pending, Color color, Color wash) {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: ClaySurface(
+          radius: 24,
+          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: wash),
+                child: Icon(
+                  icon ??
+                      (pending
+                          ? Icons.hourglass_top_outlined
+                          : Icons.inbox_outlined),
+                  size: 30,
+                  color: color,
                 ),
-                const SizedBox(height: 20),
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  message,
-                  style: const TextStyle(color: AppColors.inkSecondary),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                title,
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                message,
+                style: const TextStyle(color: AppColors.inkSecondary),
+                textAlign: TextAlign.center,
+              ),
+            ],
           ),
         ),
       ),

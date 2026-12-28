@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../widgets/screen_title.dart';
+
 import '../theme/app_theme.dart';
 import '../widgets/signature_pad.dart';
 import '../widgets/work_card_frame.dart';
@@ -75,7 +77,13 @@ class _SignatureScreenState extends State<SignatureScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.claySurface,
-      appBar: AppBar(title: const Text('Firma del cliente')),
+      appBar: AppBar(
+        title: const ScreenTitle(
+          icon: Icons.draw_outlined,
+          title: 'Firma del cliente',
+          subtitle: 'Conformidad del servicio',
+        ),
+      ),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),

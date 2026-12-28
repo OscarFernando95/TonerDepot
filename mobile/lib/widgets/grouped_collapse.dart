@@ -15,7 +15,11 @@ class GroupedCollapseList<T> extends StatelessWidget {
     required this.itemBuilder,
     this.emptyMessage = 'Sin resultados.',
     this.padding = const EdgeInsets.fromLTRB(16, 4, 16, 16),
+    this.header,
   });
+
+  /// Contenido que se desplaza junto con los grupos (filtros de la pantalla).
+  final Widget? header;
 
   final List<CityGroup<T>> groups;
   final Widget Function(BuildContext context, T item) itemBuilder;
@@ -28,7 +32,7 @@ class GroupedCollapseList<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (groups.isEmpty) {
+    if (groups.isEmpty && header == null) {
       return Padding(
         padding: const EdgeInsets.all(24),
         child: Text(
@@ -38,11 +42,17 @@ class GroupedCollapseList<T> extends StatelessWidget {
         ),
       );
     }
+    final offset = header == null ? 0 : 1;
     return ListView.builder(
       padding: padding,
-      itemCount: groups.length,
-      itemBuilder: (context, index) =>
-          _CityTile<T>(group: groups[index], itemBuilder: itemBuilder),
+      physics: const AlwaysScrollableScrollPhysics(),
+      itemCount: groups.length + offset,
+      itemBuilder: (context, index) => index < offset
+          ? header!
+          : _CityTile<T>(
+              group: groups[index - offset],
+              itemBuilder: itemBuilder,
+            ),
     );
   }
 }

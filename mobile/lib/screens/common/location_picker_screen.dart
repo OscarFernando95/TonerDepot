@@ -1,5 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+
+import '../../widgets/screen_title.dart';
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -138,7 +141,13 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Elegir ubicación')),
+      appBar: AppBar(
+        title: const ScreenTitle(
+          icon: Icons.place_outlined,
+          title: 'Elegir ubicación',
+          subtitle: 'Toca el mapa',
+        ),
+      ),
       body: Stack(
         children: [
           FlutterMap(

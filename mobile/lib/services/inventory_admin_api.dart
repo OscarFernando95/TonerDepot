@@ -22,6 +22,7 @@ class InventoryAdminApi {
   Future<PagedResult<InventoryItem>> listItems({
     String? search,
     String? category,
+    String? modelId,
     bool activeOnly = false,
     int page = 1,
     int pageSize = 20,
@@ -31,6 +32,7 @@ class InventoryAdminApi {
       queryParameters: buildItemsQuery(
         search: search,
         category: category,
+        modelId: modelId,
         activeOnly: activeOnly,
         page: page,
         pageSize: pageSize,
@@ -91,6 +93,8 @@ class InventoryAdminApi {
 
   Future<PagedResult<StockRow>> listStock({
     String? locationId,
+    String? itemId,
+    String? modelId,
     String? category,
     bool onlyLow = false,
     int page = 1,
@@ -100,6 +104,8 @@ class InventoryAdminApi {
       '/inventory/stock',
       queryParameters: buildStockQuery(
         locationId: locationId,
+        itemId: itemId,
+        modelId: modelId,
         category: category,
         onlyLow: onlyLow,
         page: page,

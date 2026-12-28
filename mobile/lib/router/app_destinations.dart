@@ -196,7 +196,7 @@ final List<AppDestination> kAppDestinations = [
   AppDestination(
     name: 'maintenance-schedules',
     path: '/maintenance-schedules',
-    label: 'Programaciones',
+    label: 'Cronogramas',
     icon: Icons.event_repeat_outlined,
     roles: RoleNames.staffRoles,
     builder: (context, state) => const MaintenanceSchedulesListScreen(),

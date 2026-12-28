@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/screen_title.dart';
+
 import '../services/api_client.dart';
 import '../theme/app_theme.dart';
 import '../widgets/clay_surface.dart';
@@ -64,7 +66,13 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Servidor')),
+      appBar: AppBar(
+        title: const ScreenTitle(
+          icon: Icons.dns_outlined,
+          title: 'Servidor',
+          subtitle: 'Conexión de la app',
+        ),
+      ),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),

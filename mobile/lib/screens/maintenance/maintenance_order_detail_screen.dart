@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+
+import '../../widgets/screen_title.dart';
+
+import '../../widgets/detail_kit.dart';
+
 import 'package:provider/provider.dart';
 
 import '../../models/counter_rules.dart';
@@ -13,7 +18,6 @@ import '../../state/auth_state.dart';
 import '../../state/maintenance_order_detail_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/clay_date_field.dart';
-import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
 import '../../widgets/evidence_gallery.dart';
 import '../../widgets/maintenance_order_thread.dart';
@@ -43,7 +47,13 @@ class MaintenanceOrderDetailScreen extends StatelessWidget {
         isStaff: isStaff,
       )..load(),
       child: Scaffold(
-        appBar: AppBar(title: const Text('Orden de mantenimiento')),
+        appBar: AppBar(
+          title: const ScreenTitle(
+            icon: Icons.build_outlined,
+            title: 'Orden de mantenimiento',
+            subtitle: 'Detalle y seguimiento',
+          ),
+        ),
         body: const _OrderDetailBody(),
       ),
     );
@@ -287,202 +297,141 @@ class _OrderDetailBody extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              ClaySurface(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        // Insignia de cabecera — mismo ícono que
-                        // maintenance_orders_list_screen.dart (llave
-                        // inglesa), color por estado de la orden.
-                        ClayIconBadge(
-                          icon: Icons.build_outlined,
-                          color: StatusLabels.colorFor(order.status),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            '${order.assetBrandName} ${order.assetModel}',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                        StatusChip(value: order.status),
-                      ],
+              HeroCard(
+                icon: Icons.build_outlined,
+                title: '${order.assetBrandName} ${order.assetModel}',
+                subtitle: 'Serie ${order.assetSerialNumber}',
+                accent: StatusLabels.colorFor(order.status),
+                chips: [
+                  StatusChip(value: order.status),
+                  if (order.includesGeneral)
+                    const _IncludeChip(label: 'Mantenimiento general'),
+                  if (order.includesUnits)
+                    const _IncludeChip(label: 'Unidades'),
+                  if (order.includesConsumables)
+                    const _IncludeChip(label: 'Insumos'),
+                ],
+                body: [
+                  MachineInfoPanel(
+                    clientName: order.clientName,
+                    locationName: order.clientLocationName,
+                    cityName: order.cityName,
+                    area: order.assetArea,
+                    lastMeterReading: order.lastMeterReading,
+                  ),
+                  const SizedBox(height: 8),
+                  FactRow(
+                    icon: Icons.event_outlined,
+                    label: 'Fecha objetivo',
+                    value: order.scheduledDate.split('T').first,
+                  ),
+                  FactRow(
+                    icon: Icons.schedule,
+                    label: 'Visita',
+                    value: plannedLabelForStaff(order),
+                  ),
+                  if (order.technicianName != null)
+                    FactRow(
+                      icon: Icons.engineering_outlined,
+                      label: 'Técnico',
+                      value: order.technicianName!,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Serie: ${order.assetSerialNumber}',
-                      style: const TextStyle(color: AppColors.inkSecondary),
+                  if (order.completedAt != null)
+                    FactRow(
+                      icon: Icons.task_alt,
+                      label: 'Completada',
+                      value: order.completedAt!.split('T').first,
                     ),
-                    const SizedBox(height: 12),
-                    MachineInfoPanel(
-                      clientName: order.clientName,
-                      locationName: order.clientLocationName,
-                      cityName: order.cityName,
-                      area: order.assetArea,
-                      lastMeterReading: order.lastMeterReading,
-                    ),
-                    const SizedBox(height: 12),
-                    _InfoRow(
-                      label: 'Fecha objetivo',
-                      value: order.scheduledDate.split('T').first,
-                    ),
-                    _InfoRow(
-                      label: 'Visita',
-                      value: plannedLabelForStaff(order),
-                    ),
-                    if (order.technicianName != null)
-                      _InfoRow(label: 'Técnico', value: order.technicianName!),
-                    if (order.description != null)
-                      _InfoRow(
-                        label: 'Descripción',
-                        value: order.descriptionLines!,
-                      ),
-                    if (order.isManual)
-                      _InfoRow(
-                        label: 'Origen',
-                        value: order.reason != null
-                            ? 'Pedida a demanda — ${order.reason}'
-                            : 'Pedida a demanda',
-                      ),
-                    if (order.completedAt != null)
-                      _InfoRow(
-                        label: 'Completada',
-                        value: order.completedAt!.split('T').first,
-                      ),
+                  if (order.description != null) ...[
                     const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        if (order.includesGeneral)
-                          const _IncludeChip(label: 'Mantenimiento general'),
-                        if (order.includesUnits)
-                          const _IncludeChip(label: 'Unidades'),
-                        if (order.includesConsumables)
-                          const _IncludeChip(label: 'Insumos'),
-                      ],
+                    NoteBox(icon: Icons.notes, text: order.descriptionLines!),
+                  ],
+                  if (order.isManual) ...[
+                    const SizedBox(height: 8),
+                    NoteBox(
+                      icon: Icons.pan_tool_alt_outlined,
+                      color: AppColors.signalAmber,
+                      text: order.reason != null
+                          ? 'Pedida a demanda — ${order.reason}'
+                          : 'Pedida a demanda',
                     ),
                   ],
-                ),
-              ),
-              if (order.resolutionNotes != null) ...[
-                const SizedBox(height: 16),
-                ClaySurface(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Notas del técnico',
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(order.resolutionNotes!),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  if (!state.isStaff && order.canScheduleByTechnician) ...[
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: state.busyWithAction
-                            ? null
-                            : () => _handleSchedule(context, state, order),
-                        icon: const Icon(Icons.event_outlined, size: 18),
-                        label: Text(scheduleButtonLabel(order)),
-                      ),
+                ],
+                actions: [
+                  if (!state.isStaff && order.canScheduleByTechnician)
+                    HeroAction(
+                      icon: Icons.event_outlined,
+                      label: scheduleButtonLabel(order),
+                      primary: true,
+                      onTap: state.busyWithAction
+                          ? null
+                          : () => _handleSchedule(context, state, order),
                     ),
-                    const SizedBox(width: 8),
+                  if (state.isStaff && order.canManage) ...[
+                    HeroAction(
+                      icon: Icons.person_add_alt,
+                      label: 'Asignar',
+                      primary: true,
+                      onTap: state.busyWithAction
+                          ? null
+                          : () => _showAssignDialog(context, state),
+                    ),
+                    HeroAction(
+                      icon: Icons.check_circle_outline,
+                      label: 'Completar',
+                      onTap: state.busyWithAction
+                          ? null
+                          : () => _showCompleteDialog(context, state),
+                    ),
                   ],
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => _openThread(context, order),
-                      icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                      label: Text(commentsButtonLabel(order.commentCount)),
-                    ),
+                  HeroAction(
+                    icon: Icons.chat_bubble_outline,
+                    label: commentsButtonLabel(order.commentCount),
+                    onTap: () => _openThread(context, order),
                   ),
+                  if (state.isStaff && order.canManage)
+                    HeroAction(
+                      icon: Icons.cancel_outlined,
+                      label: 'Cancelar orden',
+                      danger: true,
+                      onTap: state.busyWithAction
+                          ? null
+                          : () => _showCancelConfirm(context, state),
+                    ),
                 ],
               ),
-              if (state.isStaff && order.canManage) ...[
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: state.busyWithAction
-                            ? null
-                            : () => _showAssignDialog(context, state),
-                        icon: const Icon(Icons.person_add_alt, size: 18),
-                        label: const Text('Asignar'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: state.busyWithAction
-                            ? null
-                            : () => _showCompleteDialog(context, state),
-                        icon: const Icon(Icons.check_circle_outline, size: 18),
-                        label: const Text('Completar'),
-                      ),
-                    ),
-                  ],
+              if (order.resolutionNotes != null) ...[
+                const SectionHeader(
+                  icon: Icons.sticky_note_2_outlined,
+                  title: 'Notas del técnico',
                 ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: state.busyWithAction
-                        ? null
-                        : () => _showCancelConfirm(context, state),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.signalRed,
-                      side: const BorderSide(color: AppColors.signalRed),
-                    ),
-                    icon: const Icon(Icons.cancel_outlined, size: 18),
-                    label: const Text('Cancelar orden'),
-                  ),
-                ),
+                ClaySurface(child: Text(order.resolutionNotes!)),
               ],
-              const SizedBox(height: 16),
-              ClaySurface(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Evidencia fotográfica',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 8),
-                    EvidenceGallery(orderId: order.id),
-                  ],
-                ),
+              const SectionHeader(
+                icon: Icons.photo_library_outlined,
+                title: 'Evidencia fotográfica',
               ),
+              ClaySurface(child: EvidenceGallery(orderId: order.id)),
               if (state.isStaff) ...[
-                const SizedBox(height: 16),
-                ClaySurface(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Historial de asignación',
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: 8),
-                      if (state.assignmentHistory.isEmpty)
-                        const Text(
-                          'Sin asignaciones registradas.',
-                          style: TextStyle(color: AppColors.inkSecondary),
-                        )
-                      else
+                SectionHeader(
+                  icon: Icons.history,
+                  title: 'Historial de asignación',
+                  count: state.assignmentHistory.length,
+                ),
+                if (state.assignmentHistory.isEmpty)
+                  const EmptyHint(
+                    icon: Icons.person_off_outlined,
+                    text: 'Sin asignaciones registradas.',
+                  )
+                else
+                  ClaySurface(
+                    child: Column(
+                      children: [
                         for (final entry in state.assignmentHistory)
                           _AssignmentHistoryRow(entry: entry),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
               ],
             ],
           ),
@@ -556,33 +505,6 @@ class _AssignmentHistoryRow extends StatelessWidget {
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 110,
-            child: Text(
-              label,
-              style: const TextStyle(color: AppColors.inkSecondary),
-            ),
-          ),
-          Expanded(child: Text(value)),
         ],
       ),
     );

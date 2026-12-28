@@ -81,16 +81,19 @@ class CompatibilityModel {
     required this.id,
     required this.name,
     required this.brandName,
+    this.brandId = '',
   });
 
   final String id;
   final String name;
+  final String brandId;
   final String brandName;
 
   factory CompatibilityModel.fromJson(Map<String, dynamic> json) =>
       CompatibilityModel(
         id: json['id'] as String,
         name: json['name'] as String? ?? '',
+        brandId: json['brandId'] as String? ?? '',
         brandName: json['brandName'] as String? ?? '',
       );
 }
@@ -470,12 +473,16 @@ class MainLocationDraft {
 /// Query de GET /inventory/stock. Omite los filtros vacíos (igual que la web: `|| undefined`).
 Map<String, dynamic> buildStockQuery({
   String? locationId,
+  String? itemId,
+  String? modelId,
   String? category,
   bool onlyLow = false,
   int page = 1,
   int pageSize = 20,
 }) => {
   if (locationId != null && locationId.isNotEmpty) 'locationId': locationId,
+  if (itemId != null && itemId.isNotEmpty) 'itemId': itemId,
+  if (modelId != null && modelId.isNotEmpty) 'modelId': modelId,
   if (category != null && category.isNotEmpty) 'category': category,
   if (onlyLow) 'onlyLow': true,
   'page': page,
@@ -486,6 +493,7 @@ Map<String, dynamic> buildStockQuery({
 Map<String, dynamic> buildItemsQuery({
   String? search,
   String? category,
+  String? modelId,
   bool activeOnly = false,
   int page = 1,
   int pageSize = 20,
@@ -494,6 +502,7 @@ Map<String, dynamic> buildItemsQuery({
   return {
     if (trimmed != null && trimmed.isNotEmpty) 'search': trimmed,
     if (category != null && category.isNotEmpty) 'category': category,
+    if (modelId != null && modelId.isNotEmpty) 'modelId': modelId,
     if (activeOnly) 'activeOnly': true,
     'page': page,
     'pageSize': pageSize,

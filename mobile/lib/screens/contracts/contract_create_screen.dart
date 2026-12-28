@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+
+import '../../widgets/screen_title.dart';
+
+import '../../widgets/detail_kit.dart';
+
 import 'package:go_router/go_router.dart';
 
 import '../../models/client.dart';
@@ -128,7 +133,13 @@ class _ContractCreateScreenState extends State<ContractCreateScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Nuevo contrato')),
+      appBar: AppBar(
+        title: const ScreenTitle(
+          icon: Icons.post_add_outlined,
+          title: 'Nuevo contrato',
+          subtitle: 'Cliente y condiciones',
+        ),
+      ),
       body: _loadingClients
           ? const Center(child: CircularProgressIndicator())
           : _loadError != null
@@ -136,86 +147,98 @@ class _ContractCreateScreenState extends State<ContractCreateScreen> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _clientId,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Cliente *',
-                        ),
-                        items: [
-                          for (final c in _clients)
-                            DropdownMenuItem(
-                              value: c.id,
-                              child: Text(
-                                c.name,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                FormSection(
+                  icon: Icons.event_outlined,
+                  title: 'Cliente y vigencia',
+                  fields: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _clientId,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Cliente *',
                             ),
-                        ],
-                        onChanged: (value) => setState(() => _clientId = value),
-                      ),
+                            items: [
+                              for (final c in _clients)
+                                DropdownMenuItem(
+                                  value: c.id,
+                                  child: Text(
+                                    c.name,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                            onChanged: (value) =>
+                                setState(() => _clientId = value),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: IconButton.outlined(
+                            onPressed: _createClient,
+                            icon: const Icon(Icons.add),
+                            tooltip: 'Crear cliente',
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: IconButton.outlined(
-                        onPressed: _createClient,
-                        icon: const Icon(Icons.add),
-                        tooltip: 'Crear cliente',
-                      ),
+                    const SizedBox(height: 12),
+                    ClayDateField(
+                      label: 'Fecha de inicio',
+                      value: formatDateOnly(_startDate),
+                      onTap: _pickStartDate,
+                    ),
+                    const SizedBox(height: 12),
+                    ClayDateField(
+                      label: 'Fecha de fin (opcional)',
+                      value: _endDate == null
+                          ? 'Sin definir'
+                          : formatDateOnly(_endDate!),
+                      trailing: _endDate == null
+                          ? const Icon(Icons.calendar_today_outlined, size: 18)
+                          : IconButton(
+                              icon: const Icon(Icons.clear, size: 18),
+                              onPressed: () => setState(() => _endDate = null),
+                            ),
+                      onTap: _pickEndDate,
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                ClayDateField(
-                  label: 'Fecha de inicio',
-                  value: formatDateOnly(_startDate),
-                  onTap: _pickStartDate,
-                ),
-                const SizedBox(height: 12),
-                ClayDateField(
-                  label: 'Fecha de fin (opcional)',
-                  value: _endDate == null
-                      ? 'Sin definir'
-                      : formatDateOnly(_endDate!),
-                  trailing: _endDate == null
-                      ? const Icon(Icons.calendar_today_outlined, size: 18)
-                      : IconButton(
-                          icon: const Icon(Icons.clear, size: 18),
-                          onPressed: () => setState(() => _endDate = null),
-                        ),
-                  onTap: _pickEndDate,
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _printsController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Impresiones incluidas / mes (opcional)',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _priceController,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Precio por página extra (opcional)',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _notesController,
-                  minLines: 2,
-                  maxLines: 4,
-                  decoration: const InputDecoration(
-                    labelText: 'Notas (opcional)',
-                  ),
+                FormSection(
+                  icon: Icons.sell_outlined,
+                  title: 'Condiciones (opcional)',
+                  fields: [
+                    TextField(
+                      controller: _printsController,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Impresiones incluidas / mes (opcional)',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _priceController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Precio por página extra (opcional)',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _notesController,
+                      minLines: 2,
+                      maxLines: 4,
+                      decoration: const InputDecoration(
+                        labelText: 'Notas (opcional)',
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 24),
                 SizedBox(

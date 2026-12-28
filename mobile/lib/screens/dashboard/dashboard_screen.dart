@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../widgets/detail_kit.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -45,7 +48,11 @@ class _DashboardBody extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text('Indicadores', style: Theme.of(context).textTheme.titleLarge),
+          HeroCard(
+            icon: Icons.insights_outlined,
+            title: 'Indicadores',
+            subtitle: 'Operación de los últimos ${state.periodDays} días',
+          ),
           const SizedBox(height: 12),
           ClaySegmentedControl<int>(
             selected: state.periodDays,
@@ -64,13 +71,10 @@ class _DashboardBody extends StatelessWidget {
               ),
             ),
           if (state.error != null && summary == null)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                state.error!,
-                style: const TextStyle(color: AppColors.signalRed),
-                textAlign: TextAlign.center,
-              ),
+            NoteBox(
+              icon: Icons.error_outline,
+              color: AppColors.signalRed,
+              text: state.error!,
             ),
           if (summary != null) ..._buildContent(context, summary),
         ],
@@ -147,23 +151,21 @@ class _DashboardBody extends StatelessWidget {
           ),
         ],
       ),
-      const SizedBox(height: 20),
-      Text(
-        'Tickets abiertos / sin asignar por ciudad',
-        style: Theme.of(context).textTheme.titleSmall,
+      const SectionHeader(
+        icon: Icons.location_city_outlined,
+        title: 'Tickets por ciudad',
       ),
-      const SizedBox(height: 8),
       if (summary.ticketsByCity.isEmpty)
-        const _EmptyRow(message: 'Sin tickets pendientes.')
+        const EmptyHint(icon: Icons.task_alt, text: 'Sin tickets pendientes.')
       else
         ClaySurface(
-          padding: EdgeInsets.zero,
+          padding: const EdgeInsets.symmetric(vertical: 6),
           child: Column(
             children: [
               for (final city in summary.ticketsByCity)
                 _DataRow(
                   title: city.cityName,
-                  dotColor: city.unassignedCount > 0
+                  color: city.unassignedCount > 0
                       ? AppColors.signalRed
                       : city.openCount > 0
                       ? AppColors.signalAmber
@@ -174,39 +176,48 @@ class _DashboardBody extends StatelessWidget {
             ],
           ),
         ),
-      const SizedBox(height: 20),
-      Text(
-        'Utilización de técnicos (base ${summary.periodDays} días x 8h/día)',
-        style: Theme.of(context).textTheme.titleSmall,
+      SectionHeader(
+        icon: Icons.engineering_outlined,
+        title: 'Utilización de técnicos',
       ),
-      const SizedBox(height: 8),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(
+          'Sobre una base de ${summary.periodDays} días x 8 h por día.',
+          style: const TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+        ),
+      ),
       if (summary.technicianUtilization.isEmpty)
-        const _EmptyRow(message: 'Sin registros de tiempo.')
+        const EmptyHint(
+          icon: Icons.hourglass_empty,
+          text: 'Sin registros de tiempo.',
+        )
       else
         ClaySurface(
-          padding: EdgeInsets.zero,
+          padding: const EdgeInsets.symmetric(vertical: 6),
           child: Column(
             children: [
               for (final tech in summary.technicianUtilization)
                 _DataRow(
                   title: tech.technicianName,
-                  dotColor: tech.utilizationPercentage >= 90
+                  color: tech.utilizationPercentage >= 90
                       ? AppColors.signalRed
                       : tech.utilizationPercentage >= 70
                       ? AppColors.signalAmber
                       : AppColors.signalBlue,
+                  progress: (tech.utilizationPercentage / 100)
+                      .clamp(0.0, 1.0)
+                      .toDouble(),
                   trailing:
                       '${tech.hoursLogged.toStringAsFixed(1)} h · ${tech.utilizationPercentage.toStringAsFixed(0)}%',
                 ),
             ],
           ),
         ),
-      const SizedBox(height: 20),
-      Text(
-        'Cumplimiento de SLA por prioridad',
-        style: Theme.of(context).textTheme.titleSmall,
+      const SectionHeader(
+        icon: Icons.verified_outlined,
+        title: 'SLA por prioridad',
       ),
-      const SizedBox(height: 8),
       ClaySurface(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -239,28 +250,39 @@ class _KpiCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClaySurface(
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          ClayIconBadge(icon: icon, color: color, size: 28, iconSize: 14),
-          const SizedBox(height: 8),
-          Text(
-            label.toUpperCase(),
-            style: const TextStyle(
-              color: AppColors.inkSecondary,
-              fontSize: 11,
-              letterSpacing: 0.5,
+          Row(
+            children: [
+              ClayIconBadge(icon: icon, color: color),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  style: const TextStyle(
+                    color: AppColors.inkSecondary,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                    height: 1.2,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w800,
+              ).merge(AppTextStyles.tabularNumber),
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            style: Theme.of(context).textTheme.headlineSmall
-                ?.copyWith(fontWeight: FontWeight.bold)
-                .merge(AppTextStyles.tabularNumber),
-          ),
-          const SizedBox(height: 2),
           Text(
             sub,
             style: const TextStyle(color: AppColors.inkSecondary, fontSize: 11),
@@ -274,39 +296,57 @@ class _KpiCard extends StatelessWidget {
 class _DataRow extends StatelessWidget {
   const _DataRow({
     required this.title,
-    required this.dotColor,
+    required this.color,
     required this.trailing,
+    this.progress,
   });
 
   final String title;
-  final Color dotColor;
+  final Color color;
   final String trailing;
+  final double? progress;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Column(
         children: [
-          Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+          Row(
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              Text(
+                trailing,
+                style: const TextStyle(
+                  color: AppColors.inkSecondary,
+                  fontSize: 12,
+                ).merge(AppTextStyles.tabularNumber),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+          if (progress != null) ...[
+            const SizedBox(height: 7),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 6,
+                color: color,
+                backgroundColor: AppColors.neutralSoft,
+              ),
             ),
-          ),
-          Text(
-            trailing,
-            style: const TextStyle(
-              color: AppColors.inkSecondary,
-              fontSize: 12,
-            ).merge(AppTextStyles.tabularNumber),
-          ),
+          ],
         ],
       ),
     );
@@ -375,22 +415,6 @@ class _SlaPriorityRow extends StatelessWidget {
             style: const TextStyle(color: AppColors.inkSecondary, fontSize: 11),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _EmptyRow extends StatelessWidget {
-  const _EmptyRow({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClaySurface(
-      child: Text(
-        message,
-        style: const TextStyle(color: AppColors.inkSecondary),
       ),
     );
   }

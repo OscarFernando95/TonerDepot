@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../widgets/screen_title.dart';
+
 import 'package:provider/provider.dart';
 
 import '../state/auth_state.dart';
@@ -82,7 +85,10 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     final auth = context.watch<AuthState>();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Cambiar contraseña'),
+        title: const ScreenTitle(
+          icon: Icons.key_outlined,
+          title: 'Cambiar contraseña',
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),

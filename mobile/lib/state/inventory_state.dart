@@ -135,6 +135,7 @@ class InventoryState extends ChangeNotifier {
     try {
       final result = await _api.listStock(
         locationId: stockLocationId,
+        modelId: stockModelId,
         category: stockCategory,
         onlyLow: stockOnlyLow,
         page: page,
@@ -228,6 +229,60 @@ class InventoryState extends ChangeNotifier {
     }
   }
 
+  // ── Filtro por modelo de equipo ───────────────────────────────────────────────────────────────
+  List<CompatibilityModel> models = [];
+  String? modelsError;
+  String? stockBrandId;
+  String? stockModelId;
+  String? itemBrandId;
+  String? itemModelId;
+
+  Future<void> loadModels() async {
+    try {
+      models = await _api.listCompatibilityModels();
+      modelsError = null;
+    } catch (e, st) {
+      debugPrint('InventoryState.loadModels failed: $e\n$st');
+      modelsError = 'No se pudieron cargar los modelos.';
+    }
+    notifyListeners();
+  }
+
+  /// Elegir la marca solo acota la lista de modelos; recarga únicamente si había un modelo aplicado.
+  void setStockBrand(String? brandId) {
+    stockBrandId = brandId;
+    if (stockModelId != null) {
+      setStockModel(null);
+    } else {
+      notifyListeners();
+    }
+  }
+
+  void setStockModel(String? modelId) {
+    stockModelId = modelId;
+    loadStock();
+  }
+
+  void setItemBrand(String? brandId) {
+    itemBrandId = brandId;
+    if (itemModelId != null) {
+      setItemModel(null);
+    } else {
+      notifyListeners();
+    }
+  }
+
+  void setItemModel(String? modelId) {
+    itemModelId = modelId;
+    loadItems();
+  }
+
+  /// Saldo actual de un ítem por ubicación (vista previa de las operaciones). Una ubicación ausente tiene saldo 0.
+  Future<Map<String, int>> balancesOf(String itemId) async {
+    final result = await _api.listStock(itemId: itemId, pageSize: maxPageSize);
+    return {for (final r in result.items) r.locationId: r.quantity};
+  }
+
   // ── Catálogo ──────────────────────────────────────────────────────────────────────────────────
   List<InventoryItem> items = [];
   bool itemsLoading = false;
@@ -268,6 +323,7 @@ class InventoryState extends ChangeNotifier {
       final result = await _api.listItems(
         search: itemSearch,
         category: itemCategory,
+        modelId: itemModelId,
         page: page,
         pageSize: size,
       );
@@ -307,7 +363,12 @@ class InventoryState extends ChangeNotifier {
   // ── Carga conjunta ────────────────────────────────────────────────────────────────────────────
   Future<void> loadAll() async {
     await loadLocations();
-    await Future.wait([loadStock(), loadMovements(), loadItems()]);
+    await Future.wait([
+      loadModels(),
+      loadStock(),
+      loadMovements(),
+      loadItems(),
+    ]);
   }
 
   Future<void> refreshSilently() async {

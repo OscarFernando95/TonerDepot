@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../widgets/detail_kit.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -560,11 +563,14 @@ class _MeterReadingsScreenState extends State<MeterReadingsScreen> {
     }
     final filtered = state.filtered;
     if (filtered.isEmpty) {
-      return Center(
-        child: Text(
-          'No hay equipos que coincidan con los filtros.',
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.inkSecondary),
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: EmptyHint(
+            icon: Icons.filter_alt_off_outlined,
+            text: 'No hay equipos que coincidan con los filtros.',
+          ),
         ),
       );
     }

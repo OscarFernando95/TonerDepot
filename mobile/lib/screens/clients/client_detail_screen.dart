@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+
+import '../../widgets/screen_title.dart';
+
+import '../../widgets/detail_kit.dart';
+
 import 'package:provider/provider.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -10,7 +15,6 @@ import '../../services/device_capture.dart';
 import '../../state/client_detail_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/phone_input.dart';
-import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
 import '../../widgets/department_city_picker.dart';
 import '../../widgets/status_chip.dart';
@@ -27,7 +31,13 @@ class ClientDetailScreen extends StatelessWidget {
     return ChangeNotifierProvider(
       create: (_) => ClientDetailState(ApiClient.instance, clientId)..load(),
       child: Scaffold(
-        appBar: AppBar(title: const Text('Cliente')),
+        appBar: AppBar(
+          title: const ScreenTitle(
+            icon: Icons.business_outlined,
+            title: 'Cliente',
+            subtitle: 'Ficha y sedes',
+          ),
+        ),
         body: const _ClientDetailBody(),
       ),
     );
@@ -430,122 +440,94 @@ class _ClientDetailBody extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              ClaySurface(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        // Insignia de cabecera — mismo ícono que
-                        // clients_list_screen.dart (edificio), color según
-                        // si el cliente está activo.
-                        ClayIconBadge(
-                          icon: Icons.business_outlined,
-                          color: client.isActive
-                              ? AppColors.signalBlue
-                              : AppColors.neutral,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            client.name,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                        StatusChip.activeState(client.isActive),
-                      ],
-                    ),
-                    if (client.taxId != null)
-                      Text(
-                        'NIT: ${client.taxId}',
-                        style: const TextStyle(color: AppColors.inkSecondary),
-                      ),
-                    if (client.contactName != null)
-                      Text(
-                        client.contactName!,
-                        style: const TextStyle(color: AppColors.inkSecondary),
-                      ),
-                    if (client.contactEmail != null)
-                      Text(
-                        client.contactEmail!,
-                        style: const TextStyle(color: AppColors.inkSecondary),
-                      ),
-                    if (client.contactPhone != null)
-                      Text(
-                        client.contactPhone!,
-                        style: const TextStyle(color: AppColors.inkSecondary),
-                      ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${client.isContractClient ? 'Cliente con contrato' : 'Cliente externo'} · Soporte ${supportCoverageLabels[client.supportCoverage] ?? client.supportCoverage}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontStyle: FontStyle.italic,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: state.busyWithAction
-                                ? null
-                                : () => _showEditClientDialog(context, state),
-                            icon: const Icon(Icons.edit_outlined, size: 18),
-                            label: const Text('Editar'),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: state.busyWithAction
-                                ? null
-                                : () => state.setClientStatus(!client.isActive),
-                            style: client.isActive
-                                ? FilledButton.styleFrom(
-                                    backgroundColor: AppColors.signalRed,
-                                  )
-                                : null,
-                            icon: Icon(
-                              client.isActive
-                                  ? Icons.block
-                                  : Icons.check_circle_outline,
-                              size: 18,
-                            ),
-                            label: Text(
-                              client.isActive ? 'Desactivar' : 'Activar',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Sedes',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
+              HeroCard(
+                icon: Icons.business_outlined,
+                title: client.name,
+                subtitle: client.taxId == null ? null : 'NIT ${client.taxId}',
+                accent: client.isActive
+                    ? AppColors.signalBlue
+                    : AppColors.neutral,
+                chips: [StatusChip.activeState(client.isActive)],
+                body: [
+                  FactRow(
+                    icon: Icons.verified_outlined,
+                    label: client.isContractClient
+                        ? 'Cliente con contrato'
+                        : 'Cliente externo',
+                    value:
+                        'Soporte ${supportCoverageLabels[client.supportCoverage] ?? client.supportCoverage}',
                   ),
-                  TextButton.icon(
-                    onPressed: state.busyWithAction
+                  if (client.contactName != null)
+                    FactRow(
+                      icon: Icons.person_outline,
+                      label: 'Contacto',
+                      value: client.contactName!,
+                    ),
+                  if (client.contactPhone != null)
+                    FactRow(
+                      icon: Icons.phone_outlined,
+                      label: 'Teléfono',
+                      value: client.contactPhone!,
+                    ),
+                  if (client.contactEmail != null)
+                    FactRow(
+                      icon: Icons.mail_outline,
+                      label: 'Correo',
+                      value: client.contactEmail!,
+                    ),
+                ],
+                actions: [
+                  HeroAction(
+                    icon: Icons.edit_outlined,
+                    label: 'Editar',
+                    primary: true,
+                    onTap: state.busyWithAction
                         ? null
-                        : () => _showLocationDialog(context, state),
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Agregar'),
+                        : () => _showEditClientDialog(context, state),
+                  ),
+                  HeroAction(
+                    icon: client.isActive
+                        ? Icons.block
+                        : Icons.check_circle_outline,
+                    label: client.isActive ? 'Desactivar' : 'Activar',
+                    danger: client.isActive,
+                    onTap: state.busyWithAction
+                        ? null
+                        : () async {
+                            if (client.isActive &&
+                                !await confirmDeactivation(
+                                  context,
+                                  title: '¿Desactivar cliente?',
+                                  message:
+                                      '${client.name} dejará de estar activo. Puedes activarlo de nuevo cuando quieras.',
+                                )) {
+                              return;
+                            }
+                            final error = await state.setClientStatus(
+                              !client.isActive,
+                            );
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                appResultSnackBar(error, 'Estado actualizado.'),
+                              );
+                            }
+                          },
                   ),
                 ],
               ),
+              SectionHeader(
+                icon: Icons.storefront_outlined,
+                title: 'Sedes',
+                count: state.locations.length,
+                actionLabel: 'Agregar',
+                onAction: state.busyWithAction
+                    ? null
+                    : () => _showLocationDialog(context, state),
+              ),
               if (state.locations.isEmpty)
-                const ClaySurface(
-                  child: Text(
-                    'Sin sedes registradas.',
-                    style: TextStyle(color: AppColors.inkSecondary),
-                  ),
+                const EmptyHint(
+                  icon: Icons.storefront_outlined,
+                  text: 'Sin sedes registradas.',
                 )
               else
                 for (final location in state.locations)
@@ -561,79 +543,75 @@ class _ClientDetailBody extends StatelessWidget {
                                 child: Text(
                                   location.name,
                                   style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 15.5,
                                   ),
                                 ),
                               ),
                               StatusChip.activeState(location.isActive),
                             ],
                           ),
-                          Text(
-                            location.cityName,
-                            style: const TextStyle(
-                              color: AppColors.inkSecondary,
-                            ),
-                          ),
-                          Text(
-                            location.address,
-                            style: const TextStyle(
-                              color: AppColors.inkSecondary,
-                              fontSize: 12,
-                            ),
+                          const SizedBox(height: 4),
+                          FactRow(
+                            icon: Icons.place_outlined,
+                            label: location.cityName,
+                            value: location.address,
                           ),
                           if (location.contactName != null)
-                            Text(
-                              '${location.contactName}${location.contactPhone != null ? ' — ${location.contactPhone}' : ''}',
-                              style: const TextStyle(
-                                color: AppColors.inkSecondary,
-                                fontSize: 12,
-                              ),
+                            FactRow(
+                              icon: Icons.person_outline,
+                              label: location.contactPhone ?? 'Contacto',
+                              value: location.contactName!,
                             ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: state.busyWithAction
-                                      ? null
-                                      : () => _showLocationDialog(
-                                          context,
-                                          state,
-                                          existing: location,
-                                        ),
-                                  icon: const Icon(
-                                    Icons.edit_outlined,
-                                    size: 16,
-                                  ),
-                                  label: const Text('Editar'),
-                                ),
+                          const SizedBox(height: 10),
+                          ActionBar(
+                            actions: [
+                              HeroAction(
+                                icon: Icons.edit_outlined,
+                                label: 'Editar',
+                                onTap: state.busyWithAction
+                                    ? null
+                                    : () => _showLocationDialog(
+                                        context,
+                                        state,
+                                        existing: location,
+                                      ),
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: state.busyWithAction
-                                      ? null
-                                      : () => state.setLocationStatus(
-                                          location.id,
-                                          !location.isActive,
-                                        ),
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: location.isActive
-                                        ? AppColors.signalRed
-                                        : AppColors.signalBlue,
-                                  ),
-                                  icon: Icon(
-                                    location.isActive
-                                        ? Icons.block
-                                        : Icons.check_circle_outline,
-                                    size: 16,
-                                  ),
-                                  label: Text(
-                                    location.isActive
-                                        ? 'Desactivar'
-                                        : 'Activar',
-                                  ),
-                                ),
+                              HeroAction(
+                                icon: location.isActive
+                                    ? Icons.block
+                                    : Icons.check_circle_outline,
+                                label: location.isActive
+                                    ? 'Desactivar'
+                                    : 'Activar',
+                                danger: location.isActive,
+                                onTap: state.busyWithAction
+                                    ? null
+                                    : () async {
+                                        if (location.isActive &&
+                                            !await confirmDeactivation(
+                                              context,
+                                              title: '¿Desactivar sede?',
+                                              message:
+                                                  '${location.name} dejará de estar activa. Puedes activarla de nuevo cuando quieras.',
+                                            )) {
+                                          return;
+                                        }
+                                        final error = await state
+                                            .setLocationStatus(
+                                              location.id,
+                                              !location.isActive,
+                                            );
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                                appResultSnackBar(
+                                                  error,
+                                                  'Estado actualizado.',
+                                                ),
+                                              );
+                                        }
+                                      },
                               ),
                             ],
                           ),

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../widgets/detail_kit.dart';
+
 import 'package:provider/provider.dart';
 
 import '../../models/city.dart';
@@ -185,17 +188,11 @@ class _ZonesList extends StatelessWidget {
           onRefresh: state.load,
           child: state.zones.isEmpty
               ? ListView(
+                  padding: const EdgeInsets.all(16),
                   children: const [
-                    SizedBox(height: 120),
-                    Center(
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 24),
-                        child: Text(
-                          'Todavía no hay zonas.\nCrea una con "Nueva zona" y agrégale municipios.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: AppColors.inkSecondary),
-                        ),
-                      ),
+                    EmptyHint(
+                      icon: Icons.map_outlined,
+                      text: 'Todavía no hay zonas.\nCrea una con "Nueva zona" y agrégale municipios.',
                     ),
                   ],
                 )
@@ -221,66 +218,96 @@ class _ZoneCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClayCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const ClayIconBadge(
-                icon: Icons.map_outlined,
-                color: AppColors.signalBlue,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  zone.name,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: ClaySurface(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const ClayIconBadge(
+                  icon: Icons.map_outlined,
+                  color: AppColors.signalBlue,
+                  size: 42,
+                  iconSize: 21,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        zone.name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                        ),
+                      ),
+                      Text(
+                        '${zone.cities.length} municipio(s) · ${zone.technicianCount} técnico(s)',
+                        style: const TextStyle(
+                          color: AppColors.inkSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (zone.cities.isEmpty)
+              const NoteBox(
+                color: AppColors.signalAmber,
+                text: 'Sin municipios: agrégalos para que la zona cubra algo.',
+              )
+            else
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final city in zone.cities)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.neutralSoft,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        city.name,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                ],
               ),
-              Text(
-                '${zone.technicianCount} técnico(s)',
-                style: const TextStyle(
-                  color: AppColors.inkSecondary,
-                  fontSize: 12,
+            const SizedBox(height: 12),
+            ActionBar(
+              actions: [
+                HeroAction(
+                  icon: Icons.location_city_outlined,
+                  label: 'Municipios',
+                  primary: true,
+                  onTap: busy ? null : () => _editCities(context, zone),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            zone.cities.isEmpty
-                ? 'Sin municipios'
-                : '${zone.cities.length} municipio(s): ${zone.cities.map((c) => c.name).join(', ')}',
-            style: const TextStyle(color: AppColors.inkSecondary, fontSize: 12),
-          ),
-          const SizedBox(height: 4),
-          Wrap(
-            children: [
-              TextButton.icon(
-                onPressed: busy ? null : () => _editCities(context, zone),
-                icon: const Icon(Icons.location_city_outlined, size: 18),
-                label: const Text('Municipios'),
-              ),
-              TextButton.icon(
-                onPressed: busy ? null : () => _renameZone(context, zone),
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                label: const Text('Renombrar'),
-              ),
-              TextButton.icon(
-                onPressed: busy ? null : () => _deleteZone(context, zone),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.signalRed,
+                HeroAction(
+                  icon: Icons.edit_outlined,
+                  label: 'Renombrar',
+                  onTap: busy ? null : () => _renameZone(context, zone),
                 ),
-                icon: const Icon(Icons.delete_outline, size: 18),
-                label: const Text('Eliminar'),
-              ),
-            ],
-          ),
-        ],
+                HeroAction(
+                  icon: Icons.delete_outline,
+                  label: 'Eliminar',
+                  danger: true,
+                  onTap: busy ? null : () => _deleteZone(context, zone),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

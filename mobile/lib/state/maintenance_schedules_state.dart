@@ -7,6 +7,7 @@ import '../services/api_client.dart';
 import '../services/realtime_service.dart';
 import '../services/contract_api.dart';
 import '../services/maintenance_schedule_api.dart';
+import '../services/paging.dart';
 
 const _noCity = 'Sin ciudad';
 
@@ -18,7 +19,7 @@ class MaintenanceSchedulesState extends ChangeNotifier {
     _unsubscribe = RealtimeService.instance.subscribe(
       ['Schedule', 'Contract', 'MaintenanceOrder'],
       (e) {
-        if (busyWithAction || loadingMore) return;
+        if (busyWithAction) return;
         load(silent: true);
       },
     );
@@ -26,7 +27,6 @@ class MaintenanceSchedulesState extends ChangeNotifier {
 
   final MaintenanceScheduleApi _api;
   final ContractApi _contractApi;
-  static const _pageSize = 50;
 
   late final VoidCallback _unsubscribe;
 
@@ -37,8 +37,6 @@ class MaintenanceSchedulesState extends ChangeNotifier {
   }
 
   bool loading = false;
-  bool loadingMore = false;
-  bool hasMore = false;
   bool busyWithAction = false;
   String? error;
   List<MaintenanceSchedule> schedules = [];
@@ -46,7 +44,6 @@ class MaintenanceSchedulesState extends ChangeNotifier {
   /// Solo para armar la etiqueta "Cliente (vigencia)" del filtro de contrato
   /// — espejo de `contracts`/`contractLabelById` en MaintenanceSchedulesView.vue.
   List<Contract> contracts = [];
-  int _page = 1;
   String? urgencyFilter;
   String? cityFilter;
   String? clientFilter;
@@ -81,6 +78,27 @@ class MaintenanceSchedulesState extends ChangeNotifier {
   /// cargado, urgencia + ciudad + cliente + contrato combinados.
   List<MaintenanceSchedule> get filtered =>
       schedules.where((s) => _matches(s, '')).toList();
+
+  /// Cuántos hay de cada urgencia con los demás filtros puestos.
+  Map<String, int> get urgencyCounts {
+    final counts = <String, int>{};
+    for (final s in schedules) {
+      if ((cityFilter == null || s.cityName == cityFilter) &&
+          (clientFilter == null || s.clientId == clientFilter) &&
+          (contractFilter == null || s.contractId == contractFilter)) {
+        counts.update(s.urgency, (n) => n + 1, ifAbsent: () => 1);
+      }
+    }
+    return counts;
+  }
+
+  void clearFilters() {
+    urgencyFilter = null;
+    cityFilter = null;
+    clientFilter = null;
+    contractFilter = null;
+    notifyListeners();
+  }
 
   /// Opciones de ciudad/cliente/contrato en cascada: cada una se calcula
   /// sobre los cronogramas que ya cumplen los OTROS filtros elegidos —
@@ -156,16 +174,17 @@ class MaintenanceSchedulesState extends ChangeNotifier {
   }
 
   Future<void> load({bool silent = false}) async {
-    _page = 1;
     if (!silent) {
       loading = true;
       error = null;
       notifyListeners();
     }
     try {
-      final page = await _api.list(page: _page, pageSize: _pageSize);
-      schedules = page.items;
-      hasMore = page.hasMore;
+      // Se traen todas las páginas: la urgencia y los filtros se calculan aquí, y con solo la primera un filtro
+      // podía salir vacío habiendo cronogramas más adelante.
+      schedules = await fetchAllPages<MaintenanceSchedule>(
+        (page, pageSize) => _api.list(page: page, pageSize: pageSize),
+      );
       try {
         final contractsPage = await _contractApi.listCatalog(
           page: 1,
@@ -189,23 +208,6 @@ class MaintenanceSchedulesState extends ChangeNotifier {
       }
     } finally {
       loading = false;
-      notifyListeners();
-    }
-  }
-
-  Future<void> loadMore() async {
-    if (loadingMore || !hasMore) return;
-    loadingMore = true;
-    notifyListeners();
-    try {
-      final page = await _api.list(page: _page + 1, pageSize: _pageSize);
-      _page += 1;
-      schedules = [...schedules, ...page.items];
-      hasMore = page.hasMore;
-    } catch (e, st) {
-      debugPrint('MaintenanceSchedulesState.loadMore failed: $e\n$st');
-    } finally {
-      loadingMore = false;
       notifyListeners();
     }
   }
