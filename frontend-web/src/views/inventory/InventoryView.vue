@@ -6,6 +6,7 @@ import * as citiesApi from '../../api/cities'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import { formatGrams, formatQuantity } from '../../composables/useGramsDisplay'
 import GramsModeSwitch from '../../components/inventory/GramsModeSwitch.vue'
+import ModelFilter from '../../components/inventory/ModelFilter.vue'
 import { useAuthStore } from '../../stores/auth'
 import {
   InventoryCategories,
@@ -31,7 +32,7 @@ const stockTotal = ref(0)
 const stockPage = ref(1)
 const stockPageSize = 20
 const stockLoading = ref(false)
-const stockFilter = reactive({ locationId: '', category: '', onlyLow: false })
+const stockFilter = reactive({ locationId: '', category: '', onlyLow: false, modelId: '' })
 
 async function loadStock(silent = false) {
   if (!silent) stockLoading.value = true
@@ -40,6 +41,7 @@ async function loadStock(silent = false) {
       locationId: stockFilter.locationId || undefined,
       category: stockFilter.category || undefined,
       onlyLow: stockFilter.onlyLow || undefined,
+      modelId: stockFilter.modelId || undefined,
       page: stockPage.value,
       pageSize: stockPageSize
     })
@@ -82,7 +84,7 @@ const items = ref<InventoryItemDto[]>([])
 const itemsTotal = ref(0)
 const itemsPage = ref(1)
 const itemsLoading = ref(false)
-const itemFilter = reactive({ search: '', category: '' })
+const itemFilter = reactive({ search: '', category: '', modelId: '' })
 
 async function loadItems() {
   itemsLoading.value = true
@@ -90,6 +92,7 @@ async function loadItems() {
     const { data } = await inventoryApi.listItems({
       search: itemFilter.search || undefined,
       category: itemFilter.category || undefined,
+      modelId: itemFilter.modelId || undefined,
       page: itemsPage.value,
       pageSize: 20
     })
@@ -303,17 +306,18 @@ function formatDate(iso: string) {
   return new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-watch(() => [stockFilter.locationId, stockFilter.category, stockFilter.onlyLow], () => {
+watch(() => [stockFilter.locationId, stockFilter.category, stockFilter.onlyLow, stockFilter.modelId], () => {
   stockPage.value = 1
   void loadStock()
 })
 watch(() => movementFilter.locationId, () => void loadMovements())
-watch(() => [itemFilter.search, itemFilter.category], () => {
+watch(() => [itemFilter.search, itemFilter.category, itemFilter.modelId], () => {
   itemsPage.value = 1
   void loadItems()
 })
 
 onMounted(async () => {
+  void loadCompatibilityModels()
   await loadLocations()
   await Promise.all([loadStock(), loadMovements(), loadItems()])
 })
@@ -344,6 +348,7 @@ useRealtimeUpdates(['Inventory', 'Zone'], () => {
           <el-select v-model="stockFilter.category" clearable placeholder="Toda categoría" style="width: 180px">
             <el-option v-for="c in InventoryCategories" :key="c" :label="InventoryCategoryLabels[c]" :value="c" />
           </el-select>
+          <ModelFilter v-model="stockFilter.modelId" :models="compatibilityModels" />
           <el-switch v-model="stockFilter.onlyLow" active-text="Solo stock bajo" />
           <span class="spacer" />
           <GramsModeSwitch />
@@ -351,7 +356,7 @@ useRealtimeUpdates(['Inventory', 'Zone'], () => {
           <el-button @click="openOperation('transfer')">Traspasar</el-button>
           <el-button @click="openOperation('adjust')">Ajustar</el-button>
         </div>
-        <el-table v-loading="stockLoading" :data="stock" stripe empty-text="Sin existencias registradas todavía. Registra una entrada para empezar.">
+        <el-table v-loading="stockLoading" :data="stock" stripe :empty-text="stockFilter.modelId ? 'No hay existencias compatibles con ese modelo.' : 'Sin existencias registradas todavía. Registra una entrada para empezar.'">
           <el-table-column prop="itemName" label="Ítem" min-width="200" />
           <el-table-column label="Categoría" width="150">
             <template #default="{ row }">{{ InventoryCategoryLabels[row.category as inventoryApi.InventoryCategory] }}</template>
@@ -406,11 +411,12 @@ useRealtimeUpdates(['Inventory', 'Zone'], () => {
           <el-select v-model="itemFilter.category" clearable placeholder="Toda categoría" style="width: 180px">
             <el-option v-for="c in InventoryCategories" :key="c" :label="InventoryCategoryLabels[c]" :value="c" />
           </el-select>
+          <ModelFilter v-model="itemFilter.modelId" :models="compatibilityModels" />
           <span class="spacer" />
           <GramsModeSwitch />
           <el-button type="primary" @click="openItemDialog(null)">Nuevo ítem</el-button>
         </div>
-        <el-table v-loading="itemsLoading" :data="items" stripe empty-text="El catálogo está vacío.">
+        <el-table v-loading="itemsLoading" :data="items" stripe :empty-text="itemFilter.modelId ? 'No hay ítems compatibles con ese modelo.' : 'El catálogo está vacío.'">
           <el-table-column prop="name" label="Nombre" min-width="220" />
           <el-table-column label="Categoría" width="150">
             <template #default="{ row }">{{ InventoryCategoryLabels[row.category as inventoryApi.InventoryCategory] }}</template>

@@ -30,7 +30,7 @@ public class InventoryConcurrencyPostgresTests
             .AddInterceptors(new IInterceptor[] { new TenantContextInterceptor(tenant) }.Concat(extra))
             .Options);
 
-    private static InventoryService Service(TonerDbContext db) => new(db, new PostgresStockLock(db));
+    private static InventoryService Service(TonerDbContext db) => new(db, new PostgresStockLock(db), new BaseKitService(db));
 
     // Pausa el traspaso en el que está instalado justo DESPUÉS de leer el saldo y lanza el otro traspaso,
     // esperándolo como máximo `wait`. Sin bloqueo, el otro termina dentro de la espera (carrera real). Con

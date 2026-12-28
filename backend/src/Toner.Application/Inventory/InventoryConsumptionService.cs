@@ -415,15 +415,12 @@ public partial class InventoryConsumptionService : IInventoryConsumptionService
         return new Source(main.Id, main.Name, true);
     }
 
-    // Compatible = universal, con el modelo del equipo marcado, o parte del kit base efectivo de ese modelo.
+    // Compatible = la regla de ModelCompatibility aplicada al modelo del equipo.
     private async Task<IQueryable<InventoryItem>> OnlyCompatibleAsync(IQueryable<InventoryItem> query, Guid assetId, CancellationToken cancellationToken)
     {
         var modelId = await _db.Assets.Where(a => a.Id == assetId).Select(a => (Guid?)a.AssetModelId).FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException(nameof(Asset), assetId);
-        var kitIds = (await _kits.GetModelKitAsync(modelId, cancellationToken)).Where(k => !k.Excluded).Select(k => k.ItemId).ToList();
-        return query.Where(i => i.IsUniversal
-            || kitIds.Contains(i.Id)
-            || _db.InventoryItemModels.Any(l => l.InventoryItemId == i.Id && l.AssetModelId == modelId));
+        return await query.OnlyForModelAsync(_db, _kits, modelId, cancellationToken);
     }
 
     private async Task EnsureCompatibleAsync(Guid assetId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken)

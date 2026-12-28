@@ -117,7 +117,7 @@ export interface ModelKitOverride {
   quantity?: number | null
 }
 
-export function listItems(params: { search?: string; category?: string; activeOnly?: boolean; page?: number; pageSize?: number }) {
+export function listItems(params: { search?: string; category?: string; activeOnly?: boolean; modelId?: string; page?: number; pageSize?: number }) {
   return getPaged<InventoryItemDto>('/inventory/items', params as never)
 }
 
@@ -137,7 +137,7 @@ export function updateMainLocation(request: { name: string; address?: string | n
   return http.put<InventoryLocationDto>('/inventory/locations/main', request)
 }
 
-export function listStock(params: { locationId?: string; itemId?: string; category?: string; onlyLow?: boolean; page?: number; pageSize?: number }) {
+export function listStock(params: { locationId?: string; itemId?: string; category?: string; onlyLow?: boolean; modelId?: string; page?: number; pageSize?: number }) {
   return getPaged<StockRowDto>('/inventory/stock', params as never)
 }
 

@@ -17,7 +17,7 @@ public class RevealerInventoryTests
 {
     private sealed record Setup(string DbName, Guid MainId, Guid AssetId, Guid RevealerId, Guid UserId);
 
-    private static InventoryService Inventory(Infrastructure.Persistence.TonerDbContext db) => new(db, new PassThroughStockLock());
+    private static InventoryService Inventory(Infrastructure.Persistence.TonerDbContext db) => new(db, new PassThroughStockLock(), new BaseKitService(db));
 
     private static InventoryConsumptionService Consumption(Infrastructure.Persistence.TonerDbContext db) =>
         new(db, new BaseKitService(db), new PassThroughStockLock(), new MeterReadingRecorder(db, new MaintenanceScheduleEngine(db), TestAssignment.Create(db)));

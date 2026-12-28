@@ -17,18 +17,27 @@ public class InventoryService : IInventoryService
 
     private readonly IStockLock _stockLock;
 
-    public InventoryService(IApplicationDbContext db, IStockLock stockLock)
+    private readonly IBaseKitService _kits;
+
+    public InventoryService(IApplicationDbContext db, IStockLock stockLock, IBaseKitService kits)
     {
         _db = db;
+        _kits = kits;
         _stockLock = stockLock;
     }
 
     // ── Catálogo ─────────────────────────────────────────────────────────────────────────────────
 
     public async Task<PagedResult<InventoryItemDto>> ListItemsAsync(
-        string? search, string? category, bool activeOnly, int? page, int? pageSize, CancellationToken cancellationToken = default)
+        string? search, string? category, bool activeOnly, int? page, int? pageSize, Guid? modelId = null,
+        CancellationToken cancellationToken = default)
     {
         var query = _db.InventoryItems.AsQueryable();
+
+        if (modelId.HasValue)
+        {
+            query = await query.OnlyForModelAsync(_db, _kits, modelId.Value, cancellationToken);
+        }
 
         if (activeOnly)
         {
@@ -159,7 +168,8 @@ public class InventoryService : IInventoryService
     // ── Saldos y movimientos ─────────────────────────────────────────────────────────────────────
 
     public async Task<PagedResult<StockRowDto>> ListStockAsync(
-        Guid? locationId, Guid? itemId, string? category, bool onlyLow, int? page, int? pageSize, CancellationToken cancellationToken = default)
+        Guid? locationId, Guid? itemId, string? category, bool onlyLow, int? page, int? pageSize, Guid? modelId = null,
+        CancellationToken cancellationToken = default)
     {
         var balances = _db.InventoryMovements
             .GroupBy(m => new { m.InventoryLocationId, m.InventoryItemId })
@@ -174,6 +184,12 @@ public class InventoryService : IInventoryService
         // calculados después del Select no siempre se traduce a SQL.
         if (locationId.HasValue) joined = joined.Where(r => r.Location.Id == locationId.Value);
         if (itemId.HasValue) joined = joined.Where(r => r.Item.Id == itemId.Value);
+        if (modelId.HasValue)
+        {
+            var compatible = await _db.InventoryItems.AsQueryable().OnlyForModelAsync(_db, _kits, modelId.Value, cancellationToken);
+            joined = joined.Where(r => compatible.Any(c => c.Id == r.Item.Id));
+        }
+
         if (!string.IsNullOrWhiteSpace(category))
         {
             var parsed = EnumParsing.ParseOrThrow<InventoryCategory>(category, nameof(category));
