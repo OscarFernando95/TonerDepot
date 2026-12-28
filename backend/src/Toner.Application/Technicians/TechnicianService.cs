@@ -200,13 +200,14 @@ public class TechnicianService : ITechnicianService
             query = query.Where(tl => tl.StartTime < ts || (tl.StartTime == ts && tl.Id.CompareTo(lastId) < 0));
         }
 
-        return await query
+        var page = await query
             .OrderByDescending(tl => tl.StartTime).ThenByDescending(tl => tl.Id)
             .Select(tl => new TimeLogDto
             {
                 Id = tl.Id,
                 ServiceTicketId = tl.ServiceTicketId,
                 MaintenanceOrderId = tl.MaintenanceOrderId,
+                AssetId = tl.AssetId,
                 StartTime = tl.StartTime,
                 EndTime = tl.EndTime,
                 Notes = tl.Notes,
@@ -216,5 +217,8 @@ public class TechnicianService : ITechnicianService
                 CheckOutDistanceMeters = tl.CheckOutDistanceMeters
             })
             .ToCursorPageAsync(pageSize, last => PageCursor.Encode(last.StartTime, last.Id), cancellationToken);
+
+        await VisitDetails.FillAsync(_db, technicianId, page.Items, cancellationToken);
+        return page;
     }
 }
