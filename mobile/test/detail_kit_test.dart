@@ -11,7 +11,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     var taps = 0;
-    const long = 'Comercializadora de Equipos de Oficina del Suroccidente S.A.S.';
+    const long =
+        'Comercializadora de Equipos de Oficina del Suroccidente S.A.S.';
 
     await tester.pumpWidget(
       MaterialApp(

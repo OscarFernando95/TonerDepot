@@ -21,37 +21,35 @@ GoRouter _router() => GoRouter(
       ),
       routes: [
         for (final path in ['/dashboard', '/assets', '/brands'])
-          GoRoute(
-            path: path,
-            builder: (context, state) => Text('en $path'),
-          ),
+          GoRoute(path: path, builder: (context, state) => Text('en $path')),
       ],
     ),
   ],
 );
 
 void main() {
-  testWidgets('retrocede por los módulos visitados, con la barra y con el teléfono', (
-    tester,
-  ) async {
-    final router = _router();
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    expect(find.byType(BackButton), findsNothing);
+  testWidgets(
+    'retrocede por los módulos visitados, con la barra y con el teléfono',
+    (tester) async {
+      final router = _router();
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      expect(find.byType(BackButton), findsNothing);
 
-    router.go('/assets');
-    await tester.pumpAndSettle();
-    router.go('/brands');
-    await tester.pumpAndSettle();
+      router.go('/assets');
+      await tester.pumpAndSettle();
+      router.go('/brands');
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
-    expect(find.text('en /assets'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('en /assets'), findsOneWidget);
 
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('en /dashboard'), findsOneWidget);
-    expect(find.byType(BackButton), findsNothing);
-  });
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('en /dashboard'), findsOneWidget);
+      expect(find.byType(BackButton), findsNothing);
+    },
+  );
 
   testWidgets('la franja de navegación del teléfono queda fuera de las hojas', (
     tester,
@@ -70,7 +68,8 @@ void main() {
             body: TextButton(
               onPressed: () => showModalBottomSheet<void>(
                 context: context,
-                builder: (_) => const SizedBox(height: 100, child: Text('hoja')),
+                builder: (_) =>
+                    const SizedBox(height: 100, child: Text('hoja')),
               ),
               child: const Text('abrir'),
             ),
