@@ -173,7 +173,6 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
   final _consumablesController = TextEditingController();
   final _externalBrandController = TextEditingController();
   final _externalModelController = TextEditingController();
-  final _externalCounterController = TextEditingController();
   DateTime? _counterDate;
   bool _generalMaintenanceDone = false;
   // null = sin elegir aún; true = "mantenimiento de unidades realizado"
@@ -228,12 +227,12 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
     revisitCounter: _revisitCounter,
   );
 
-  // En tickets el contador es opcional (se ofrece salvo en equipos no catalogados, que ya tienen su bloque
-  // propio) y se muestra siempre que el tóner lo vuelva obligatorio.
+  // En tickets el contador es opcional. En equipos no catalogados no hay sección aparte: el único campo va en el
+  // bloque "Equipo del cliente" (obligatorio allí si se entrega tóner).
   bool get _showsCounterField =>
       _hasOrder ||
       _hasInstallation ||
-      (widget.activeTicket != null && (!_isExternalTicket || _requiresCounter));
+      (widget.activeTicket != null && !_isExternalTicket);
 
   bool get _counterOk =>
       !_requiresCounter || int.tryParse(_counterController.text.trim()) != null;
@@ -323,7 +322,6 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
     _consumablesController.dispose();
     _externalBrandController.dispose();
     _externalModelController.dispose();
-    _externalCounterController.dispose();
     _parts.removeListener(_onPartsChanged);
     _parts.dispose();
     super.dispose();
@@ -337,7 +335,6 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
       _consumablesController.text.trim().isNotEmpty ||
       _externalBrandController.text.trim().isNotEmpty ||
       _externalModelController.text.trim().isNotEmpty ||
-      _externalCounterController.text.trim().isNotEmpty ||
       _photo != null ||
       _counterPhoto != null ||
       _signature != null ||
@@ -456,7 +453,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
             ? _externalModelController.text.trim()
             : null,
         externalAssetCounter: _isExternalTicket
-            ? int.tryParse(_externalCounterController.text.trim())
+            ? int.tryParse(_counterController.text.trim())
             : null,
         parts: _offersParts ? _parts.toUsedParts() : const [],
       ),
@@ -727,7 +724,11 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
   Widget _buildExternalSection() {
     return CheckoutSection(
       icon: Icons.devices_other_outlined,
-      title: 'Equipo del cliente (opcional)',
+      title: _requiresCounter
+          ? 'Equipo del cliente'
+          : 'Equipo del cliente (opcional)',
+      required: _requiresCounter,
+      done: _requiresCounter && _counterOk,
       child: Column(
         children: [
           TextField(
@@ -743,9 +744,15 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
           ),
           const SizedBox(height: 8),
           TextField(
-            controller: _externalCounterController,
+            controller: _counterController,
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Contador'),
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: _requiresCounter ? 'Contador *' : 'Contador',
+              helperText: _requiresCounter
+                  ? 'Se pide porque estás entregando tóner.'
+                  : null,
+            ),
           ),
           const SizedBox(height: 10),
           PhotoTile(
