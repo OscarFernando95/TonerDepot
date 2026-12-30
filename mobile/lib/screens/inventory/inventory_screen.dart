@@ -10,7 +10,6 @@ import '../../services/api_client.dart';
 import '../../state/auth_state.dart';
 import '../../state/inventory_state.dart';
 import '../../theme/app_theme.dart';
-import '../../utils/date_only.dart';
 import '../../utils/grams_display.dart';
 import '../../widgets/clay_choice_chip.dart';
 import '../../widgets/clay_icon_badge.dart';
@@ -19,10 +18,12 @@ import '../../widgets/department_city_picker.dart';
 import '../../widgets/grams_mode_switch.dart';
 import '../../widgets/list_filter_dropdown.dart';
 import '../../widgets/app_feedback.dart';
+import '../../widgets/inventory_cards.dart';
 import '../../widgets/asset_model_filter.dart';
 import '../../widgets/detail_kit.dart';
 import 'inventory_item_sheet.dart';
 import 'inventory_operation_sheet.dart';
+import 'inventory_transfer_sheet.dart';
 import '../../widgets/sheet_frame.dart';
 
 /// Inventario (espejo de InventoryView.vue): existencias, movimientos, catálogo y ubicaciones. Staff; la sede
@@ -136,52 +137,6 @@ class _EmptyText extends StatelessWidget {
   );
 }
 
-class _LoadMoreButton extends StatelessWidget {
-  const _LoadMoreButton({required this.loading, required this.onPressed});
-  final bool loading;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 8),
-    child: Center(
-      child: OutlinedButton(
-        onPressed: loading ? null : onPressed,
-        child: loading
-            ? const SizedBox(
-                height: 18,
-                width: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Text('Cargar más'),
-      ),
-    ),
-  );
-}
-
-class _Pill extends StatelessWidget {
-  const _Pill(this.text, this.color);
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.14),
-      borderRadius: BorderRadius.circular(999),
-    ),
-    child: Text(
-      text,
-      style: AppTextStyles.tabularNumber.copyWith(
-        color: color,
-        fontWeight: FontWeight.w700,
-        fontSize: 13,
-      ),
-    ),
-  );
-}
-
 List<(String, String)> _locationOptions(InventoryState state) => [
   for (final l in state.locations) (l.id, l.name),
 ];
@@ -212,6 +167,16 @@ class _StockTab extends StatelessWidget {
     }
   }
 
+  Future<void> _transfer(BuildContext context, InventoryState state) async {
+    final ok = await showAppSheet<bool>(
+      context,
+      (_) => TransferSheet(state: state),
+    );
+    if (ok == true && context.mounted) {
+      _snack(context, 'Traspaso registrado.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<InventoryState>();
@@ -231,8 +196,7 @@ class _StockTab extends StatelessWidget {
               HeroAction(
                 icon: Icons.swap_horiz,
                 label: 'Traspasar',
-                onTap: () =>
-                    _operate(context, state, InventoryOperation.transfer),
+                onTap: () => _transfer(context, state),
               ),
               HeroAction(
                 icon: Icons.tune,
@@ -241,6 +205,11 @@ class _StockTab extends StatelessWidget {
                     _operate(context, state, InventoryOperation.adjust),
               ),
             ],
+          ),
+          const SizedBox(height: 12),
+          ItemSearchField(
+            initialValue: state.stockSearch,
+            onSearch: (v) => state.setStockFilter(search: v),
           ),
           const SizedBox(height: 12),
           Wrap(
@@ -295,122 +264,21 @@ class _StockTab extends StatelessWidget {
             _EmptyText(
               state.stockModelId != null
                   ? 'No hay existencias compatibles con ese modelo.'
-                  : state.stockLocationId != null ||
+                  : state.stockSearch.isNotEmpty ||
+                        state.stockLocationId != null ||
                         state.stockCategory != null ||
                         state.stockOnlyLow
                   ? 'Nada coincide con los filtros.'
                   : 'Sin existencias registradas todavía. Registra una entrada para empezar.',
             )
           else ...[
-            for (final row in state.stock) _StockCard(row: row),
+            for (final row in state.stock) StockCard(row: row),
             if (state.stockHasMore)
-              _LoadMoreButton(
+              LoadMoreButton(
                 loading: state.stockLoadingMore,
                 onPressed: () => state.loadStock(more: true),
               ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _StockCard extends StatelessWidget {
-  const _StockCard({required this.row});
-  final StockRow row;
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<GramsMode>(
-    valueListenable: gramsMode,
-    builder: (context, mode, child) => _content(context),
-  );
-
-  Widget _content(BuildContext context) {
-    final color = row.isLow ? AppColors.signalRed : AppColors.signalBlue;
-    // La barra llega a la mitad en el mínimo: por debajo se ve corta de inmediato.
-    final level = row.minimumStock > 0
-        ? (row.quantity / (row.minimumStock * 2)).clamp(0.0, 1.0).toDouble()
-        : null;
-    return ClayCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              ClayIconBadge(
-                icon: inventoryCategoryIcon(row.category),
-                color: color,
-                size: 42,
-                iconSize: 21,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      row.itemName,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${inventoryCategoryLabel(row.category)} · ${row.locationName}',
-                      style: const TextStyle(
-                        color: AppColors.inkSecondary,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 110),
-                child: _Pill(
-                  formatQuantity(row.quantity, row.gramsPerBag),
-                  color,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (level != null) ...[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                value: level,
-                minHeight: 7,
-                color: color,
-                backgroundColor: AppColors.neutralSoft,
-              ),
-            ),
-            const SizedBox(height: 6),
-          ],
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Mínimo: ${formatQuantity(row.minimumStock, row.gramsPerBag)}',
-                  style: const TextStyle(
-                    color: AppColors.inkSecondary,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-              if (row.isLow)
-                Text(
-                  row.isNegative ? 'Stock negativo' : 'Stock bajo',
-                  style: const TextStyle(
-                    color: AppColors.signalRed,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                  ),
-                ),
-            ],
-          ),
         ],
       ),
     );
@@ -430,6 +298,11 @@ class _MovementsTab extends StatelessWidget {
       child: ListView(
         padding: _listPadding,
         children: [
+          ItemSearchField(
+            initialValue: state.movementsSearch,
+            onSearch: state.setMovementsSearch,
+          ),
+          const SizedBox(height: 12),
           ListFilterDropdown(
             label: 'Ubicación',
             value: state.movementsLocationId,
@@ -446,104 +319,21 @@ class _MovementsTab extends StatelessWidget {
           else if (state.movementsError != null && state.movements.isEmpty)
             _ErrorText(state.movementsError!)
           else if (state.movements.isEmpty)
-            const _EmptyText('Sin movimientos.', icon: Icons.swap_vert)
+            _EmptyText(
+              state.movementsSearch.isNotEmpty ||
+                      state.movementsLocationId != null
+                  ? 'Ningún movimiento coincide con los filtros.'
+                  : 'Sin movimientos.',
+              icon: Icons.swap_vert,
+            )
           else ...[
-            for (final m in state.movements) _MovementCard(movement: m),
+            for (final m in state.movements) MovementCard(movement: m),
             if (state.movementsHasMore)
-              _LoadMoreButton(
+              LoadMoreButton(
                 loading: state.movementsLoadingMore,
                 onPressed: () => state.loadMovements(more: true),
               ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _MovementCard extends StatelessWidget {
-  const _MovementCard({required this.movement});
-  final InventoryMovement movement;
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<GramsMode>(
-    valueListenable: gramsMode,
-    builder: (context, mode, child) => _content(context),
-  );
-
-  Widget _content(BuildContext context) {
-    final negative = movement.delta < 0;
-    final color = negative ? AppColors.signalRed : AppColors.signalBlue;
-    final who = movement.createdByUserName;
-    final notes = movement.notes;
-    return ClayCard(
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClayIconBadge(
-            icon: negative ? Icons.arrow_downward : Icons.arrow_upward,
-            color: color,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  movement.itemName,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${movement.typeLabel} · ${movement.locationName}',
-                  style: const TextStyle(
-                    color: AppColors.inkSecondary,
-                    fontSize: 12,
-                  ),
-                ),
-                if (who != null && who.isNotEmpty)
-                  Text(
-                    'Registró: $who',
-                    style: const TextStyle(
-                      color: AppColors.inkSecondary,
-                      fontSize: 12,
-                    ),
-                  ),
-                if (notes != null && notes.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(notes, style: const TextStyle(fontSize: 12)),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(
-                    formatDateTimeShort(movement.occurredAt),
-                    style: const TextStyle(
-                      color: AppColors.inkSecondary,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 100),
-            child: Text(
-              movement.signedQuantity,
-              textAlign: TextAlign.end,
-              style: AppTextStyles.tabularNumber.copyWith(
-                color: color,
-                fontWeight: FontWeight.w700,
-                fontSize: 16,
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -561,24 +351,8 @@ class _CatalogTab extends StatefulWidget {
 
 class _CatalogTabState extends State<_CatalogTab>
     with AutomaticKeepAliveClientMixin {
-  static const _debounce = Duration(milliseconds: 350);
-  final _search = TextEditingController();
-  Timer? _timer;
-
   @override
   bool get wantKeepAlive => true;
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _search.dispose();
-    super.dispose();
-  }
-
-  void _onSearch(InventoryState state, String value) {
-    _timer?.cancel();
-    _timer = Timer(_debounce, () => state.setItemFilter(search: value));
-  }
 
   Future<void> _edit(
     BuildContext context,
@@ -604,24 +378,9 @@ class _CatalogTabState extends State<_CatalogTab>
       child: ListView(
         padding: _listPadding,
         children: [
-          TextField(
-            controller: _search,
-            onChanged: (v) => _onSearch(state, v),
-            decoration: InputDecoration(
-              labelText: 'Buscar ítem',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: _search.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Limpiar',
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        _search.clear();
-                        _timer?.cancel();
-                        state.setItemFilter(search: '');
-                      },
-                    ),
-            ),
+          ItemSearchField(
+            initialValue: state.itemSearch,
+            onSearch: (v) => state.setItemFilter(search: v),
           ),
           const SizedBox(height: 12),
           Wrap(
@@ -677,7 +436,7 @@ class _CatalogTabState extends State<_CatalogTab>
             for (final item in state.items)
               _ItemCard(item: item, onTap: () => _edit(context, state, item)),
             if (state.itemsHasMore)
-              _LoadMoreButton(
+              LoadMoreButton(
                 loading: state.itemsLoadingMore,
                 onPressed: () => state.loadItems(more: true),
               ),
@@ -752,7 +511,7 @@ class _ItemCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          _Pill(
+          InventoryPill(
             item.isActive ? 'Activo' : 'Inactivo',
             item.isActive ? AppColors.signalBlue : AppColors.neutral,
           ),

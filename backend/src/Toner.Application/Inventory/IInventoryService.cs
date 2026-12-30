@@ -14,8 +14,13 @@ public interface IInventoryService
     Task<IReadOnlyList<InventoryLocationDto>> ListLocationsAsync(CancellationToken cancellationToken = default);
     Task<InventoryLocationDto> UpdateMainLocationAsync(UpdateMainLocationRequest request, CancellationToken cancellationToken = default);
 
-    Task<PagedResult<StockRowDto>> ListStockAsync(Guid? locationId, Guid? itemId, string? category, bool onlyLow, int? page, int? pageSize, Guid? modelId = null, CancellationToken cancellationToken = default);
-    Task<PagedResult<InventoryMovementDto>> ListMovementsAsync(Guid? locationId, Guid? itemId, string? cursor, int? pageSize, CancellationToken cancellationToken = default);
+    Task<PagedResult<StockRowDto>> ListStockAsync(Guid? locationId, Guid? itemId, string? category, bool onlyLow, int? page, int? pageSize, Guid? modelId = null, CancellationToken cancellationToken = default, string? search = null, IReadOnlyCollection<Guid>? locationScope = null);
+    Task<PagedResult<InventoryMovementDto>> ListMovementsAsync(Guid? locationId, Guid? itemId, string? cursor, int? pageSize, CancellationToken cancellationToken = default, string? search = null, IReadOnlyCollection<Guid>? locationScope = null, bool? consumption = null);
+
+    // Lo que ve un técnico (solo lectura): las bodegas de sus zonas.
+    Task<IReadOnlyList<InventoryLocationDto>> ListMyZoneLocationsAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<PagedResult<StockRowDto>> ListMyZoneStockAsync(Guid userId, Guid? locationId, string? search, int? page, int? pageSize, CancellationToken cancellationToken = default);
+    Task<PagedResult<InventoryMovementDto>> ListMyZoneMovementsAsync(Guid userId, Guid? locationId, bool consumption, string? search, string? cursor, int? pageSize, CancellationToken cancellationToken = default);
 
     Task<InventoryMovementDto> RegisterEntryAsync(RegisterEntryRequest request, Guid userId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<InventoryMovementDto>> TransferAsync(TransferRequest request, Guid userId, CancellationToken cancellationToken = default);

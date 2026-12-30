@@ -84,7 +84,7 @@ public class InventoryServiceTests
         var service = Service(db);
         await service.RegisterEntryAsync(new RegisterEntryRequest { LocationId = s.MainId, ItemId = s.ItemId, Quantity = 10 }, s.UserId);
 
-        var moves = await service.TransferAsync(new TransferRequest { ItemId = s.ItemId, FromLocationId = s.MainId, ToLocationId = s.ZoneLocationId, Quantity = 4 }, s.UserId);
+        var moves = await service.TransferAsync(new TransferRequest { FromLocationId = s.MainId, ToLocationId = s.ZoneLocationId, Items = { new TransferLine { ItemId = s.ItemId, Quantity = 4 } } }, s.UserId);
 
         Assert.Equal(new[] { -4, 4 }, moves.Select(m => m.Delta).OrderBy(d => d));
         var stock = (await service.ListStockAsync(null, null, null, false, null, null)).Items;
@@ -102,10 +102,38 @@ public class InventoryServiceTests
         await service.RegisterEntryAsync(new RegisterEntryRequest { LocationId = s.MainId, ItemId = s.ItemId, Quantity = 3 }, s.UserId);
 
         var ex = await Assert.ThrowsAsync<ConflictException>(() =>
-            service.TransferAsync(new TransferRequest { ItemId = s.ItemId, FromLocationId = s.MainId, ToLocationId = s.ZoneLocationId, Quantity = 4 }, s.UserId));
+            service.TransferAsync(new TransferRequest { FromLocationId = s.MainId, ToLocationId = s.ZoneLocationId, Items = { new TransferLine { ItemId = s.ItemId, Quantity = 4 } } }, s.UserId));
 
         Assert.Contains("Saldo insuficiente", ex.Message);
         Assert.Equal(1, await db.InventoryMovements.CountAsync());
+    }
+
+    [Fact]
+    public async Task Traspaso_DeVariosItems_SaleCompletoONoSaleNada()
+    {
+        var s = await SeedAsync();
+        using var db = TonerTestDb.CreateContext(s.DbName);
+        var service = Service(db);
+        var other = await service.CreateItemAsync(new CreateInventoryItemRequest { Name = "Presor", Category = "Repuesto" });
+        await service.RegisterEntryAsync(new RegisterEntryRequest { LocationId = s.MainId, ItemId = s.ItemId, Quantity = 15 }, s.UserId);
+        await service.RegisterEntryAsync(new RegisterEntryRequest { LocationId = s.MainId, ItemId = other.Id, Quantity = 5 }, s.UserId);
+        TransferRequest Send(int quantity) => new()
+        {
+            FromLocationId = s.MainId,
+            ToLocationId = s.ZoneLocationId,
+            Items = { new TransferLine { ItemId = s.ItemId, Quantity = 15 }, new TransferLine { ItemId = other.Id, Quantity = quantity } }
+        };
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => service.TransferAsync(Send(6), s.UserId));
+        Assert.Contains("Presor (hay 5, quieres enviar 6)", ex.Message);
+        Assert.Equal(2, await db.InventoryMovements.CountAsync());
+
+        var moves = await service.TransferAsync(Send(5), s.UserId);
+
+        Assert.Equal(4, moves.Count);
+        var listed = (await service.ListMovementsAsync(s.ZoneLocationId, null, null, null)).Items;
+        Assert.All(listed, m => Assert.StartsWith("Recibido de", m.Detail));
+        Assert.False(new TransferRequestValidator().Validate(new TransferRequest { FromLocationId = s.MainId, ToLocationId = s.ZoneLocationId }).IsValid);
     }
 
     [Fact]
@@ -199,7 +227,7 @@ public class InventoryServiceTests
         var item = Guid.NewGuid();
         var a = Guid.NewGuid();
         Assert.False(new RegisterEntryRequestValidator().Validate(new RegisterEntryRequest { LocationId = a, ItemId = item, Quantity = 0 }).IsValid);
-        Assert.False(new TransferRequestValidator().Validate(new TransferRequest { ItemId = item, FromLocationId = a, ToLocationId = a, Quantity = 1 }).IsValid);
+        Assert.False(new TransferRequestValidator().Validate(new TransferRequest { FromLocationId = a, ToLocationId = a, Items = { new TransferLine { ItemId = item, Quantity = 1 } } }).IsValid);
         Assert.False(new AdjustStockRequestValidator().Validate(new AdjustStockRequest { LocationId = a, ItemId = item, Delta = 0, Notes = "x" }).IsValid);
         Assert.False(new AdjustStockRequestValidator().Validate(new AdjustStockRequest { LocationId = a, ItemId = item, Delta = 1, Notes = "" }).IsValid);
         Assert.False(new CreateInventoryItemRequestValidator().Validate(new CreateInventoryItemRequest { Name = "X", Category = "Cualquiera" }).IsValid);

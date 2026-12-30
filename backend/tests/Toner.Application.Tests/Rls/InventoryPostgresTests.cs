@@ -39,7 +39,7 @@ public class InventoryPostgresTests
             itemId = item.Id;
 
             await service.RegisterEntryAsync(new RegisterEntryRequest { LocationId = mainId, ItemId = itemId, Quantity = 10 }, Guid.NewGuid());
-            await service.TransferAsync(new TransferRequest { ItemId = itemId, FromLocationId = mainId, ToLocationId = zoneLocationId, Quantity = 8 }, Guid.NewGuid());
+            await service.TransferAsync(new TransferRequest { FromLocationId = mainId, ToLocationId = zoneLocationId, Items = { new TransferLine { ItemId = itemId, Quantity = 8 } } }, Guid.NewGuid());
 
             var stock = (await service.ListStockAsync(null, itemId, null, false, null, null)).Items;
             Assert.Equal(2, stock.Single(r => r.LocationId == mainId).Quantity);
@@ -79,8 +79,20 @@ public class InventoryPostgresTests
             Assert.Single(second.Items);
             Assert.Equal(3, first.Items.Count + second.Items.Count);
 
+            // Búsqueda por nombre y detalle del destino: también deben traducirse a SQL.
+            Assert.Equal(2, (await service.ListStockAsync(null, null, null, false, null, null, search: itemName)).Items.Count);
+            var searched = await service.ListMovementsAsync(null, null, null, null, search: itemName.ToUpperInvariant());
+            Assert.Equal(3, searched.Items.Count);
+            Assert.Equal(2, searched.Items.Count(m => m.Detail != null));
+
+            // El recorte por bodegas del técnico también va en SQL.
+            var scope = new[] { zoneLocationId };
+            Assert.Single((await service.ListStockAsync(null, itemId, null, false, null, null, locationScope: scope)).Items);
+            Assert.Single((await service.ListMovementsAsync(null, itemId, null, null, locationScope: scope, consumption: false)).Items);
+            Assert.Empty((await service.ListMovementsAsync(null, itemId, null, null, locationScope: scope, consumption: true)).Items);
+
             await Assert.ThrowsAsync<Toner.Application.Common.Exceptions.ConflictException>(() =>
-                service.TransferAsync(new TransferRequest { ItemId = itemId, FromLocationId = mainId, ToLocationId = zoneLocationId, Quantity = 99 }, Guid.NewGuid()));
+                service.TransferAsync(new TransferRequest { FromLocationId = mainId, ToLocationId = zoneLocationId, Items = { new TransferLine { ItemId = itemId, Quantity = 99 } } }, Guid.NewGuid()));
         }
         finally
         {

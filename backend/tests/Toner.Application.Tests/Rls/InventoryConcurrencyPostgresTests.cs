@@ -113,7 +113,7 @@ public class InventoryConcurrencyPostgresTests
 
     private static TransferRequest Transfer(Seed seed, int quantity) => new()
     {
-        ItemId = seed.ItemId, FromLocationId = seed.MainId, ToLocationId = seed.ZoneLocationId, Quantity = quantity
+        FromLocationId = seed.MainId, ToLocationId = seed.ZoneLocationId, Items = { new TransferLine { ItemId = seed.ItemId, Quantity = quantity } }
     };
 
     [PostgresFact]

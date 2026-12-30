@@ -90,16 +90,16 @@ public class InventoryController : ControllerBase
     [HttpGet("stock")]
     public async Task<ActionResult<PagedResult<StockRowDto>>> ListStock(
         [FromQuery] Guid? locationId, [FromQuery] Guid? itemId, [FromQuery] string? category, [FromQuery] bool onlyLow,
-        [FromQuery] int? page, [FromQuery] int? pageSize, [FromQuery] Guid? modelId, CancellationToken cancellationToken)
+        [FromQuery] int? page, [FromQuery] int? pageSize, [FromQuery] Guid? modelId, [FromQuery] string? search, CancellationToken cancellationToken)
     {
-        return Ok(await _inventory.ListStockAsync(locationId, itemId, category, onlyLow, page, pageSize, modelId, cancellationToken));
+        return Ok(await _inventory.ListStockAsync(locationId, itemId, category, onlyLow, page, pageSize, modelId, cancellationToken, search));
     }
 
     [HttpGet("movements")]
     public async Task<ActionResult<PagedResult<InventoryMovementDto>>> ListMovements(
-        [FromQuery] Guid? locationId, [FromQuery] Guid? itemId, [FromQuery] string? cursor, [FromQuery] int? pageSize, CancellationToken cancellationToken)
+        [FromQuery] Guid? locationId, [FromQuery] Guid? itemId, [FromQuery] string? cursor, [FromQuery] int? pageSize, [FromQuery] string? search, CancellationToken cancellationToken)
     {
-        return Ok(await _inventory.ListMovementsAsync(locationId, itemId, cursor, pageSize, cancellationToken));
+        return Ok(await _inventory.ListMovementsAsync(locationId, itemId, cursor, pageSize, cancellationToken, search));
     }
 
     [HttpPost("entries")]

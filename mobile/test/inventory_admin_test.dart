@@ -172,19 +172,31 @@ void main() {
       expect(entry.copyWith(quantity: 100000).isValid, isTrue);
     });
 
-    test('traspaso: origen != destino', () {
-      const t = OperationDraft(
-        kind: InventoryOperation.transfer,
-        itemId: 'i1',
-        locationId: 'l1',
-      );
-      expect(t.validate(), 'Elige la ubicación de destino.');
+    test('traspaso: origen != destino y al menos un ítem', () {
+      const none = TransferDraft(fromLocationId: 'l1');
+      expect(none.validate(), 'Elige la ubicación de destino.');
       expect(
-        t.copyWith(toLocationId: 'l1').validate(),
+        const TransferDraft(
+          fromLocationId: 'l1',
+          toLocationId: 'l1',
+        ).validate(),
         'El origen y el destino deben ser distintos.',
       );
-      expect(t.copyWith(toLocationId: 'l2').isValid, isTrue);
-      expect(t.copyWith(toLocationId: 'l2', quantity: 0).isValid, isFalse);
+      expect(
+        const TransferDraft(
+          fromLocationId: 'l1',
+          toLocationId: 'l2',
+        ).validate(),
+        isNotNull,
+      );
+      expect(
+        const TransferDraft(
+          fromLocationId: 'l1',
+          toLocationId: 'l2',
+          quantities: {'i1': 15, 'i2': 15},
+        ).validate(),
+        isNull,
+      );
     });
 
     test('ajuste exige motivo y delta distinto de 0', () {
@@ -213,19 +225,19 @@ void main() {
         'quantity': 5,
         'notes': null,
       });
-      const t = OperationDraft(
-        kind: InventoryOperation.transfer,
-        itemId: 'i1',
-        locationId: 'l1',
+      const t = TransferDraft(
+        fromLocationId: 'l1',
         toLocationId: 'l2',
-        quantity: 3,
+        quantities: {'i1': 3, 'i2': 4},
         notes: 'a zona',
       );
       expect(t.toJson(), {
-        'itemId': 'i1',
         'fromLocationId': 'l1',
         'toLocationId': 'l2',
-        'quantity': 3,
+        'items': [
+          {'itemId': 'i1', 'quantity': 3},
+          {'itemId': 'i2', 'quantity': 4},
+        ],
         'notes': 'a zona',
       });
       const a = OperationDraft(

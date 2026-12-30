@@ -11,7 +11,7 @@ import '../../widgets/detail_kit.dart';
 import 'inventory_item_picker.dart';
 import '../../widgets/sheet_frame.dart';
 
-/// Registrar entrada, traspasar o ajustar. Devuelve `true` si el movimiento quedó registrado.
+/// Registrar entrada o ajustar (el traspaso tiene su propia hoja). Devuelve `true` si el movimiento quedó registrado.
 class OperationSheet extends StatefulWidget {
   const OperationSheet({super.key, required this.kind});
   final InventoryOperation kind;
@@ -34,7 +34,6 @@ class _OperationSheetState extends State<OperationSheet> {
   Map<String, int>? _balances;
   bool _balancesFailed = false;
 
-  bool get _isTransfer => widget.kind == InventoryOperation.transfer;
   bool get _isAdjust => widget.kind == InventoryOperation.adjust;
   bool get _isEntry => widget.kind == InventoryOperation.entry;
   int? get _gramsPerBag => _item?.gramsPerBag;
@@ -130,10 +129,6 @@ class _OperationSheetState extends State<OperationSheet> {
         Icons.add_box_outlined,
         'Suma al saldo lo que llegó por compra o devolución.',
       ),
-      InventoryOperation.transfer => (
-        Icons.swap_horiz,
-        'Mueve existencias de una ubicación a otra.',
-      ),
       InventoryOperation.adjust => (
         Icons.tune,
         'Corrige el saldo tras un conteo físico o una merma.',
@@ -148,7 +143,6 @@ class _OperationSheetState extends State<OperationSheet> {
       submitting: _submitting,
       submitLabel: switch (widget.kind) {
         InventoryOperation.entry => 'Registrar entrada',
-        InventoryOperation.transfer => 'Registrar traspaso',
         InventoryOperation.adjust => 'Registrar ajuste',
       },
       onSubmit: _submit,
@@ -160,7 +154,7 @@ class _OperationSheetState extends State<OperationSheet> {
         ),
         FormSection(
           icon: Icons.warehouse_outlined,
-          title: _isTransfer ? 'Origen y destino' : 'Ubicación',
+          title: 'Ubicación',
           fields: _locationFields(state),
         ),
         FormSection(
@@ -257,40 +251,14 @@ class _OperationSheetState extends State<OperationSheet> {
         DropdownButtonFormField<String>(
           initialValue: known ? _draft.locationId : null,
           isExpanded: true,
-          decoration: InputDecoration(
-            labelText: _isTransfer ? 'Desde *' : 'Ubicación *',
-          ),
+          decoration: const InputDecoration(labelText: 'Ubicación *'),
           items: [for (final l in state.locations) option(l)],
-          onChanged: (v) => _update(
-            _draft.copyWith(
-              locationId: v ?? '',
-              toLocationId: v == _draft.toLocationId ? '' : null,
-            ),
-          ),
+          onChanged: (v) => _update(_draft.copyWith(locationId: v ?? '')),
         ),
-      if (_isTransfer) ...[
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 4),
-          child: Icon(Icons.arrow_downward, color: AppColors.signalBlue),
-        ),
-        DropdownButtonFormField<String>(
-          key: ValueKey('to-${_draft.locationId}-${_draft.toLocationId}'),
-          initialValue: _draft.toLocationId.isEmpty
-              ? null
-              : _draft.toLocationId,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Hacia *'),
-          items: [
-            for (final l in state.locations)
-              if (l.id != _draft.locationId) option(l),
-          ],
-          onChanged: (v) => _update(_draft.copyWith(toLocationId: v ?? '')),
-        ),
-      ],
     ];
   }
 
-  // Revelador: la compra se captura en bolsas (el servidor las convierte a gramos); traspasos y ajustes van en gramos.
+  // Revelador: la compra se captura en bolsas (el servidor las convierte a gramos); los ajustes van en gramos.
   String get _amountLabel {
     if (_gramsPerBag == null) return 'Cantidad *';
     return _isEntry ? 'Bolsas compradas *' : 'Gramos *';
@@ -387,7 +355,6 @@ class _OperationSheetState extends State<OperationSheet> {
     } else {
       final change = switch (widget.kind) {
         InventoryOperation.entry => _draft.quantity * (_gramsPerBag ?? 1),
-        InventoryOperation.transfer => -_draft.quantity,
         InventoryOperation.adjust => _draft.delta,
       };
       final origin = balances[_draft.locationId] ?? 0;
@@ -395,13 +362,6 @@ class _OperationSheetState extends State<OperationSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _balanceRow(state, _draft.locationId, origin, origin + change),
-          if (_isTransfer && _draft.toLocationId.isNotEmpty)
-            _balanceRow(
-              state,
-              _draft.toLocationId,
-              balances[_draft.toLocationId] ?? 0,
-              (balances[_draft.toLocationId] ?? 0) + _draft.quantity,
-            ),
           if (origin + change < 0)
             const NoteBox(
               icon: Icons.warning_amber,

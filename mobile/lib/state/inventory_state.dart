@@ -99,6 +99,7 @@ class InventoryState extends ChangeNotifier {
   String? stockLocationId;
   String? stockCategory;
   bool stockOnlyLow = false;
+  String stockSearch = '';
   int _stockPage = 1;
   int _stockSize = stockPageSize;
   int _stockReq = 0;
@@ -107,7 +108,9 @@ class InventoryState extends ChangeNotifier {
     Object? locationId = _keep,
     Object? category = _keep,
     bool? onlyLow,
+    String? search,
   }) {
+    if (search != null) stockSearch = search;
     if (locationId != _keep) stockLocationId = locationId as String?;
     if (category != _keep) stockCategory = category as String?;
     if (onlyLow != null) stockOnlyLow = onlyLow;
@@ -138,6 +141,7 @@ class InventoryState extends ChangeNotifier {
         modelId: stockModelId,
         category: stockCategory,
         onlyLow: stockOnlyLow,
+        search: stockSearch,
         page: page,
         pageSize: size,
       );
@@ -172,6 +176,7 @@ class InventoryState extends ChangeNotifier {
   bool movementsLoadingMore = false;
   String? movementsError;
   String? movementsLocationId;
+  String movementsSearch = '';
   String? _movementsCursor;
   int _movementsReq = 0;
 
@@ -179,6 +184,11 @@ class InventoryState extends ChangeNotifier {
 
   void setMovementsLocation(String? locationId) {
     movementsLocationId = locationId;
+    loadMovements();
+  }
+
+  void setMovementsSearch(String search) {
+    movementsSearch = search;
     loadMovements();
   }
 
@@ -200,6 +210,7 @@ class InventoryState extends ChangeNotifier {
     try {
       final result = await _api.listMovements(
         locationId: movementsLocationId,
+        search: movementsSearch,
         cursor: more ? _movementsCursor : null,
         pageSize: size,
       );
@@ -281,6 +292,24 @@ class InventoryState extends ChangeNotifier {
   Future<Map<String, int>> balancesOf(String itemId) async {
     final result = await _api.listStock(itemId: itemId, pageSize: maxPageSize);
     return {for (final r in result.items) r.locationId: r.quantity};
+  }
+
+  /// Todo lo que hay (con saldo) en una ubicación, para armar un traspaso.
+  Future<List<StockRow>> stockAt(String locationId) async {
+    final rows = <StockRow>[];
+    for (var page = 1; ; page++) {
+      final result = await _api.listStock(
+        locationId: locationId,
+        page: page,
+        pageSize: maxPageSize,
+      );
+      rows.addAll(result.items);
+      if (!result.hasMore) break;
+    }
+    return [
+      for (final r in rows)
+        if (r.quantity > 0) r,
+    ];
   }
 
   // ── Catálogo ──────────────────────────────────────────────────────────────────────────────────
@@ -403,6 +432,18 @@ class InventoryState extends ChangeNotifier {
       'saveOperation',
       'No se pudo registrar el movimiento.',
       () => _api.registerOperation(draft),
+      then: () =>
+          Future.wait([loadStock(silent: true), loadMovements(silent: true)]),
+    );
+  }
+
+  Future<String?> saveTransfer(TransferDraft draft) {
+    final invalid = draft.validate();
+    if (invalid != null) return Future.value(invalid);
+    return _run(
+      'saveTransfer',
+      'No se pudo registrar el traspaso.',
+      () => _api.transfer(draft),
       then: () =>
           Future.wait([loadStock(silent: true), loadMovements(silent: true)]),
     );

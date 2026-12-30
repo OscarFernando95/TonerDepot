@@ -97,6 +97,7 @@ class InventoryAdminApi {
     String? modelId,
     String? category,
     bool onlyLow = false,
+    String? search,
     int page = 1,
     int pageSize = 20,
   }) => _guard('listStock', () async {
@@ -108,6 +109,7 @@ class InventoryAdminApi {
         modelId: modelId,
         category: category,
         onlyLow: onlyLow,
+        search: search,
         page: page,
         pageSize: pageSize,
       ),
@@ -122,6 +124,7 @@ class InventoryAdminApi {
   Future<PagedResult<InventoryMovement>> listMovements({
     String? locationId,
     String? cursor,
+    String? search,
     int pageSize = 25,
   }) => _guard('listMovements', () async {
     final response = await _client.dio.get(
@@ -129,6 +132,7 @@ class InventoryAdminApi {
       queryParameters: buildMovementsQuery(
         locationId: locationId,
         cursor: cursor,
+        search: search,
         pageSize: pageSize,
       ),
     );
@@ -138,13 +142,72 @@ class InventoryAdminApi {
     );
   });
 
-  /// Entrada, traspaso o ajuste según `draft.kind`. El servidor responde 409 "Saldo insuficiente" si un traspaso
-  /// supera el saldo de origen (llega traducido en el mensaje de la [ApiException]).
+  // Lo que ve un técnico (solo lectura): las bodegas de sus zonas.
+  Future<List<InventoryLocation>> listMyZoneLocations() =>
+      _guard('listMyZoneLocations', () async {
+        final response = await _client.dio.get('/inventory/my-zone/locations');
+        return (response.data as List<dynamic>)
+            .map((e) => InventoryLocation.fromJson(e as Map<String, dynamic>))
+            .toList();
+      });
+
+  Future<PagedResult<StockRow>> listMyZoneStock({
+    String? locationId,
+    String? search,
+    int page = 1,
+    int pageSize = 20,
+  }) => _guard('listMyZoneStock', () async {
+    final response = await _client.dio.get(
+      '/inventory/my-zone/stock',
+      queryParameters: buildStockQuery(
+        locationId: locationId,
+        search: search,
+        page: page,
+        pageSize: pageSize,
+      ),
+    );
+    return PagedResult<StockRow>.fromJson(
+      response.data as Map<String, dynamic>,
+      StockRow.fromJson,
+    );
+  });
+
+  /// [consumption]: true = en qué se gastó; false = traspasos, entradas y ajustes.
+  Future<PagedResult<InventoryMovement>> listMyZoneMovements({
+    required bool consumption,
+    String? locationId,
+    String? search,
+    String? cursor,
+    int pageSize = 25,
+  }) => _guard('listMyZoneMovements', () async {
+    final response = await _client.dio.get(
+      '/inventory/my-zone/movements',
+      queryParameters: {
+        ...buildMovementsQuery(
+          locationId: locationId,
+          search: search,
+          cursor: cursor,
+          pageSize: pageSize,
+        ),
+        'consumption': consumption,
+      },
+    );
+    return PagedResult<InventoryMovement>.fromJson(
+      response.data as Map<String, dynamic>,
+      InventoryMovement.fromJson,
+    );
+  });
+
+  /// El servidor responde 409 "Saldo insuficiente" nombrando los ítems que no alcanzan; no se envía ninguno.
+  Future<void> transfer(TransferDraft draft) => _guard('transfer', () async {
+    await _client.dio.post('/inventory/transfers', data: draft.toJson());
+  });
+
+  /// Entrada o ajuste según `draft.kind`.
   Future<void> registerOperation(OperationDraft draft) =>
       _guard('registerOperation', () async {
         final path = switch (draft.kind) {
           InventoryOperation.entry => '/inventory/entries',
-          InventoryOperation.transfer => '/inventory/transfers',
           InventoryOperation.adjust => '/inventory/adjustments',
         };
         await _client.dio.post(path, data: draft.toJson());

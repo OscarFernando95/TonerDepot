@@ -83,6 +83,8 @@ export interface InventoryMovementDto {
   delta: number
   gramsPerBag: number | null
   notes: string | null
+  // A dónde fue o de dónde vino: ticket, cliente, equipo, contador u otra ubicación.
+  detail: string | null
   createdByUserName: string | null
   occurredAt: string
 }
@@ -137,19 +139,33 @@ export function updateMainLocation(request: { name: string; address?: string | n
   return http.put<InventoryLocationDto>('/inventory/locations/main', request)
 }
 
-export function listStock(params: { locationId?: string; itemId?: string; category?: string; onlyLow?: boolean; modelId?: string; page?: number; pageSize?: number }) {
+export function listStock(params: { locationId?: string; itemId?: string; category?: string; onlyLow?: boolean; modelId?: string; search?: string; page?: number; pageSize?: number }) {
   return getPaged<StockRowDto>('/inventory/stock', params as never)
 }
 
-export function listMovements(params: { locationId?: string; itemId?: string; cursor?: string; pageSize?: number }) {
+export function listMovements(params: { locationId?: string; itemId?: string; search?: string; cursor?: string; pageSize?: number }) {
   return getPaged<InventoryMovementDto>('/inventory/movements', params as never)
+}
+
+// Lo que ve un técnico (solo lectura): las bodegas de sus zonas.
+export function listMyZoneLocations() {
+  return http.get<InventoryLocationDto[]>('/inventory/my-zone/locations')
+}
+
+export function listMyZoneStock(params: { locationId?: string; search?: string; page?: number; pageSize?: number }) {
+  return getPaged<StockRowDto>('/inventory/my-zone/stock', params as never)
+}
+
+// consumption: true = en qué se gastó; false = traspasos, entradas y ajustes.
+export function listMyZoneMovements(params: { locationId?: string; consumption: boolean; search?: string; cursor?: string; pageSize?: number }) {
+  return getPaged<InventoryMovementDto>('/inventory/my-zone/movements', params as never)
 }
 
 export function registerEntry(request: { locationId: string; itemId: string; quantity: number; notes?: string | null }) {
   return http.post<InventoryMovementDto>('/inventory/entries', request)
 }
 
-export function transfer(request: { itemId: string; fromLocationId: string; toLocationId: string; quantity: number; notes?: string | null }) {
+export function transfer(request: { fromLocationId: string; toLocationId: string; items: { itemId: string; quantity: number }[]; notes?: string | null }) {
   return http.post<InventoryMovementDto[]>('/inventory/transfers', request)
 }
 

@@ -159,6 +159,12 @@ const router = createRouter({
           meta: { roles: [RoleNames.Tecnico] }
         },
         {
+          path: 'my-inventory',
+          name: 'my-inventory',
+          component: () => import('../views/inventory/MyInventoryView.vue'),
+          meta: { roles: [RoleNames.Tecnico] }
+        },
+        {
           path: 'users',
           name: 'users',
           component: () => import('../views/users/UsersView.vue'),
