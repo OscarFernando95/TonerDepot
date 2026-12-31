@@ -507,6 +507,22 @@ public class PushChangeInterceptorTests
     }
 
     [Fact]
+    public async Task TicketReabierto_NoLeAvisaAlClienteQueLoEstanAtendiendo()
+    {
+        var seed = Seed();
+        var (dbName, ticketId) = await SeedTicket(seed, ServiceTicketStatus.Resuelto, seed.TechA.Id);
+
+        var notifier = new FakePushNotifier();
+        using var db = Ctx(dbName, notifier);
+        var ticket = await db.ServiceTickets.FirstAsync(t => t.Id == ticketId);
+        ticket.Status = ServiceTicketStatus.EnProceso;
+        await db.SaveChangesAsync();
+
+        await notifier.WaitAsync(500);
+        Assert.Empty(notifier.ToClients);
+    }
+
+    [Fact]
     public async Task TicketQueUnTecnicoToma_AvisaAlCliente_PeroUnoNuevoSinTecnicoNo()
     {
         var seed = Seed();

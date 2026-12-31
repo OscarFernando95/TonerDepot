@@ -209,9 +209,11 @@ public sealed class PushChangeInterceptor : SaveChangesInterceptor
         var status = entry.Property(nameof(ServiceTicket.Status));
         if (!added && status.IsModified && !Equals(status.OriginalValue, status.CurrentValue))
         {
+            // Reabrir (Resuelto -> EnProceso) lo hace el personal: todavía no hay nadie atendiendo.
+            var reopened = Equals(status.OriginalValue, ServiceTicketStatus.Resuelto);
             var eventName = ticket.Status switch
             {
-                ServiceTicketStatus.EnProceso => EventClientInProgress,
+                ServiceTicketStatus.EnProceso when !reopened => EventClientInProgress,
                 ServiceTicketStatus.Resuelto => EventClientResolved,
                 ServiceTicketStatus.Cancelado => EventClientCancelled,
                 _ => null
