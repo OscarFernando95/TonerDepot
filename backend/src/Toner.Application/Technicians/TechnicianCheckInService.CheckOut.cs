@@ -46,7 +46,53 @@ public partial class TechnicianCheckInService
         return status;
     }
 
+    // Lo que se sabe de la visita abierta antes de validar nada.
+    private sealed record OpenVisit(
+        Technician Technician, TimeLog Log, ServiceTicket? Ticket, Guid? TicketAssetId, Guid? OpenOrderAssetId,
+        Guid? AssetForCounterCheck, bool IsInstallationCheckout, bool IsOrderCheckout)
+    {
+        public bool IsVisitCheckout => Log.ServiceTicketId.HasValue || Log.MaintenanceOrderId.HasValue;
+        public bool IsRevisit => Ticket?.ReopenedAt != null;
+    }
+
+    private sealed record VisitEvidence(Evidence? After, Evidence? Counter, Evidence? Signature);
+
+    // Se valida todo antes de mutar nada, para no dejar el check-out cerrado con datos a medias.
     private async Task CloseVisitAsync(Guid technicianId, CheckOutRequest request, Action<Guid> onClosingLog, CancellationToken cancellationToken)
+    {
+        var visit = await LoadOpenVisitAsync(technicianId, onClosingLog, request.Resolved, cancellationToken);
+
+        await EnsureRequiredFieldsAsync(visit, request, cancellationToken);
+        var revisitNeedsCounter = await EnsureRevisitCounterAsync(visit, request, cancellationToken);
+        await EnsureRequiredPartsAsync(visit, request, cancellationToken);
+        await EnsureCounterReadingAsync(visit, request, cancellationToken);
+        var evidence = await RequireClosingEvidenceAsync(visit, request, revisitNeedsCounter, cancellationToken);
+
+        await ConsumePartsAsync(visit, request, cancellationToken);
+        await CloseTimeLogAsync(visit, request, evidence, cancellationToken);
+        if (visit.IsInstallationCheckout)
+        {
+            await ApplyInstallationAsync(visit, request, cancellationToken);
+        }
+        var orderFromReading = await RegisterVisitReadingAsync(visit, request, cancellationToken);
+        RegisterExternalAsset(visit.Ticket, request);
+        if (orderFromReading is not null)
+        {
+            await _assignmentEngine.AssignMaintenanceOrderAsync(orderFromReading, cancellationToken);
+        }
+        await ResolveWorkAsync(visit, request, cancellationToken);
+
+        // ÚNICO punto de persistencia de todo el check-out: cierre del TimeLog, técnico a Disponible,
+        // lectura de contador, cronograma, asignación de la orden generada y el cierre del
+        // ticket/orden. Antes eran hasta tres commits sucesivos; si el último fallaba, la visita
+        // quedaba cerrada y el técnico Disponible pero el ticket seguía EnProceso — y el reintento
+        // natural (volver a hacer check-in, que EnProceso permite) grababa una MeterReading
+        // DUPLICADA, que corrompe tanto los umbrales de mantenimiento como el promedio de impresiones
+        // por mes del contrato (CODE_QUALITY_AUDIT.md hallazgo #8).
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task<OpenVisit> LoadOpenVisitAsync(Guid technicianId, Action<Guid> onClosingLog, bool resolved, CancellationToken cancellationToken)
     {
         var technician = await _db.Technicians.FirstOrDefaultAsync(t => t.Id == technicianId, cancellationToken)
             ?? throw new NotFoundException(nameof(Technician), technicianId);
@@ -63,8 +109,8 @@ public partial class TechnicianCheckInService
             ?? throw new ConflictException("No se encontró un registro de tiempo abierto.");
         onClosingLog(openLog.Id);
 
-        var isInstallationCheckout = openLog.AssetId.HasValue && request.Resolved;
-        var isOrderCheckout = openLog.MaintenanceOrderId.HasValue && request.Resolved;
+        var isInstallationCheckout = openLog.AssetId.HasValue && resolved;
+        var isOrderCheckout = openLog.MaintenanceOrderId.HasValue && resolved;
 
         // Se carga el ticket completo (no solo su AssetId) porque, además del contador (opcional — no
         // toda visita correctiva implica estar frente al equipo), también puede recibir los datos
@@ -85,6 +131,15 @@ public partial class TechnicianCheckInService
         Guid? assetForCounterCheck = isInstallationCheckout ? openLog.AssetId
             : isOrderCheckout ? await _db.MaintenanceOrders.Where(o => o.Id == openLog.MaintenanceOrderId!.Value).Select(o => (Guid?)o.AssetId).FirstAsync(cancellationToken)
             : ticketAssetId ?? openOrderAssetId;
+
+        return new OpenVisit(technician, openLog, openTicket, ticketAssetId, openOrderAssetId, assetForCounterCheck, isInstallationCheckout, isOrderCheckout);
+    }
+
+    // Datos obligatorios según el tipo de cierre.
+    private async Task EnsureRequiredFieldsAsync(OpenVisit visit, CheckOutRequest request, CancellationToken cancellationToken)
+    {
+        var isInstallationCheckout = visit.IsInstallationCheckout;
+        var isOrderCheckout = visit.IsOrderCheckout;
 
         if (isInstallationCheckout)
         {
@@ -122,16 +177,28 @@ public partial class TechnicianCheckInService
                 throw InvalidInput(nameof(CheckOutRequest.InitialCounterValue), "Debes ingresar el contador para registrar el cambio o la entrega de tóner.");
             }
         }
+    }
+
+    // Devuelve si el cierre exige contador por ser la visita de un ticket reabierto.
+    private async Task<bool> EnsureRevisitCounterAsync(OpenVisit visit, CheckOutRequest request, CancellationToken cancellationToken)
+    {
+        var ticketAssetId = visit.TicketAssetId;
 
         // Visita de un ticket reabierto: no repite fotos ni firma; la prueba es el contador y su foto. Los equipos sin
         // contador (cómputo) y los no catalogados no tienen lectura que pedir.
-        var isRevisit = openTicket?.ReopenedAt != null;
-        var revisitNeedsCounter = isRevisit && request.Resolved && ticketAssetId.HasValue
+        var revisitNeedsCounter = visit.IsRevisit && request.Resolved && ticketAssetId.HasValue
             && await _db.Assets.AnyAsync(a => a.Id == ticketAssetId.Value && a.Type == AssetType.Impresora, cancellationToken);
         if (revisitNeedsCounter && !request.InitialCounterValue.HasValue)
         {
             throw InvalidInput(nameof(CheckOutRequest.InitialCounterValue), "Debes ingresar el contador para cerrar un ticket reabierto.");
         }
+
+        return revisitNeedsCounter;
+    }
+
+    private async Task EnsureRequiredPartsAsync(OpenVisit visit, CheckOutRequest request, CancellationToken cancellationToken)
+    {
+        var openTicket = visit.Ticket;
 
         // Piezas obligatorias que el personal fijó en el ticket: no se puede resolver sin registrarlas. Una pausa no las exige.
         if (request.Resolved && openTicket is not null)
@@ -150,6 +217,12 @@ public partial class TechnicianCheckInService
                     $"Falta registrar las piezas obligatorias de este ticket: {string.Join(", ", missing)}. Si no aplican, el coordinador debe quitarlas del ticket.");
             }
         }
+    }
+
+    // La lectura no puede retroceder ni quedar fuera de la vigencia del contrato.
+    private async Task EnsureCounterReadingAsync(OpenVisit visit, CheckOutRequest request, CancellationToken cancellationToken)
+    {
+        var assetForCounterCheck = visit.AssetForCounterCheck;
 
         if (assetForCounterCheck.HasValue && request.InitialCounterValue.HasValue)
         {
@@ -170,9 +243,15 @@ public partial class TechnicianCheckInService
             await EnsureCounterDateWithinContractAsync(
                 assetForCounterCheck.Value, request.InitialCounterDate ?? DateTime.UtcNow, cancellationToken);
         }
+    }
+
+    private async Task<VisitEvidence> RequireClosingEvidenceAsync(OpenVisit visit, CheckOutRequest request, bool revisitNeedsCounter, CancellationToken cancellationToken)
+    {
+        var (technician, openLog, ticketAssetId) = (visit.Technician, visit.Log, visit.TicketAssetId);
+        var (isInstallationCheckout, isOrderCheckout) = (visit.IsInstallationCheckout, visit.IsOrderCheckout);
+        var (isVisitCheckout, isRevisit) = (visit.IsVisitCheckout, visit.IsRevisit);
 
         // Foto "después": obligatoria al resolver un ticket u orden. Se valida antes de mutar nada.
-        var isVisitCheckout = openLog.ServiceTicketId.HasValue || openLog.MaintenanceOrderId.HasValue;
         Evidence? afterPhoto = null;
         if (isVisitCheckout && ((request.Resolved && _evidence.RequirePhotos && !isRevisit) || request.AfterEvidenceId.HasValue))
         {
@@ -209,6 +288,13 @@ public partial class TechnicianCheckInService
                 assetId: signatureAssetId);
         }
 
+        return new VisitEvidence(afterPhoto, counterPhoto, signature);
+    }
+
+    private async Task ConsumePartsAsync(OpenVisit visit, CheckOutRequest request, CancellationToken cancellationToken)
+    {
+        var (technician, openLog, openTicket, isVisitCheckout) = (visit.Technician, visit.Log, visit.Ticket, visit.IsVisitCheckout);
+
         // Piezas usadas: solo en tickets y órdenes. Se descuentan del inventario de la zona del equipo dentro del mismo
         // SaveChanges del cierre; si alguna no tiene saldo, el cierre se rechaza entero (AUDIT.md H-41).
         if (request.Parts.Count > 0)
@@ -237,6 +323,14 @@ public partial class TechnicianCheckInService
                 request.Parts.ToList(),
                 cancellationToken);
         }
+    }
+
+    // Cierra el registro de tiempo (con ubicación y evidencias) y deja libre al técnico.
+    private async Task CloseTimeLogAsync(OpenVisit visit, CheckOutRequest request, VisitEvidence evidence, CancellationToken cancellationToken)
+    {
+        var (technician, openLog) = (visit.Technician, visit.Log);
+        var technicianId = technician.Id;
+        var (afterPhoto, counterPhoto, signature) = evidence;
 
         var (siteLat, siteLon) = await GetSiteCoordinatesAsync(openLog.ServiceTicketId, openLog.MaintenanceOrderId, openLog.AssetId, cancellationToken);
         var checkOutLocation = LocationEvaluator.Evaluate(siteLat, siteLon, request.Latitude, request.Longitude, _geo.SiteRadiusMeters);
@@ -274,56 +368,67 @@ public partial class TechnicianCheckInService
             Status = TechnicianStatus.Disponible,
             Reason = "Check-out"
         });
+    }
 
-        if (isInstallationCheckout)
+    private async Task ApplyInstallationAsync(OpenVisit visit, CheckOutRequest request, CancellationToken cancellationToken)
+    {
+        var (technician, openLog) = (visit.Technician, visit.Log);
+        var technicianId = technician.Id;
+
+        await _assetService.PrepareStatusChangeAsync(
+            openLog.AssetId!.Value,
+            new ChangeAssetStatusRequest
+            {
+                NewStatus = nameof(AssetLifecycleStatus.Instalado),
+                Area = request.Area,
+                Notes = $"Instalación confirmada por técnico. General: {(request.GeneralMaintenanceDone!.Value ? "realizado" : "pendiente")}. " +
+                    $"Unidades: {(request.UnitsMaintenanceDone!.Value ? "realizado" : "insumos nuevos")}." +
+                    (string.IsNullOrWhiteSpace(request.Notes) ? string.Empty : $" Notas del técnico: {request.Notes.Trim()}")
+            },
+            technician.UserId,
+            cancellationToken);
+
+        // El técnico que instala un activo queda vinculado a él: es lo que gobierna qué ve en
+        // "Lectura de contadores". Idempotente (índice único TechnicianId+AssetId) y dentro del
+        // único SaveChanges de abajo, así que no queda el check-out cerrado sin el vínculo. Si
+        // PrepareStatusChangeAsync ya dejó el vínculo por zona en el ChangeTracker, se reutiliza.
+        await TechnicianAssetLinks.EnsureManualAsync(_db, technicianId, openLog.AssetId.Value, cancellationToken);
+
+        var counterDate = request.InitialCounterDate ?? DateTime.UtcNow;
+        _db.MeterReadings.Add(new MeterReading
         {
-            await _assetService.PrepareStatusChangeAsync(
-                openLog.AssetId!.Value,
-                new ChangeAssetStatusRequest
-                {
-                    NewStatus = nameof(AssetLifecycleStatus.Instalado),
-                    Area = request.Area,
-                    Notes = $"Instalación confirmada por técnico. General: {(request.GeneralMaintenanceDone!.Value ? "realizado" : "pendiente")}. " +
-                        $"Unidades: {(request.UnitsMaintenanceDone!.Value ? "realizado" : "insumos nuevos")}." +
-                        (string.IsNullOrWhiteSpace(request.Notes) ? string.Empty : $" Notas del técnico: {request.Notes.Trim()}")
-                },
-                technician.UserId,
+            AssetId = openLog.AssetId.Value,
+            ClientId = await GetAssetClientIdAsync(openLog.AssetId.Value, cancellationToken),
+            ReadingDate = counterDate,
+            CounterValue = request.InitialCounterValue!.Value,
+            RegisteredByUserId = technician.UserId
+        });
+
+        var activeContractId = await _db.ContractAssets
+            .Where(ca => ca.AssetId == openLog.AssetId.Value && ca.EndDate == null)
+            .Select(ca => (Guid?)ca.ContractId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (activeContractId.HasValue)
+        {
+            await _scheduleEngine.UpsertForInstallationAsync(
+                openLog.AssetId.Value,
+                activeContractId.Value,
+                request.InitialCounterValue.Value,
+                counterDate,
+                request.GeneralMaintenanceDone!.Value,
+                request.UnitsMaintenanceDone!.Value,
+                request.ExistingConsumablesPrints,
                 cancellationToken);
-
-            // El técnico que instala un activo queda vinculado a él: es lo que gobierna qué ve en
-            // "Lectura de contadores". Idempotente (índice único TechnicianId+AssetId) y dentro del
-            // único SaveChanges de abajo, así que no queda el check-out cerrado sin el vínculo. Si
-            // PrepareStatusChangeAsync ya dejó el vínculo por zona en el ChangeTracker, se reutiliza.
-            await TechnicianAssetLinks.EnsureManualAsync(_db, technicianId, openLog.AssetId.Value, cancellationToken);
-
-            var counterDate = request.InitialCounterDate ?? DateTime.UtcNow;
-            _db.MeterReadings.Add(new MeterReading
-            {
-                AssetId = openLog.AssetId.Value,
-                ClientId = await GetAssetClientIdAsync(openLog.AssetId.Value, cancellationToken),
-                ReadingDate = counterDate,
-                CounterValue = request.InitialCounterValue!.Value,
-                RegisteredByUserId = technician.UserId
-            });
-
-            var activeContractId = await _db.ContractAssets
-                .Where(ca => ca.AssetId == openLog.AssetId.Value && ca.EndDate == null)
-                .Select(ca => (Guid?)ca.ContractId)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (activeContractId.HasValue)
-            {
-                await _scheduleEngine.UpsertForInstallationAsync(
-                    openLog.AssetId.Value,
-                    activeContractId.Value,
-                    request.InitialCounterValue.Value,
-                    counterDate,
-                    request.GeneralMaintenanceDone!.Value,
-                    request.UnitsMaintenanceDone!.Value,
-                    request.ExistingConsumablesPrints,
-                    cancellationToken);
-            }
         }
+    }
+
+    // Lectura de una visita de ticket u orden; puede generar una orden de mantenimiento.
+    private async Task<MaintenanceOrder?> RegisterVisitReadingAsync(OpenVisit visit, CheckOutRequest request, CancellationToken cancellationToken)
+    {
+        var (technician, ticketAssetId, openOrderAssetId) = (visit.Technician, visit.TicketAssetId, visit.OpenOrderAssetId);
+        var isInstallationCheckout = visit.IsInstallationCheckout;
+
         MaintenanceOrder? orderFromTicketReading = null;
         var visitReadingAssetId = ticketAssetId ?? openOrderAssetId;
         if (!isInstallationCheckout && visitReadingAssetId.HasValue && request.InitialCounterValue.HasValue)
@@ -342,6 +447,11 @@ public partial class TechnicianCheckInService
                 visitReadingAssetId.Value, request.InitialCounterValue.Value, counterDate, cancellationToken);
         }
 
+        return orderFromTicketReading;
+    }
+
+    private static void RegisterExternalAsset(ServiceTicket? openTicket, CheckOutRequest request)
+    {
         // Totalmente opcional y solo aplica a tickets sin Asset (cliente sin contrato) — no se exige
         // ningún dato, el técnico deja constancia de lo que alcanzó a identificar del equipo.
         if (openTicket is not null && openTicket.AssetId is null)
@@ -350,11 +460,11 @@ public partial class TechnicianCheckInService
             if (request.ExternalAssetModel is not null) openTicket.ExternalAssetModel = request.ExternalAssetModel.Trim();
             if (request.ExternalAssetCounter is not null) openTicket.ExternalAssetCounter = request.ExternalAssetCounter;
         }
+    }
 
-        if (orderFromTicketReading is not null)
-        {
-            await _assignmentEngine.AssignMaintenanceOrderAsync(orderFromTicketReading, cancellationToken);
-        }
+    private async Task ResolveWorkAsync(OpenVisit visit, CheckOutRequest request, CancellationToken cancellationToken)
+    {
+        var (technician, openLog) = (visit.Technician, visit.Log);
 
         // El check-out solo cierra la visita; marcar Resuelto/Completada reutiliza la misma lógica
         // (y efectos secundarios, como el recálculo del cronograma) que usan los endpoints manuales de
@@ -379,14 +489,5 @@ public partial class TechnicianCheckInService
                     cancellationToken);
             }
         }
-
-        // ÚNICO punto de persistencia de todo el check-out: cierre del TimeLog, técnico a Disponible,
-        // lectura de contador, cronograma, asignación de la orden generada y el cierre del
-        // ticket/orden. Antes eran hasta tres commits sucesivos; si el último fallaba, la visita
-        // quedaba cerrada y el técnico Disponible pero el ticket seguía EnProceso — y el reintento
-        // natural (volver a hacer check-in, que EnProceso permite) grababa una MeterReading
-        // DUPLICADA, que corrompe tanto los umbrales de mantenimiento como el promedio de impresiones
-        // por mes del contrato (CODE_QUALITY_AUDIT.md hallazgo #8).
-        await _db.SaveChangesAsync(cancellationToken);
     }
 }
