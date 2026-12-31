@@ -66,4 +66,24 @@ public class ClientContractVisibilityTests
         Assert.True(Assert.Single((await service.ListAsync(Staff(), null, null)).Items).AssetUnderContract);
         Assert.False(Assert.Single((await service.ListAsync(Client(s), null, null)).Items).AssetUnderContract);
     }
+
+    [Fact]
+    public async Task Tickets_ElClienteNoRecibeLasPiezasObligatorias()
+    {
+        var s = await SeedAsync();
+        using (var arrange = TonerTestDb.CreateContext(s.DbName))
+        {
+            var item = new InventoryItem { Name = "Fusor", Category = InventoryCategory.Toner };
+            arrange.Add(item);
+            arrange.Add(new TicketRequiredPart { ServiceTicketId = s.Ticket.Id, ClientId = s.Client.Id, InventoryItemId = item.Id, Quantity = 2 });
+            await arrange.SaveChangesAsync();
+        }
+
+        using var db = TonerTestDb.CreateContext(s.DbName);
+        var service = new ServiceTicketService(db, TestAssignment.Create(db));
+
+        Assert.Single((await service.GetByIdAsync(Staff(), s.Ticket.Id)).RequiredParts);
+        Assert.Empty((await service.GetByIdAsync(Client(s), s.Ticket.Id)).RequiredParts);
+        Assert.Empty(Assert.Single((await service.ListAsync(Client(s), null, null)).Items).RequiredParts);
+    }
 }

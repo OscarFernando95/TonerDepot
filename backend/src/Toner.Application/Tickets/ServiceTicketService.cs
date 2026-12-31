@@ -192,6 +192,7 @@ public class ServiceTicketService : IServiceTicketService
         ticket.AssetUnderContract = false;
         ticket.ReopenReason = null;
         ticket.ReopenedAt = null;
+        ticket.RequiredParts = new();
     }
 
     // Atención en curso = visita abierta (check-in sin check-out) sobre el ticket.
@@ -278,7 +279,7 @@ public class ServiceTicketService : IServiceTicketService
             throw new ForbiddenException("No tienes acceso a la sede de este ticket.");
         }
 
-        // El cliente no ve nada de contratos ni las indicaciones internas de una reapertura.
+        // El cliente no ve contratos, indicaciones de reapertura ni piezas obligatorias.
         if (requestingUser.IsClient)
         {
             HideInternalData(ticket);
