@@ -29,6 +29,7 @@ import { SIGNER_NAME_MAX, SIGNER_ROLE_MAX, isSignerValid, signatureRequired } fr
 import { counterValueRequired, installationCounterPhotoRequired, shouldConfirmMissingToner } from '../../composables/useCheckoutCounter'
 import VisitPartsPicker from '../../components/inventory/VisitPartsPicker.vue'
 import { getCurrentPosition } from '../../composables/useGeolocation'
+import { useCoalescedLoad } from '../../composables/useCoalescedLoad'
 import { apiErrorMessage } from '../../utils/apiError'
 import { createUploadCache, useCheckoutLeaveGuard } from '../../composables/useCheckoutGuard'
 
@@ -292,7 +293,7 @@ const missingItems = computed(() => {
 const checkoutShortage = computed(() => !!(activeTicket.value || activeOrder.value) && partsShortage.value)
 const checkoutFormValid = computed(() => !checkoutShortage.value && missingItems.value.length === 0)
 
-async function loadAll(silent = false) {
+async function fetchAll(silent: boolean) {
   if (!silent) loading.value = true
   try {
     const [statusRes, ticketsRes, coverageTicketsRes, ordersRes, coverageOrdersRes, installationsRes, coverageSchedulesRes, machineTicketsRes] =
@@ -324,6 +325,8 @@ async function loadAll(silent = false) {
     loading.value = false
   }
 }
+
+const loadAll = useCoalescedLoad(fetchAll)
 
 // Todo check-in pasa por la misma ventana de confirmación. Registra foto "antes" (cuando aplica) y ubicación, que
 // se guarda y se alerta si falta o está lejos de la sede, pero no bloquea.
