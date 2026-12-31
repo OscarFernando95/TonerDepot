@@ -22,6 +22,7 @@ class RecordCard extends StatelessWidget {
     this.metricIcon = Icons.speed_outlined,
     this.footer,
     this.onTap,
+    this.showChevron = false,
   });
 
   final IconData icon;
@@ -38,6 +39,9 @@ class RecordCard extends StatelessWidget {
   final IconData metricIcon;
   final Widget? footer;
   final VoidCallback? onTap;
+
+  /// Flecha a la derecha del título: indica que al tocar la tarjeta hay más detalle.
+  final bool showChevron;
 
   @override
   Widget build(BuildContext context) {
@@ -73,6 +77,8 @@ class RecordCard extends StatelessWidget {
                   ],
                 ),
               ),
+              if (showChevron)
+                const Icon(Icons.chevron_right, color: AppColors.inkSecondary),
             ],
           ),
           // El estado va en su renglón: en el ancho de un celular, al lado del título lo parte en tres.

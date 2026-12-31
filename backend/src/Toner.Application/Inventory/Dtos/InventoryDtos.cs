@@ -98,6 +98,8 @@ public class InventoryMovementDto
     public int Delta { get; set; }
     public int? GramsPerBag { get; set; }
     public string? Notes { get; set; }
+    // A dónde fue o de dónde vino (ticket, cliente, equipo, contador, otra ubicación). Solo en el listado.
+    public string? Detail { get; set; }
     public string? CreatedByUserName { get; set; }
     public DateTime OccurredAt { get; set; }
 }
@@ -111,13 +113,19 @@ public class RegisterEntryRequest
     public string? Notes { get; set; }
 }
 
+// Un envío de uno o varios ítems entre dos ubicaciones: sale completo o no sale nada.
 public class TransferRequest
 {
-    public Guid ItemId { get; set; }
     public Guid FromLocationId { get; set; }
     public Guid ToLocationId { get; set; }
-    public int Quantity { get; set; }
+    public List<TransferLine> Items { get; set; } = new();
     public string? Notes { get; set; }
+}
+
+public class TransferLine
+{
+    public Guid ItemId { get; set; }
+    public int Quantity { get; set; }
 }
 
 // Corrección del saldo (conteo físico, merma): suma o resta, con motivo obligatorio.

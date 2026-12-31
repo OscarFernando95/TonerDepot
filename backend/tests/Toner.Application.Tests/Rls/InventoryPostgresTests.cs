@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Toner.Application.Inventory;
 using Toner.Application.Inventory.Dtos;
+using Toner.Application.Tests.TestSupport;
 using Toner.Domain.Entities;
 using Toner.Domain.Enums;
 using Toner.Infrastructure.Persistence;
@@ -20,9 +21,9 @@ public class InventoryPostgresTests
     public async Task Saldos_Traspasos_YMovimientos_FuncionContraPostgres()
     {
         var itemName = "PG-Item-" + Guid.NewGuid().ToString("N")[..8];
-        Guid itemId, zoneLocationId = Guid.Empty, zoneId = Guid.Empty;
+        Guid itemId, zoneLocationId = Guid.Empty, zoneId = Guid.Empty, brandId = Guid.Empty, modelId = Guid.Empty;
         await using var db = OwnerContext();
-        var service = new InventoryService(db, new PostgresStockLock(db));
+        var service = new InventoryService(db, new PostgresStockLock(db), new BaseKitService(db));
 
         try
         {
@@ -38,7 +39,7 @@ public class InventoryPostgresTests
             itemId = item.Id;
 
             await service.RegisterEntryAsync(new RegisterEntryRequest { LocationId = mainId, ItemId = itemId, Quantity = 10 }, Guid.NewGuid());
-            await service.TransferAsync(new TransferRequest { ItemId = itemId, FromLocationId = mainId, ToLocationId = zoneLocationId, Quantity = 8 }, Guid.NewGuid());
+            await service.TransferAsync(new TransferRequest { FromLocationId = mainId, ToLocationId = zoneLocationId, Items = { new TransferLine { ItemId = itemId, Quantity = 8 } } }, Guid.NewGuid());
 
             var stock = (await service.ListStockAsync(null, itemId, null, false, null, null)).Items;
             Assert.Equal(2, stock.Single(r => r.LocationId == mainId).Quantity);
@@ -59,14 +60,39 @@ public class InventoryPostgresTests
 
             Assert.Single((await service.ListItemsAsync(itemName[..8], "Repuesto", true, null, null)).Items);
 
+            // El filtro por modelo arma una subconsulta compuesta: también debe traducirse a SQL.
+            var brand = TestEntities.AssetBrand(itemName + "-marca");
+            var model = TestEntities.AssetModel(brand);
+            db.AddRange(brand, model);
+            await db.SaveChangesAsync();
+            brandId = brand.Id;
+            modelId = model.Id;
+            Assert.Empty((await service.ListStockAsync(null, itemId, null, false, null, null, modelId)).Items);
+            db.Add(new InventoryItemModel { InventoryItemId = itemId, AssetModelId = modelId });
+            await db.SaveChangesAsync();
+            Assert.Equal(2, (await service.ListStockAsync(null, itemId, null, false, null, null, modelId)).Items.Count);
+            Assert.Single((await service.ListItemsAsync(itemName, null, false, null, null, modelId)).Items);
+
             var first = await service.ListMovementsAsync(null, itemId, null, 2);
             Assert.Equal(2, first.Items.Count);
             var second = await service.ListMovementsAsync(null, itemId, first.NextCursor, 2);
             Assert.Single(second.Items);
             Assert.Equal(3, first.Items.Count + second.Items.Count);
 
+            // Búsqueda por nombre y detalle del destino: también deben traducirse a SQL.
+            Assert.Equal(2, (await service.ListStockAsync(null, null, null, false, null, null, search: itemName)).Items.Count);
+            var searched = await service.ListMovementsAsync(null, null, null, null, search: itemName.ToUpperInvariant());
+            Assert.Equal(3, searched.Items.Count);
+            Assert.Equal(2, searched.Items.Count(m => m.Detail != null));
+
+            // El recorte por bodegas del técnico también va en SQL.
+            var scope = new[] { zoneLocationId };
+            Assert.Single((await service.ListStockAsync(null, itemId, null, false, null, null, locationScope: scope)).Items);
+            Assert.Single((await service.ListMovementsAsync(null, itemId, null, null, locationScope: scope, consumption: false)).Items);
+            Assert.Empty((await service.ListMovementsAsync(null, itemId, null, null, locationScope: scope, consumption: true)).Items);
+
             await Assert.ThrowsAsync<Toner.Application.Common.Exceptions.ConflictException>(() =>
-                service.TransferAsync(new TransferRequest { ItemId = itemId, FromLocationId = mainId, ToLocationId = zoneLocationId, Quantity = 99 }, Guid.NewGuid()));
+                service.TransferAsync(new TransferRequest { FromLocationId = mainId, ToLocationId = zoneLocationId, Items = { new TransferLine { ItemId = itemId, Quantity = 99 } } }, Guid.NewGuid()));
         }
         finally
         {
@@ -77,7 +103,9 @@ public class InventoryPostgresTests
                 @"DELETE FROM ""InventoryMovements"" WHERE ""InventoryItemId"" IN (SELECT ""Id"" FROM ""InventoryItems"" WHERE ""Name"" = @n)",
                 @"DELETE FROM ""InventoryItems"" WHERE ""Name"" = @n",
                 @"DELETE FROM ""InventoryLocations"" WHERE ""Id"" = @l",
-                @"DELETE FROM ""Zones"" WHERE ""Id"" = @z"
+                @"DELETE FROM ""Zones"" WHERE ""Id"" = @z",
+                @"DELETE FROM ""AssetModels"" WHERE ""Id"" = @m",
+                @"DELETE FROM ""AssetBrands"" WHERE ""Id"" = @b"
             })
             {
                 await using var cmd = owner.CreateCommand();
@@ -85,6 +113,8 @@ public class InventoryPostgresTests
                 cmd.Parameters.AddWithValue("n", itemName);
                 cmd.Parameters.AddWithValue("l", zoneLocationId);
                 cmd.Parameters.AddWithValue("z", zoneId);
+                cmd.Parameters.AddWithValue("m", modelId);
+                cmd.Parameters.AddWithValue("b", brandId);
                 await cmd.ExecuteNonQueryAsync();
             }
         }

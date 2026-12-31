@@ -3,11 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../models/inventory.dart';
+import '../models/inventory_admin.dart';
 import '../services/api_client.dart';
 import '../services/inventory_api.dart';
 import '../theme/app_theme.dart';
 import 'part_request_button.dart';
-import '../screens/common/placeholder_screen.dart';
+import 'sheet_frame.dart';
 
 /// Hoja con búsqueda (con debounce) sobre /inventory/parts para elegir un ítem. Devuelve la opción elegida.
 /// Con [category] = 'Toner' la usa el formulario de tóner; sin categoría, el "Agregar repuesto" del check-out.
@@ -40,14 +41,9 @@ class PartPickerSheet extends StatefulWidget {
     String title = 'Agregar repuesto',
     ValueChanged<String>? onRequested,
   }) {
-    return showModalBottomSheet<PartOption>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.claySurface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => PartPickerSheet(
+    return showAppSheet<PartOption>(
+      context,
+      (_) => PartPickerSheet(
         api: api,
         assetId: assetId,
         clientLocationId: clientLocationId,
@@ -133,106 +129,17 @@ class _PartPickerSheetState extends State<PartPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
-        top: 16,
-        bottom: media.viewInsets.bottom + media.padding.bottom + 16,
-      ),
-      child: SizedBox(
-        height: media.size.height * 0.65,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _searchController,
-              autofocus: true,
-              onChanged: _onChanged,
-              decoration: const InputDecoration(
-                labelText: 'Buscar por nombre',
-                prefixIcon: Icon(Icons.search),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Expanded(child: _buildBody()),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBody() {
-    if (_loading && _results.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (_error != null) {
-      return PlaceholderScreen.error(_error!);
-    }
-    if (_results.isEmpty) {
-      return const Center(
-        child: Text(
-          'Sin resultados.',
-          style: TextStyle(color: AppColors.inkSecondary),
-        ),
-      );
-    }
-    return ListView(
+    return SearchSheetFrame(
+      icon: inventoryCategoryIcon(widget.category ?? 'Repuesto'),
+      title: widget.title,
+      description: 'Se elige lo que tiene stock; lo demás se puede pedir.',
+      controller: _searchController,
+      onChanged: _onChanged,
+      loading: _loading,
+      error: _error,
+      onRetry: _search,
       children: [
-        for (final option in _results)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              option.name,
-              style: option.stock > 0
-                  ? null
-                  : const TextStyle(color: AppColors.inkSecondary),
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  option.category == 'Toner'
-                      ? 'Tóner'
-                      : option.category == 'ConsumibleBase'
-                      ? 'Consumible base'
-                      : option.category,
-                  style: const TextStyle(fontSize: 12),
-                ),
-                if (option.stock <= 0)
-                  const Text(
-                    'Sin stock',
-                    style: TextStyle(color: AppColors.signalRed, fontSize: 12),
-                  ),
-                PartRequestButton(
-                  key: ValueKey('request-${option.itemId}'),
-                  api: widget.api,
-                  itemId: option.itemId,
-                  assetId: widget.assetId,
-                  clientLocationId: widget.clientLocationId,
-                  canRequest: option.canRequest,
-                  requested: option.requested,
-                  onRequested: () => _markRequested(option.itemId),
-                ),
-              ],
-            ),
-            trailing: Text(
-              'Stock: ${option.stock}',
-              style: AppTextStyles.tabularNumber.copyWith(
-                color: option.stock <= 0
-                    ? AppColors.signalRed
-                    : AppColors.inkSecondary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            // Sin saldo no se puede elegir (el botón de pedirlo sigue activo).
-            onTap: option.stock > 0
-                ? () => Navigator.of(context).pop(option)
-                : null,
-          ),
+        for (final option in _results) _optionCard(option),
         if (_hasMore)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
@@ -242,6 +149,45 @@ class _PartPickerSheetState extends State<PartPickerSheet> {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _optionCard(PartOption option) {
+    final available = option.stock > 0;
+    return PickerCard(
+      icon: inventoryCategoryIcon(option.category),
+      accent: available ? AppColors.signalBlue : AppColors.neutral,
+      title: option.name,
+      subtitle: inventoryCategoryLabel(option.category),
+      // Sin saldo no se puede elegir (el botón de pedirlo sigue activo).
+      onTap: available ? () => Navigator.of(context).pop(option) : null,
+      trailing: Text(
+        'Stock: ${option.stock}',
+        style: AppTextStyles.tabularNumber.copyWith(
+          color: available ? AppColors.inkSecondary : AppColors.signalRed,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!available)
+            const Text(
+              'Sin stock',
+              style: TextStyle(color: AppColors.signalRed, fontSize: 12),
+            ),
+          PartRequestButton(
+            key: ValueKey('request-${option.itemId}'),
+            api: widget.api,
+            itemId: option.itemId,
+            assetId: widget.assetId,
+            clientLocationId: widget.clientLocationId,
+            canRequest: option.canRequest,
+            requested: option.requested,
+            onRequested: () => _markRequested(option.itemId),
+          ),
+        ],
+      ),
     );
   }
 }

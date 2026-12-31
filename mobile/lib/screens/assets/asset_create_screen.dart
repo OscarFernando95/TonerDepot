@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 
+import '../../widgets/screen_title.dart';
+
+import '../../widgets/detail_kit.dart';
+
 import '../../models/asset_brand.dart';
 import '../../models/asset_model.dart';
-import '../../models/rental_retirement.dart';
 import '../../services/api_client.dart';
 import '../../services/asset_api.dart';
 import '../../services/asset_brand_api.dart';
 import '../../services/asset_model_api.dart';
 import '../../widgets/app_feedback.dart';
+import '../../widgets/model_form_sheet.dart';
 import '../common/placeholder_screen.dart';
 
 /// Se crea referenciando un AssetModel ya existente (no hay marca/modelo
@@ -155,172 +159,38 @@ class _AssetCreateScreenState extends State<AssetCreateScreen> {
     }
   }
 
-  /// Espejo de openQuickModelDialog/saveQuickModel en AssetsListView.vue —
-  /// mismo diálogo inline (nombre + 5 umbrales/intervalos) que ya usa
-  /// asset_brand_detail_screen.dart, con try/catch propio porque acá no hay
-  /// un AssetBrandDetailState detrás.
+  /// Alta rápida de un modelo de la marca elegida, con la misma hoja de "Marcas de activo".
   Future<void> _createModel() async {
-    if (_selectedBrandId == null) return;
-    final brandId = _selectedBrandId!;
-    final nameController = TextEditingController();
-    final generalPrintController = TextEditingController();
-    final generalMonthsController = TextEditingController();
-    final unitsPrintController = TextEditingController();
-    final unitsMonthsController = TextEditingController();
-    final consumablesController = TextEditingController();
-    final rentalThresholdController = TextEditingController();
-    final rentalWarningController = TextEditingController(
-      text: defaultRentalRetirementWarningPrints.toString(),
+    final brandId = _selectedBrandId;
+    if (brandId == null) return;
+    await ModelFormSheet.show(
+      context,
+      onSave: (data) async {
+        try {
+          final model = await AssetModelApi(ApiClient.instance).create(
+            brandId,
+            name: data.name,
+            generalPrintThreshold: data.generalPrintThreshold,
+            generalMonthsInterval: data.generalMonthsInterval,
+            unitsPrintThreshold: data.unitsPrintThreshold,
+            unitsMonthsInterval: data.unitsMonthsInterval,
+            consumablesPrintThreshold: data.consumablesPrintThreshold,
+            rentalRetirementPrintThreshold: data.rentalRetirementPrintThreshold,
+            rentalRetirementWarningPrints: data.rentalRetirementWarningPrints,
+          );
+          if (mounted) {
+            setState(() {
+              _models = [..._models, model];
+              _selectedModelId = model.id;
+            });
+          }
+          return null;
+        } catch (e, st) {
+          debugPrint('AssetCreateScreen._createModel failed: $e\n$st');
+          return e is ApiException ? e.message : 'No se pudo crear el modelo.';
+        }
+      },
     );
-
-    bool isValid() =>
-        nameController.text.trim().isNotEmpty &&
-        validateRentalThreshold(rentalThresholdController.text) == null &&
-        validateRentalWarning(rentalWarningController.text) == null &&
-        int.tryParse(generalPrintController.text.trim()) != null &&
-        int.tryParse(generalMonthsController.text.trim()) != null &&
-        int.tryParse(unitsPrintController.text.trim()) != null &&
-        int.tryParse(unitsMonthsController.text.trim()) != null &&
-        int.tryParse(consumablesController.text.trim()) != null;
-
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: const Text('Nuevo modelo'),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: nameController,
-                    onChanged: (_) => setDialogState(() {}),
-                    decoration: const InputDecoration(labelText: 'Nombre *'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: generalPrintController,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => setDialogState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Umbral mantenimiento general (impresiones) *',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: generalMonthsController,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => setDialogState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Intervalo mantenimiento general (meses) *',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: unitsPrintController,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => setDialogState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Umbral unidades (impresiones) *',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: unitsMonthsController,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => setDialogState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Intervalo unidades (meses) *',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: consumablesController,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => setDialogState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Umbral insumos (impresiones) *',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: rentalThresholdController,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => setDialogState(() {}),
-                    decoration: InputDecoration(
-                      labelText: 'Impresiones para salir de alquiler',
-                      helperText: 'Opcional; vacío = sin límite. Contador total del equipo; es informativo.',
-                      helperMaxLines: 2,
-                      errorText: validateRentalThreshold(
-                        rentalThresholdController.text,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: rentalWarningController,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => setDialogState(() {}),
-                    decoration: InputDecoration(
-                      labelText: 'Avisar cuando falten (impresiones) *',
-                      helperText: 'Por defecto 50.000.',
-                      errorText: validateRentalWarning(
-                        rentalWarningController.text,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: isValid()
-                  ? () => Navigator.of(dialogContext).pop(true)
-                  : null,
-              child: const Text('Guardar'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (result != true || !mounted) return;
-    try {
-      final model = await AssetModelApi(ApiClient.instance).create(
-        brandId,
-        name: nameController.text.trim(),
-        generalPrintThreshold: int.parse(generalPrintController.text.trim()),
-        generalMonthsInterval: int.parse(generalMonthsController.text.trim()),
-        unitsPrintThreshold: int.parse(unitsPrintController.text.trim()),
-        unitsMonthsInterval: int.parse(unitsMonthsController.text.trim()),
-        consumablesPrintThreshold: int.parse(consumablesController.text.trim()),
-        rentalRetirementPrintThreshold: parseRentalThreshold(
-          rentalThresholdController.text,
-        ),
-        rentalRetirementWarningPrints: int.parse(
-          rentalWarningController.text.trim(),
-        ),
-      );
-      setState(() {
-        _models = [..._models, model];
-        _selectedModelId = model.id;
-      });
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          appSnackBar(
-            e is ApiException ? e.message : 'No se pudo crear el modelo.',
-            type: AppMessageType.error,
-          ),
-        );
-      }
-    }
   }
 
   bool get _isValid =>
@@ -353,7 +223,13 @@ class _AssetCreateScreenState extends State<AssetCreateScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Nuevo activo')),
+      appBar: AppBar(
+        title: const ScreenTitle(
+          icon: Icons.print_outlined,
+          title: 'Nuevo activo',
+          subtitle: 'Registrar un equipo',
+        ),
+      ),
       body: _loadingBrands
           ? const Center(child: CircularProgressIndicator())
           : _loadError != null
@@ -361,93 +237,105 @@ class _AssetCreateScreenState extends State<AssetCreateScreen> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _selectedBrandId,
-                        isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Marca *'),
-                        items: [
-                          for (final b in _brands)
-                            DropdownMenuItem(value: b.id, child: Text(b.name)),
-                        ],
-                        onChanged: _onBrandChanged,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: IconButton.outlined(
-                        onPressed: _createBrand,
-                        icon: const Icon(Icons.add),
-                        tooltip: 'Crear marca',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                if (_loadingModels)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: LinearProgressIndicator(),
-                  )
-                else
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: _selectedModelId,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Modelo *',
+                FormSection(
+                  icon: Icons.print_outlined,
+                  title: 'Datos del equipo',
+                  fields: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _selectedBrandId,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Marca *',
+                            ),
+                            items: [
+                              for (final b in _brands)
+                                DropdownMenuItem(
+                                  value: b.id,
+                                  child: Text(b.name),
+                                ),
+                            ],
+                            onChanged: _onBrandChanged,
                           ),
-                          items: [
-                            for (final m in _models)
-                              DropdownMenuItem(
-                                value: m.id,
-                                child: Text(m.name),
+                        ),
+                        const SizedBox(width: 8),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: IconButton.outlined(
+                            onPressed: _createBrand,
+                            icon: const Icon(Icons.add),
+                            tooltip: 'Crear marca',
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if (_loadingModels)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: LinearProgressIndicator(),
+                      )
+                    else
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              initialValue: _selectedModelId,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Modelo *',
                               ),
-                          ],
-                          onChanged: _selectedBrandId == null
-                              ? null
-                              : (value) =>
-                                    setState(() => _selectedModelId = value),
-                        ),
+                              items: [
+                                for (final m in _models)
+                                  DropdownMenuItem(
+                                    value: m.id,
+                                    child: Text(m.name),
+                                  ),
+                              ],
+                              onChanged: _selectedBrandId == null
+                                  ? null
+                                  : (value) => setState(
+                                      () => _selectedModelId = value,
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: IconButton.outlined(
+                              onPressed: _selectedBrandId == null
+                                  ? null
+                                  : _createModel,
+                              icon: const Icon(Icons.add),
+                              tooltip: 'Crear modelo',
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: IconButton.outlined(
-                          onPressed: _selectedBrandId == null
-                              ? null
-                              : _createModel,
-                          icon: const Icon(Icons.add),
-                          tooltip: 'Crear modelo',
-                        ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _serialController,
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(
+                        labelText: 'Número de serie *',
                       ),
-                    ],
-                  ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _serialController,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'Número de serie *',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: _type,
-                  decoration: const InputDecoration(labelText: 'Tipo'),
-                  items: [
-                    for (final t in _types)
-                      DropdownMenuItem(value: t, child: Text(t)),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: _type,
+                      decoration: const InputDecoration(labelText: 'Tipo'),
+                      items: [
+                        for (final t in _types)
+                          DropdownMenuItem(value: t, child: Text(t)),
+                      ],
+                      onChanged: (value) =>
+                          setState(() => _type = value ?? 'Impresora'),
+                    ),
                   ],
-                  onChanged: (value) =>
-                      setState(() => _type = value ?? 'Impresora'),
                 ),
                 const SizedBox(height: 24),
                 SizedBox(

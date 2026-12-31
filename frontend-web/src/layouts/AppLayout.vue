@@ -94,6 +94,7 @@ const menuItems: MenuItem[] = [
   { index: 'inventory', route: 'inventory', icon: Box, label: 'Inventario', description: 'Bodega principal e inventario por zona', visible: () => canSeeClients.value },
   { index: 'zones', route: 'zones', icon: Location, label: 'Zonas', description: 'Zonas de cobertura y sus municipios', visible: () => canSeeClients.value },
   { index: 'my-work', route: 'my-work', icon: Suitcase, label: 'Mi trabajo', description: 'Tus tickets, mantenimientos e instalaciones', visible: () => canSeeMyWork.value },
+  { index: 'my-inventory', route: 'my-inventory', icon: Box, label: 'Inventario', description: 'Lo que hay en tu zona y en qué se ha gastado', visible: () => canSeeMyWork.value },
   { index: 'users', route: 'users', icon: User, label: 'Usuarios', description: 'Cuentas y roles del sistema', visible: () => canSeeUsers.value }
 ]
 

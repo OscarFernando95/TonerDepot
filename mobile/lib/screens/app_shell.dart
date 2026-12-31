@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+
+import '../widgets/detail_kit.dart';
+import '../widgets/shell_back_scope.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -31,6 +35,7 @@ class AppShell extends StatefulWidget {
 const _technicians = 'technicians';
 
 class _AppShellState extends State<AppShell> {
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _bioAvailable = false;
   bool _bioEnabled = false;
   String _bioLabel = 'huella';
@@ -187,7 +192,54 @@ class _AppShellState extends State<AppShell> {
       }
     }
 
+    return ShellBackScope(
+      path: currentPath,
+      homePath: '/dashboard',
+      onNavigate: context.go,
+      onBackIntercept: () {
+        final scaffold = _scaffoldKey.currentState;
+        if (scaffold == null || !scaffold.isDrawerOpen) return false;
+        scaffold.closeDrawer();
+        return true;
+      },
+      builder: (context, goBack) => _buildScaffold(
+        context,
+        auth: auth,
+        title: current?.label ?? 'Toner',
+        icon: current?.icon ?? Icons.home_outlined,
+        goBack: goBack,
+        dotOnMenu: dotOnMenu,
+        hasRequests: hasRequests,
+        currentPath: currentPath,
+        visibleDestinations: visibleDestinations,
+        bottomDestinations: bottomDestinations,
+      ),
+    );
+  }
+
+  Widget _buildScaffold(
+    BuildContext context, {
+    required AuthState auth,
+    required String title,
+    required IconData icon,
+    required VoidCallback? goBack,
+    required bool dotOnMenu,
+    required bool hasRequests,
+    required String currentPath,
+    required List<AppDestination> visibleDestinations,
+    required List<AppDestination> bottomDestinations,
+  }) {
+    final menuButton = dotOnMenu
+        ? const Stack(
+            alignment: Alignment.center,
+            children: [
+              DrawerButton(),
+              Positioned(top: 12, right: 12, child: BlinkingDot()),
+            ],
+          )
+        : const DrawerButton();
     return Scaffold(
+      key: _scaffoldKey,
       // Necesario para que GlassAppBar tenga algo real detrás que difuminar
       // (ver _HeaderGlow) — sin esto, el blur no tiene efecto visible.
       extendBodyBehindAppBar: true,
@@ -196,16 +248,17 @@ class _AppShellState extends State<AppShell> {
       // con la pantalla ya clara detrás, basta un scrim mucho más sutil.
       drawerScrimColor: AppColors.inkPrimary.withValues(alpha: 0.12),
       appBar: GlassAppBar(
-        title: current?.label ?? 'Toner',
-        leading: dotOnMenu
-            ? const Stack(
-                alignment: Alignment.center,
+        title: title,
+        icon: icon,
+        leadingWidth: goBack == null ? null : 96,
+        leading: goBack == null
+            ? menuButton
+            : Row(
                 children: [
-                  DrawerButton(),
-                  Positioned(top: 12, right: 12, child: BlinkingDot()),
+                  BackButton(onPressed: goBack),
+                  menuButton,
                 ],
-              )
-            : null,
+              ),
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),
@@ -233,37 +286,11 @@ class _AppShellState extends State<AppShell> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'TONER',
-                          style: TextStyle(
-                            color: AppColors.signalBlueBright,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 20,
-                            letterSpacing: 1.4,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        if (auth.currentUser != null) ...[
-                          Text(
-                            auth.currentUser!.fullName,
-                            style: const TextStyle(
-                              color: AppColors.inkSecondary,
-                            ),
-                          ),
-                          Text(
-                            auth.currentUser!.role,
-                            style: const TextStyle(
-                              color: AppColors.inkSecondary,
-                              fontSize: 11,
-                              letterSpacing: 0.6,
-                            ),
-                          ),
-                        ],
-                      ],
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                    child: HeroCard(
+                      icon: Icons.person_outline,
+                      title: auth.currentUser?.fullName ?? 'TONER',
+                      subtitle: auth.currentUser?.role,
                     ),
                   ),
                   const Divider(height: 1, color: AppColors.neutralSoft),

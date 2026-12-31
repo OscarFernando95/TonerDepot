@@ -12,6 +12,7 @@ import '../screens/clients/clients_list_screen.dart';
 import '../screens/contracts/contracts_list_screen.dart';
 import '../screens/holidays/holidays_screen.dart';
 import '../screens/inventory/inventory_screen.dart';
+import '../screens/inventory/my_inventory_screen.dart';
 import '../screens/users/users_list_screen.dart';
 import '../screens/zones/zones_screen.dart';
 import '../screens/maintenance/maintenance_orders_list_screen.dart';
@@ -94,6 +95,15 @@ final List<AppDestination> kAppDestinations = [
     icon: Icons.print_outlined,
     roles: [RoleNames.tecnico],
     builder: (context, state) => const MeterReadingsScreen(),
+  ),
+  // Inventario de las zonas del técnico, solo lectura.
+  AppDestination(
+    name: 'my-inventory',
+    path: '/my-inventory',
+    label: 'Inventario',
+    icon: Icons.warehouse_outlined,
+    roles: [RoleNames.tecnico],
+    builder: (context, state) => const MyInventoryScreen(),
   ),
   AppDestination(
     name: 'my-assets',
@@ -196,7 +206,7 @@ final List<AppDestination> kAppDestinations = [
   AppDestination(
     name: 'maintenance-schedules',
     path: '/maintenance-schedules',
-    label: 'Programaciones',
+    label: 'Cronogramas',
     icon: Icons.event_repeat_outlined,
     roles: RoleNames.staffRoles,
     builder: (context, state) => const MaintenanceSchedulesListScreen(),
@@ -228,6 +238,6 @@ const Map<String, List<String>> kBottomNavByRole = {
     'technicians',
     'clients',
   ],
-  RoleNames.tecnico: ['dashboard', 'my-work', 'my-machines'],
+  RoleNames.tecnico: ['dashboard', 'my-work', 'my-machines', 'my-inventory'],
   RoleNames.cliente: ['dashboard', 'tickets', 'my-assets', 'my-maintenance'],
 };

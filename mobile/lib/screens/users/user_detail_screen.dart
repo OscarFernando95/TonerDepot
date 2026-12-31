@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+
+import '../../widgets/screen_title.dart';
+
+import '../../widgets/detail_kit.dart';
+
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -12,9 +17,7 @@ import '../../state/auth_state.dart';
 import '../../state/user_detail_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/phone_input.dart';
-import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/client_location_access_picker.dart';
-import '../../widgets/clay_surface.dart';
 import '../../widgets/department_city_picker.dart';
 import '../../widgets/status_chip.dart';
 import '../../widgets/app_feedback.dart';
@@ -54,7 +57,13 @@ class UserDetailScreen extends StatelessWidget {
         return state;
       },
       child: Scaffold(
-        appBar: AppBar(title: const Text('Usuario')),
+        appBar: AppBar(
+          title: const ScreenTitle(
+            icon: Icons.person_outline,
+            title: 'Usuario',
+            subtitle: 'Cuenta y permisos',
+          ),
+        ),
         body: const _UserDetailBody(),
       ),
     );
@@ -396,190 +405,118 @@ class _UserDetailBody extends StatelessWidget {
     // que un Administrador no se bloquee a sí mismo por accidente.
     final isSelf = user.id == auth.currentUser?.id;
 
+    final accessLabel = clientLocationAccessLabel(user, state.locationNames);
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        ClaySurface(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  // Insignia de cabecera — mismo ícono por rol que
-                  // users_list_screen.dart, color según si está activo.
-                  ClayIconBadge(
-                    icon: _roleIcon(user.roleName),
-                    color: user.isActive
-                        ? AppColors.signalBlue
-                        : AppColors.neutral,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      user.fullName,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  StatusChip.activeState(user.isActive),
-                ],
+        HeroCard(
+          icon: _roleIcon(user.roleName),
+          title: user.fullName,
+          subtitle: user.roleName,
+          accent: user.isActive ? AppColors.signalBlue : AppColors.neutral,
+          chips: [StatusChip.activeState(user.isActive)],
+          body: [
+            FactRow(
+              icon: Icons.badge_outlined,
+              label: 'Cédula',
+              value: user.cedula,
+            ),
+            if (user.phone != null)
+              FactRow(
+                icon: Icons.phone_outlined,
+                label: 'Teléfono',
+                value: user.phone!,
               ),
-              Text(
-                'Cédula: ${user.cedula}',
-                style: const TextStyle(color: AppColors.inkSecondary),
+            if (user.email != null)
+              FactRow(
+                icon: Icons.mail_outline,
+                label: 'Correo',
+                value: user.email!,
               ),
-              Text(
-                'Rol: ${user.roleName}',
-                style: const TextStyle(color: AppColors.inkSecondary),
+            if (user.address != null || user.cityName != null)
+              FactRow(
+                icon: Icons.place_outlined,
+                label: user.cityName ?? 'Dirección',
+                value: user.address ?? user.cityName!,
               ),
-              if (user.email != null)
-                Text(
-                  user.email!,
-                  style: const TextStyle(color: AppColors.inkSecondary),
-                ),
-              if (user.phone != null)
-                Text(
-                  user.phone!,
-                  style: const TextStyle(color: AppColors.inkSecondary),
-                ),
-              if (user.address != null)
-                Text(
-                  user.address!,
-                  style: const TextStyle(color: AppColors.inkSecondary),
-                ),
-              if (user.cityName != null)
-                Text(
-                  user.cityName!,
-                  style: const TextStyle(color: AppColors.inkSecondary),
-                ),
-              if (clientLocationAccessLabel(user, state.locationNames)
-                  case final accessLabel?)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Padding(
-                        padding: EdgeInsets.only(top: 2),
-                        child: Icon(
-                          Icons.storefront_outlined,
-                          size: 16,
-                          color: AppColors.inkSecondary,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'Acceso a sedes: $accessLabel',
-                          style: const TextStyle(color: AppColors.inkSecondary),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (user.mustChangePassword)
-                const Padding(
-                  padding: EdgeInsets.only(top: 4),
-                  child: Text(
-                    'Pendiente de cambiar su contraseña inicial.',
-                    style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic),
-                  ),
-                ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: state.busyWithAction
-                          ? null
-                          : () => _showEditDialog(context, state),
-                      icon: const Icon(Icons.edit_outlined, size: 18),
-                      label: const Text('Editar'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: state.busyWithAction || isSelf
-                          ? null
-                          : () async {
-                              final error = await state.setStatus(
-                                !user.isActive,
-                              );
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  appResultSnackBar(
-                                    error,
-                                    'Estado actualizado.',
-                                  ),
-                                );
-                              }
-                            },
-                      style: user.isActive
-                          ? FilledButton.styleFrom(
-                              backgroundColor: AppColors.signalRed,
-                            )
-                          : null,
-                      icon: Icon(
-                        user.isActive
-                            ? Icons.block
-                            : Icons.check_circle_outline,
-                        size: 18,
-                      ),
-                      label: Text(user.isActive ? 'Desactivar' : 'Activar'),
-                    ),
-                  ),
-                ],
+            if (accessLabel != null)
+              FactRow(
+                icon: Icons.storefront_outlined,
+                label: 'Acceso a sedes',
+                value: accessLabel,
               ),
-              if (isSelf)
-                const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: Text(
-                    'No puedes desactivar tu propia cuenta desde acá.',
-                    style: TextStyle(
-                      color: AppColors.inkSecondary,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              if (user.roleName == RoleNames.cliente &&
-                  user.clientId != null) ...[
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: state.busyWithAction
-                        ? null
-                        : () => _showLocationAccessSheet(context, state),
-                    icon: const Icon(Icons.storefront_outlined, size: 18),
-                    label: const Text('Cambiar sedes de acceso'),
-                  ),
-                ),
-              ],
+            if (user.mustChangePassword) ...[
               const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: state.busyWithAction
-                      ? null
-                      : () => _confirmResetPassword(context, state),
-                  icon: const Icon(Icons.password_outlined, size: 18),
-                  label: const Text('Restablecer contraseña'),
-                ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: state.busyWithAction
-                      ? null
-                      : () => _confirmRevokeSessions(context, state),
-                  icon: const Icon(Icons.logout, size: 18),
-                  label: const Text('Cerrar sesiones activas'),
-                ),
+              const NoteBox(
+                icon: Icons.key_outlined,
+                color: AppColors.signalAmber,
+                text: 'Pendiente de cambiar su contraseña inicial.',
               ),
             ],
-          ),
+          ],
+          actions: [
+            HeroAction(
+              icon: Icons.edit_outlined,
+              label: 'Editar',
+              primary: true,
+              onTap: state.busyWithAction
+                  ? null
+                  : () => _showEditDialog(context, state),
+            ),
+            if (user.roleName == RoleNames.cliente && user.clientId != null)
+              HeroAction(
+                icon: Icons.storefront_outlined,
+                label: 'Sedes de acceso',
+                onTap: state.busyWithAction
+                    ? null
+                    : () => _showLocationAccessSheet(context, state),
+              ),
+            HeroAction(
+              icon: Icons.password_outlined,
+              label: 'Restablecer contraseña',
+              onTap: state.busyWithAction
+                  ? null
+                  : () => _confirmResetPassword(context, state),
+            ),
+            HeroAction(
+              icon: Icons.logout,
+              label: 'Cerrar sesiones',
+              onTap: state.busyWithAction
+                  ? null
+                  : () => _confirmRevokeSessions(context, state),
+            ),
+            HeroAction(
+              icon: user.isActive ? Icons.block : Icons.check_circle_outline,
+              label: user.isActive ? 'Desactivar' : 'Activar',
+              danger: user.isActive,
+              onTap: state.busyWithAction || isSelf
+                  ? null
+                  : () async {
+                      if (user.isActive &&
+                          !await confirmDeactivation(
+                            context,
+                            title: '¿Desactivar usuario?',
+                            message:
+                                '${user.fullName} no podrá ingresar hasta que lo actives de nuevo.',
+                          )) {
+                        return;
+                      }
+                      final error = await state.setStatus(!user.isActive);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          appResultSnackBar(error, 'Estado actualizado.'),
+                        );
+                      }
+                    },
+            ),
+          ],
         ),
+        if (isSelf) ...[
+          const SizedBox(height: 12),
+          const NoteBox(
+            text: 'No puedes desactivar tu propia cuenta desde acá.',
+          ),
+        ],
       ],
     );
   }

@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'screen_title.dart';
 
 /// Superficie "glass": blur + translúcido — solo para chrome no crítico
 /// (AppBar, Drawer, FAB, sheets). Nunca para texto crítico sin un fondo
@@ -53,11 +54,15 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
   const GlassAppBar({
     super.key,
     required this.title,
+    required this.icon,
     this.actions,
     this.leading,
+    this.leadingWidth,
   });
 
+  final double? leadingWidth;
   final String title;
+  final IconData icon;
   final List<Widget>? actions;
   final Widget? leading;
 
@@ -68,9 +73,11 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     return GlassPanel(
       child: AppBar(
-        title: Text(title),
+        titleSpacing: 4,
+        title: ScreenTitle(icon: icon, title: title),
         actions: actions,
         leading: leading,
+        leadingWidth: leadingWidth,
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,

@@ -181,16 +181,20 @@ class TechnicianManagementApi {
     }
   }
 
-  Future<List<TechnicianVisit>> listVisits(String technicianId) async {
+  /// Visitas más recientes primero, por cursor.
+  Future<PagedResult<TechnicianVisit>> listVisits(
+    String technicianId, {
+    String? cursor,
+  }) async {
     try {
       final response = await _client.dio.get(
         '/technicians/$technicianId/time-logs',
+        queryParameters: {'cursor': ?cursor},
       );
-      final page = PagedResult<TechnicianVisit>.fromJson(
+      return PagedResult<TechnicianVisit>.fromJson(
         response.data as Map<String, dynamic>,
         TechnicianVisit.fromJson,
       );
-      return page.items;
     } catch (e, st) {
       debugPrint('TechnicianManagementApi.listVisits failed: $e\n$st');
       throw ApiClient.translate(e);

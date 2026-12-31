@@ -9,7 +9,7 @@ using Toner.Domain.Enums;
 
 namespace Toner.Application.Inventory;
 
-public class InventoryService : IInventoryService
+public partial class InventoryService : IInventoryService
 {
     private const int MaxBagsPerEntry = 1000;
 
@@ -17,18 +17,27 @@ public class InventoryService : IInventoryService
 
     private readonly IStockLock _stockLock;
 
-    public InventoryService(IApplicationDbContext db, IStockLock stockLock)
+    private readonly IBaseKitService _kits;
+
+    public InventoryService(IApplicationDbContext db, IStockLock stockLock, IBaseKitService kits)
     {
         _db = db;
+        _kits = kits;
         _stockLock = stockLock;
     }
 
     // ── Catálogo ─────────────────────────────────────────────────────────────────────────────────
 
     public async Task<PagedResult<InventoryItemDto>> ListItemsAsync(
-        string? search, string? category, bool activeOnly, int? page, int? pageSize, CancellationToken cancellationToken = default)
+        string? search, string? category, bool activeOnly, int? page, int? pageSize, Guid? modelId = null,
+        CancellationToken cancellationToken = default)
     {
         var query = _db.InventoryItems.AsQueryable();
+
+        if (modelId.HasValue)
+        {
+            query = await query.OnlyForModelAsync(_db, _kits, modelId.Value, cancellationToken);
+        }
 
         if (activeOnly)
         {
@@ -159,7 +168,8 @@ public class InventoryService : IInventoryService
     // ── Saldos y movimientos ─────────────────────────────────────────────────────────────────────
 
     public async Task<PagedResult<StockRowDto>> ListStockAsync(
-        Guid? locationId, Guid? itemId, string? category, bool onlyLow, int? page, int? pageSize, CancellationToken cancellationToken = default)
+        Guid? locationId, Guid? itemId, string? category, bool onlyLow, int? page, int? pageSize, Guid? modelId = null,
+        CancellationToken cancellationToken = default, string? search = null, IReadOnlyCollection<Guid>? locationScope = null)
     {
         var balances = _db.InventoryMovements
             .GroupBy(m => new { m.InventoryLocationId, m.InventoryItemId })
@@ -173,7 +183,20 @@ public class InventoryService : IInventoryService
         // Los filtros van sobre las entidades (no sobre el DTO proyectado): comparar Category.ToString() o campos
         // calculados después del Select no siempre se traduce a SQL.
         if (locationId.HasValue) joined = joined.Where(r => r.Location.Id == locationId.Value);
+        if (locationScope != null) joined = joined.Where(r => locationScope.Contains(r.Location.Id));
         if (itemId.HasValue) joined = joined.Where(r => r.Item.Id == itemId.Value);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            joined = joined.Where(r => r.Item.Name.ToLower().Contains(term));
+        }
+
+        if (modelId.HasValue)
+        {
+            var compatible = await _db.InventoryItems.AsQueryable().OnlyForModelAsync(_db, _kits, modelId.Value, cancellationToken);
+            joined = joined.Where(r => compatible.Any(c => c.Id == r.Item.Id));
+        }
+
         if (!string.IsNullOrWhiteSpace(category))
         {
             var parsed = EnumParsing.ParseOrThrow<InventoryCategory>(category, nameof(category));
@@ -204,9 +227,20 @@ public class InventoryService : IInventoryService
     }
 
     public async Task<PagedResult<InventoryMovementDto>> ListMovementsAsync(
-        Guid? locationId, Guid? itemId, string? cursor, int? pageSize, CancellationToken cancellationToken = default)
+        Guid? locationId, Guid? itemId, string? cursor, int? pageSize, CancellationToken cancellationToken = default,
+        string? search = null, IReadOnlyCollection<Guid>? locationScope = null, bool? consumption = null)
     {
-        var query = MovementProjection(_db.InventoryMovements.AsQueryable());
+        var movements = _db.InventoryMovements.AsQueryable();
+        if (locationScope != null) movements = movements.Where(m => locationScope.Contains(m.InventoryLocationId));
+        if (consumption == true) movements = movements.Where(m => m.Type == InventoryMovementType.Consumo);
+        if (consumption == false) movements = movements.Where(m => m.Type != InventoryMovementType.Consumo);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            movements = movements.Where(m => m.InventoryItem.Name.ToLower().Contains(term));
+        }
+
+        var query = MovementProjection(movements);
 
         if (locationId.HasValue) query = query.Where(m => m.LocationId == locationId.Value);
         if (itemId.HasValue) query = query.Where(m => m.ItemId == itemId.Value);
@@ -218,9 +252,11 @@ public class InventoryService : IInventoryService
             query = query.Where(m => m.OccurredAt < ts || (m.OccurredAt == ts && m.Id.CompareTo(lastId) < 0));
         }
 
-        return await query
+        var page = await query
             .OrderByDescending(m => m.OccurredAt).ThenByDescending(m => m.Id)
             .ToCursorPageAsync(pageSize, last => PageCursor.Encode(last.OccurredAt, last.Id), cancellationToken);
+        await _db.FillMovementDetailsAsync(page.Items, cancellationToken);
+        return page;
     }
 
     public async Task<InventoryMovementDto> RegisterEntryAsync(RegisterEntryRequest request, Guid userId, CancellationToken cancellationToken = default)
@@ -252,35 +288,57 @@ public class InventoryService : IInventoryService
 
     public async Task<IReadOnlyList<InventoryMovementDto>> TransferAsync(TransferRequest request, Guid userId, CancellationToken cancellationToken = default)
     {
-        await EnsureItemAvailableAsync(request.ItemId, cancellationToken);
+        foreach (var line in request.Items)
+        {
+            await EnsureItemAvailableAsync(line.ItemId, cancellationToken);
+        }
+
         await EnsureLocationExistsAsync(request.FromLocationId, cancellationToken);
         await EnsureLocationExistsAsync(request.ToLocationId, cancellationToken);
 
-        // Fuera de la operación: estable entre reintentos, y es lo que usa verifySucceeded para saber si un
-        // commit en duda ya se aplicó.
-        var transferId = Guid.NewGuid();
+        var ids = request.Items.Select(l => l.ItemId).ToList();
+        var names = await _db.InventoryItems.Where(i => ids.Contains(i.Id)).ToDictionaryAsync(i => i.Id, i => i.Name, cancellationToken);
 
-        // Lectura del saldo + chequeo + inserción, en exclusiva sobre (ítem, origen) (AUDIT.md H-17). Las dos
-        // filas del traspaso van en el mismo SaveChanges: o quedan ambas o ninguna.
+        // Un TransferId por ítem (empareja su salida con su entrada). Fuera de la operación: estables entre
+        // reintentos, y es lo que usa verifySucceeded para saber si un commit en duda ya se aplicó.
+        var lines = request.Items.Select(l => (l.ItemId, l.Quantity, TransferId: Guid.NewGuid())).ToList();
+        var transferIds = lines.Select(l => (Guid?)l.TransferId).ToList();
+
+        // Lectura de saldos + chequeo + inserción, en exclusiva sobre cada (ítem, origen) (AUDIT.md H-17). Todo va en
+        // el mismo SaveChanges: o sale el envío completo o no sale nada.
         await _stockLock.RunInStockTransactionAsync(
             async ct =>
             {
-                await _stockLock.LockAsync(new[] { (request.ItemId, request.FromLocationId) }, ct);
-                var available = await BalanceAsync(request.FromLocationId, request.ItemId, ct);
-                if (available < request.Quantity)
+                await _stockLock.LockAsync(ids.Select(id => (id, request.FromLocationId)), ct);
+
+                var shortages = new List<string>();
+                foreach (var line in lines)
                 {
-                    throw new ConflictException($"Saldo insuficiente en el origen: hay {available} y se quieren traspasar {request.Quantity}.");
+                    var available = await BalanceAsync(request.FromLocationId, line.ItemId, ct);
+                    if (available < line.Quantity)
+                    {
+                        shortages.Add($"{names[line.ItemId]} (hay {available}, quieres enviar {line.Quantity})");
+                    }
                 }
 
-                var outgoing = NewMovement(request.ItemId, request.FromLocationId, InventoryMovementType.TraspasoSalida, -request.Quantity, request.Notes, userId, transferId);
-                var incoming = NewMovement(request.ItemId, request.ToLocationId, InventoryMovementType.TraspasoEntrada, request.Quantity, request.Notes, userId, transferId);
-                _db.InventoryMovements.AddRange(outgoing, incoming);
+                if (shortages.Count > 0)
+                {
+                    throw new ConflictException($"Saldo insuficiente en el origen: {string.Join("; ", shortages)}.");
+                }
+
+                foreach (var line in lines)
+                {
+                    _db.InventoryMovements.AddRange(
+                        NewMovement(line.ItemId, request.FromLocationId, InventoryMovementType.TraspasoSalida, -line.Quantity, request.Notes, userId, line.TransferId),
+                        NewMovement(line.ItemId, request.ToLocationId, InventoryMovementType.TraspasoEntrada, line.Quantity, request.Notes, userId, line.TransferId));
+                }
+
                 await _db.SaveChangesAsync(ct);
             },
-            ct => _db.InventoryMovements.AnyAsync(m => m.TransferId == transferId, ct),
+            ct => _db.InventoryMovements.AnyAsync(m => transferIds.Contains(m.TransferId), ct),
             cancellationToken);
 
-        return await MovementProjection(_db.InventoryMovements.Where(m => m.TransferId == transferId))
+        return await MovementProjection(_db.InventoryMovements.Where(m => transferIds.Contains(m.TransferId)))
             .OrderBy(m => m.Delta)
             .ToListAsync(cancellationToken);
     }

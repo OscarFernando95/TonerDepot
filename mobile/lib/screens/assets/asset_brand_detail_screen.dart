@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+
+import '../../widgets/screen_title.dart';
+
+import '../../widgets/detail_kit.dart';
+
 import 'package:provider/provider.dart';
 
 import '../../models/asset_model.dart';
@@ -9,9 +14,9 @@ import '../../state/base_kit_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/base_kit_brand_card.dart';
 import '../../widgets/base_kit_model_sheet.dart';
-import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
 import '../../widgets/app_feedback.dart';
+import '../../widgets/model_form_sheet.dart';
 import '../common/placeholder_screen.dart';
 
 class AssetBrandDetailScreen extends StatelessWidget {
@@ -42,23 +47,10 @@ class AssetBrandDetailScreen extends StatelessWidget {
         // ClaySurface de encabezado propia (el cuerpo es directamente la
         // lista de modelos), mismo ícono que asset_brands_list_screen.dart.
         appBar: AppBar(
-          title: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const ClayIconBadge(
-                icon: Icons.category_outlined,
-                color: AppColors.signalBlue,
-                size: 28,
-                iconSize: 14,
-              ),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Text(
-                  brandName ?? 'Marca',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+          title: ScreenTitle(
+            icon: Icons.category_outlined,
+            title: brandName ?? 'Marca',
+            subtitle: 'Modelos y kits',
           ),
         ),
         body: const _BrandDetailBody(),
@@ -70,201 +62,42 @@ class AssetBrandDetailScreen extends StatelessWidget {
 class _BrandDetailBody extends StatelessWidget {
   const _BrandDetailBody();
 
-  Future<void> _showModelDialog(
+  Future<void> _showModelSheet(
     BuildContext context,
     AssetBrandDetailState state, {
     AssetModel? existing,
   }) async {
-    final nameController = TextEditingController(text: existing?.name ?? '');
-    final generalPrintController = TextEditingController(
-      text: existing?.generalPrintThreshold.toString() ?? '',
-    );
-    final generalMonthsController = TextEditingController(
-      text: existing?.generalMonthsInterval.toString() ?? '',
-    );
-    final unitsPrintController = TextEditingController(
-      text: existing?.unitsPrintThreshold.toString() ?? '',
-    );
-    final unitsMonthsController = TextEditingController(
-      text: existing?.unitsMonthsInterval.toString() ?? '',
-    );
-    final consumablesController = TextEditingController(
-      text: existing?.consumablesPrintThreshold.toString() ?? '',
-    );
-
-    final rentalThresholdController = TextEditingController(
-      text: existing?.rentalRetirementPrintThreshold?.toString() ?? '',
-    );
-    final rentalWarningController = TextEditingController(
-      text:
-          (existing?.rentalRetirementWarningPrints ??
-                  defaultRentalRetirementWarningPrints)
-              .toString(),
-    );
-
-    bool isValid() =>
-        nameController.text.trim().isNotEmpty &&
-        validateRentalThreshold(rentalThresholdController.text) == null &&
-        validateRentalWarning(rentalWarningController.text) == null &&
-        int.tryParse(generalPrintController.text.trim()) != null &&
-        int.tryParse(generalMonthsController.text.trim()) != null &&
-        int.tryParse(unitsPrintController.text.trim()) != null &&
-        int.tryParse(unitsMonthsController.text.trim()) != null &&
-        int.tryParse(consumablesController.text.trim()) != null;
-
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: Text(existing == null ? 'Nuevo modelo' : 'Editar modelo'),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: nameController,
-                    onChanged: (_) => setDialogState(() {}),
-                    decoration: const InputDecoration(labelText: 'Nombre *'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: generalPrintController,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => setDialogState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Umbral mantenimiento general (impresiones) *',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: generalMonthsController,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => setDialogState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Intervalo mantenimiento general (meses) *',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: unitsPrintController,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => setDialogState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Umbral unidades (impresiones) *',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: unitsMonthsController,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => setDialogState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Intervalo unidades (meses) *',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: consumablesController,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => setDialogState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Umbral insumos (impresiones) *',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: rentalThresholdController,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => setDialogState(() {}),
-                    decoration: InputDecoration(
-                      labelText: 'Impresiones para salir de alquiler',
-                      helperText: 'Opcional; vacío = sin límite. Contador total del equipo; es informativo.',
-                      helperMaxLines: 2,
-                      errorText: validateRentalThreshold(
-                        rentalThresholdController.text,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: rentalWarningController,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => setDialogState(() {}),
-                    decoration: InputDecoration(
-                      labelText: 'Avisar cuando falten (impresiones) *',
-                      helperText: 'Por defecto 50.000.',
-                      errorText: validateRentalWarning(
-                        rentalWarningController.text,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: isValid()
-                  ? () => Navigator.of(dialogContext).pop(true)
-                  : null,
-              child: const Text('Guardar'),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (result == true && context.mounted) {
-      final params = (
-        name: nameController.text.trim(),
-        generalPrintThreshold: int.parse(generalPrintController.text.trim()),
-        generalMonthsInterval: int.parse(generalMonthsController.text.trim()),
-        unitsPrintThreshold: int.parse(unitsPrintController.text.trim()),
-        unitsMonthsInterval: int.parse(unitsMonthsController.text.trim()),
-        consumablesPrintThreshold: int.parse(consumablesController.text.trim()),
-        rentalRetirementPrintThreshold: parseRentalThreshold(
-          rentalThresholdController.text,
-        ),
-        rentalRetirementWarningPrints: int.parse(
-          rentalWarningController.text.trim(),
-        ),
-      );
-      final error = existing == null
-          ? await state.addModel(
-              name: params.name,
-              generalPrintThreshold: params.generalPrintThreshold,
-              generalMonthsInterval: params.generalMonthsInterval,
-              unitsPrintThreshold: params.unitsPrintThreshold,
-              unitsMonthsInterval: params.unitsMonthsInterval,
-              consumablesPrintThreshold: params.consumablesPrintThreshold,
+    final saved = await ModelFormSheet.show(
+      context,
+      existing: existing,
+      onSave: (data) => existing == null
+          ? state.addModel(
+              name: data.name,
+              generalPrintThreshold: data.generalPrintThreshold,
+              generalMonthsInterval: data.generalMonthsInterval,
+              unitsPrintThreshold: data.unitsPrintThreshold,
+              unitsMonthsInterval: data.unitsMonthsInterval,
+              consumablesPrintThreshold: data.consumablesPrintThreshold,
               rentalRetirementPrintThreshold:
-                  params.rentalRetirementPrintThreshold,
-              rentalRetirementWarningPrints:
-                  params.rentalRetirementWarningPrints,
+                  data.rentalRetirementPrintThreshold,
+              rentalRetirementWarningPrints: data.rentalRetirementWarningPrints,
             )
-          : await state.updateModel(
+          : state.updateModel(
               existing.id,
-              name: params.name,
-              generalPrintThreshold: params.generalPrintThreshold,
-              generalMonthsInterval: params.generalMonthsInterval,
-              unitsPrintThreshold: params.unitsPrintThreshold,
-              unitsMonthsInterval: params.unitsMonthsInterval,
-              consumablesPrintThreshold: params.consumablesPrintThreshold,
+              name: data.name,
+              generalPrintThreshold: data.generalPrintThreshold,
+              generalMonthsInterval: data.generalMonthsInterval,
+              unitsPrintThreshold: data.unitsPrintThreshold,
+              unitsMonthsInterval: data.unitsMonthsInterval,
+              consumablesPrintThreshold: data.consumablesPrintThreshold,
               rentalRetirementPrintThreshold:
-                  params.rentalRetirementPrintThreshold,
-              rentalRetirementWarningPrints:
-                  params.rentalRetirementWarningPrints,
-            );
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(appResultSnackBar(error, 'Modelo guardado.'));
-      }
+                  data.rentalRetirementPrintThreshold,
+              rentalRetirementWarningPrints: data.rentalRetirementWarningPrints,
+            ),
+    );
+    if (saved && context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(appResultSnackBar(null, 'Modelo guardado.'));
     }
   }
 
@@ -284,20 +117,15 @@ class _BrandDetailBody extends StatelessWidget {
             FilledButton.icon(
               onPressed: state.busyWithAction
                   ? null
-                  : () => _showModelDialog(context, state),
+                  : () => _showModelSheet(context, state),
               icon: const Icon(Icons.add, size: 18),
               label: const Text('Agregar modelo'),
             ),
             const SizedBox(height: 16),
             if (state.models.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Center(
-                  child: Text(
-                    'Sin modelos registrados.',
-                    style: TextStyle(color: AppColors.inkSecondary),
-                  ),
-                ),
+              const EmptyHint(
+                icon: Icons.print_disabled_outlined,
+                text: 'Sin modelos registrados.',
               )
             else
               for (final model in state.models)
@@ -307,7 +135,7 @@ class _BrandDetailBody extends StatelessWidget {
                     onTap: state.busyWithAction
                         ? null
                         : () =>
-                              _showModelDialog(context, state, existing: model),
+                              _showModelSheet(context, state, existing: model),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -337,36 +165,31 @@ class _BrandDetailBody extends StatelessWidget {
                             ),
                           ],
                         ),
+                        const SizedBox(height: 6),
+                        FactRow(
+                          icon: Icons.build_outlined,
+                          label: 'Mantenimiento general',
+                          value:
+                              '${model.generalPrintThreshold} impr. / ${model.generalMonthsInterval} meses',
+                        ),
+                        FactRow(
+                          icon: Icons.settings_outlined,
+                          label: 'Unidades',
+                          value:
+                              '${model.unitsPrintThreshold} impr. / ${model.unitsMonthsInterval} meses',
+                        ),
+                        FactRow(
+                          icon: Icons.water_drop_outlined,
+                          label: 'Insumos',
+                          value: '${model.consumablesPrintThreshold} impr.',
+                        ),
                         const SizedBox(height: 4),
-                        Text(
-                          'General: ${model.generalPrintThreshold} impr. / ${model.generalMonthsInterval} meses',
-                          style: const TextStyle(
-                            color: AppColors.inkSecondary,
-                            fontSize: 12,
-                          ),
-                        ),
-                        Text(
-                          'Unidades: ${model.unitsPrintThreshold} impr. / ${model.unitsMonthsInterval} meses',
-                          style: const TextStyle(
-                            color: AppColors.inkSecondary,
-                            fontSize: 12,
-                          ),
-                        ),
-                        Text(
-                          'Insumos: ${model.consumablesPrintThreshold} impr.',
-                          style: const TextStyle(
-                            color: AppColors.inkSecondary,
-                            fontSize: 12,
-                          ),
-                        ),
-                        Text(
-                          rentalThresholdSummary(
+                        NoteBox(
+                          icon: Icons.event_busy_outlined,
+                          color: AppColors.neutral,
+                          text: rentalThresholdSummary(
                             model.rentalRetirementPrintThreshold,
                             model.rentalRetirementWarningPrints,
-                          ),
-                          style: const TextStyle(
-                            color: AppColors.inkSecondary,
-                            fontSize: 12,
                           ),
                         ),
                       ],

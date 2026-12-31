@@ -9,8 +9,7 @@ import '../../services/api_client.dart';
 import '../../state/users_list_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/clay_choice_chip.dart';
-import '../../widgets/clay_icon_badge.dart';
-import '../../widgets/clay_surface.dart';
+import '../../widgets/record_card.dart';
 import '../../widgets/status_chip.dart';
 import '../common/placeholder_screen.dart';
 
@@ -149,56 +148,22 @@ class _UserItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClayCard(
+    return RecordCard(
       // Igual que Activos/Contratos: el detalle no devuelve datos al volver,
       // pull-to-refresh en la lista es lo que trae los cambios.
       onTap: () => context.push('/users/${user.id}', extra: user),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              ClayIconBadge(
-                icon: _roleIcon,
-                color: user.isActive ? AppColors.signalBlue : AppColors.neutral,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  user.fullName,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
-                ),
-              ),
-              StatusChip.activeState(user.isActive),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Cédula: ${user.cedula} — ${user.roleName}',
-            style: const TextStyle(color: AppColors.inkSecondary),
-          ),
-          if (user.cityName != null)
-            Text(
-              user.cityName!,
-              style: const TextStyle(
-                color: AppColors.inkSecondary,
-                fontSize: 12,
-              ),
-            ),
-          // Solo usuarios Cliente: a cuántas sedes de su empresa acceden.
-          if (clientLocationAccessCompact(user) case final access?)
-            Text(
-              'Sedes: $access',
-              style: const TextStyle(
-                color: AppColors.inkSecondary,
-                fontSize: 12,
-              ),
-            ),
-        ],
-      ),
+      icon: _roleIcon,
+      accent: user.isActive ? AppColors.signalBlue : AppColors.neutral,
+      title: user.fullName,
+      subtitle: user.roleName,
+      status: StatusChip.activeState(user.isActive),
+      lines: [
+        (Icons.badge_outlined, user.cedula),
+        if (user.cityName != null) (Icons.place_outlined, user.cityName!),
+        // Solo usuarios Cliente: a cuántas sedes de su empresa acceden.
+        if (clientLocationAccessCompact(user) case final access?)
+          (Icons.storefront_outlined, 'Sedes: $access'),
+      ],
     );
   }
 }

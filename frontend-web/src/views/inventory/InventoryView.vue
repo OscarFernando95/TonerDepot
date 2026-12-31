@@ -1,16 +1,24 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { Search } from '@element-plus/icons-vue'
 import * as inventoryApi from '../../api/inventory'
 import * as citiesApi from '../../api/cities'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
+import ViewToggle from '../../components/ViewToggle.vue'
+import EmptyState from '../../components/EmptyState.vue'
+import WorkCard, { type WorkLine } from '../../components/technicians/WorkCard.vue'
+import MovementCard from '../../components/inventory/MovementCard.vue'
+import TransferDialog from '../../components/inventory/TransferDialog.vue'
+import ItemDrawer, { type InventoryPiece } from '../../components/inventory/ItemDrawer.vue'
+import { useViewMode } from '../../composables/useViewMode'
 import { formatGrams, formatQuantity } from '../../composables/useGramsDisplay'
 import GramsModeSwitch from '../../components/inventory/GramsModeSwitch.vue'
+import ModelFilter from '../../components/inventory/ModelFilter.vue'
 import { useAuthStore } from '../../stores/auth'
 import {
   InventoryCategories,
   InventoryCategoryLabels,
-  MovementTypeLabels,
   type InventoryItemDto,
   type InventoryLocationDto,
   type InventoryMovementDto,
@@ -22,6 +30,8 @@ const auth = useAuthStore()
 const isAdmin = computed(() => auth.hasRole(RoleNames.Administrador))
 
 const tab = ref('stock')
+const viewMode = useViewMode('inventory')
+const piece = ref<InventoryPiece | null>(null)
 const locations = ref<InventoryLocationDto[]>([])
 const cities = ref<CityDto[]>([])
 
@@ -31,25 +41,30 @@ const stockTotal = ref(0)
 const stockPage = ref(1)
 const stockPageSize = 20
 const stockLoading = ref(false)
-const stockFilter = reactive({ locationId: '', category: '', onlyLow: false })
+const stockFilter = reactive({ locationId: '', category: '', onlyLow: false, modelId: '', search: '' })
 
+let stockRequest = 0
 async function loadStock(silent = false) {
+  const current = ++stockRequest
   if (!silent) stockLoading.value = true
   try {
     const { data } = await inventoryApi.listStock({
       locationId: stockFilter.locationId || undefined,
       category: stockFilter.category || undefined,
       onlyLow: stockFilter.onlyLow || undefined,
+      modelId: stockFilter.modelId || undefined,
+      search: stockFilter.search || undefined,
       page: stockPage.value,
       pageSize: stockPageSize
     })
+    if (current !== stockRequest) return
     stock.value = data.items
     stockTotal.value = data.totalCount ?? data.items.length
   } catch (err: any) {
     console.error('InventoryView.loadStock failed', err)
     ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar las existencias.')
   } finally {
-    stockLoading.value = false
+    if (current === stockRequest) stockLoading.value = false
   }
 }
 
@@ -57,23 +72,27 @@ async function loadStock(silent = false) {
 const movements = ref<InventoryMovementDto[]>([])
 const movementsCursor = ref<string | null>(null)
 const movementsLoading = ref(false)
-const movementFilter = reactive({ locationId: '' })
+const movementFilter = reactive({ locationId: '', search: '' })
 
+let movementsRequest = 0
 async function loadMovements(more = false) {
+  const current = ++movementsRequest
   movementsLoading.value = true
   try {
     const { data } = await inventoryApi.listMovements({
       locationId: movementFilter.locationId || undefined,
+      search: movementFilter.search || undefined,
       cursor: more ? movementsCursor.value ?? undefined : undefined,
-      pageSize: 25
+      pageSize: 24
     })
+    if (current !== movementsRequest) return
     movements.value = more ? [...movements.value, ...data.items] : data.items
     movementsCursor.value = data.hasMore ? data.nextCursor ?? null : null
   } catch (err: any) {
     console.error('InventoryView.loadMovements failed', err)
     ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar los movimientos.')
   } finally {
-    movementsLoading.value = false
+    if (current === movementsRequest) movementsLoading.value = false
   }
 }
 
@@ -82,24 +101,28 @@ const items = ref<InventoryItemDto[]>([])
 const itemsTotal = ref(0)
 const itemsPage = ref(1)
 const itemsLoading = ref(false)
-const itemFilter = reactive({ search: '', category: '' })
+const itemFilter = reactive({ search: '', category: '', modelId: '' })
 
+let itemsRequest = 0
 async function loadItems() {
+  const current = ++itemsRequest
   itemsLoading.value = true
   try {
     const { data } = await inventoryApi.listItems({
       search: itemFilter.search || undefined,
       category: itemFilter.category || undefined,
+      modelId: itemFilter.modelId || undefined,
       page: itemsPage.value,
       pageSize: 20
     })
+    if (current !== itemsRequest) return
     items.value = data.items
     itemsTotal.value = data.totalCount ?? data.items.length
   } catch (err: any) {
     console.error('InventoryView.loadItems failed', err)
     ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar el catálogo.')
   } finally {
-    itemsLoading.value = false
+    if (current === itemsRequest) itemsLoading.value = false
   }
 }
 
@@ -187,12 +210,26 @@ async function saveItem() {
   }
 }
 
-// ── Operaciones de stock (entrada / traspaso / ajuste) ─────────────────────────────────────────
-type Operation = 'entry' | 'transfer' | 'adjust'
+// ── Traspaso (varios ítems) ────────────────────────────────────────────────────────────────────
+const transferVisible = ref(false)
+const transferFrom = ref('')
+
+function openTransfer() {
+  transferFrom.value = stockFilter.locationId || mainLocation.value?.id || ''
+  transferVisible.value = true
+}
+
+function onTransferred() {
+  void loadStock(true)
+  void loadMovements()
+}
+
+// ── Operaciones de stock (entrada / ajuste) ─────────────────────────────────────────
+type Operation = 'entry' | 'adjust'
 const opDialogVisible = ref(false)
 const opKind = ref<Operation>('entry')
 const savingOp = ref(false)
-const opForm = reactive({ itemId: '', locationId: '', toLocationId: '', quantity: 1, delta: 1, notes: '' })
+const opForm = reactive({ itemId: '', locationId: '', quantity: 1, delta: 1, notes: '' })
 const itemOptions = ref<InventoryItemDto[]>([])
 const searchingItems = ref(false)
 
@@ -206,10 +243,9 @@ const opEntryGramsHint = computed(() =>
   opKind.value === 'entry' && opGramsPerBag.value ? `${opForm.quantity} bolsa(s) × ${opGramsPerBag.value} g = ${formatGrams(opForm.quantity * opGramsPerBag.value, opGramsPerBag.value, 'g')}` : ''
 )
 
-const opTitle = computed(() => ({ entry: 'Registrar entrada', transfer: 'Traspasar entre ubicaciones', adjust: 'Ajustar saldo' })[opKind.value])
+const opTitle = computed(() => ({ entry: 'Registrar entrada', adjust: 'Ajustar saldo' })[opKind.value])
 const opValid = computed(() => {
   if (!opForm.itemId || !opForm.locationId) return false
-  if (opKind.value === 'transfer') return !!opForm.toLocationId && opForm.toLocationId !== opForm.locationId && opForm.quantity >= 1
   if (opKind.value === 'adjust') return opForm.delta !== 0 && !!opForm.notes.trim()
   return opForm.quantity >= 1
 })
@@ -230,7 +266,6 @@ function openOperation(kind: Operation) {
   opKind.value = kind
   opForm.itemId = ''
   opForm.locationId = kind === 'entry' ? locations.value.find((l) => l.kind === 'Principal')?.id ?? '' : stockFilter.locationId
-  opForm.toLocationId = ''
   opForm.quantity = 1
   opForm.delta = 1
   opForm.notes = ''
@@ -244,8 +279,6 @@ async function saveOperation() {
   try {
     if (opKind.value === 'entry') {
       await inventoryApi.registerEntry({ locationId: opForm.locationId, itemId: opForm.itemId, quantity: opForm.quantity, notes: opForm.notes || null })
-    } else if (opKind.value === 'transfer') {
-      await inventoryApi.transfer({ itemId: opForm.itemId, fromLocationId: opForm.locationId, toLocationId: opForm.toLocationId, quantity: opForm.quantity, notes: opForm.notes || null })
     } else {
       await inventoryApi.adjust({ locationId: opForm.locationId, itemId: opForm.itemId, delta: opForm.delta, notes: opForm.notes.trim() })
     }
@@ -299,21 +332,85 @@ async function loadLocations() {
   }
 }
 
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })
+// ── Tarjetas ───────────────────────────────────────────────────────────────────────────────────
+function openStockPiece(row: StockRowDto) {
+  piece.value = { id: row.itemId, name: row.itemName, category: row.category, gramsPerBag: row.gramsPerBag, minimumStock: row.minimumStock }
 }
 
-watch(() => [stockFilter.locationId, stockFilter.category, stockFilter.onlyLow], () => {
+function openPiece(item: InventoryItemDto) {
+  piece.value = { id: item.id, name: item.name, category: item.category, gramsPerBag: item.gramsPerBag, minimumStock: item.minimumStock }
+}
+
+function stockLines(row: StockRowDto): WorkLine[] {
+  return [
+    { icon: 'place', text: row.locationName },
+    { icon: 'counter', text: `Mínimo: ${formatQuantity(row.minimumStock, row.gramsPerBag)}` }
+  ]
+}
+
+function itemLines(item: InventoryItemDto): WorkLine[] {
+  const compatibility = item.needsCompatibility
+    ? 'Compatibilidad sin configurar'
+    : item.isUniversal
+      ? 'Sirve para cualquier equipo'
+      : item.compatibleModelIds.length
+        ? `Compatible con ${item.compatibleModelIds.length} modelo(s)`
+        : 'Compatible según el kit base'
+  const lines: WorkLine[] = [
+    { icon: 'machine', text: compatibility },
+    { icon: 'counter', text: `Mínimo: ${formatQuantity(item.minimumStock, item.gramsPerBag)}` }
+  ]
+  if (item.gramsPerBag) lines.push({ icon: 'calendar', text: `Bolsa de ${item.gramsPerBag} g` })
+  return lines
+}
+
+const stockEmptyText = computed(() => {
+  if (stockFilter.modelId) return 'No hay existencias compatibles con ese modelo.'
+  return stockFilter.search || stockFilter.locationId || stockFilter.category || stockFilter.onlyLow
+    ? 'Nada coincide con los filtros.'
+    : 'Sin existencias registradas todavía. Registra una entrada para empezar.'
+})
+const itemsEmptyText = computed(() => {
+  if (itemFilter.modelId) return 'No hay ítems compatibles con ese modelo.'
+  return itemFilter.search || itemFilter.category ? 'Nada coincide con los filtros.' : 'El catálogo está vacío.'
+})
+
+function showZoneStock(locationId: string) {
+  stockFilter.locationId = locationId
+  tab.value = 'stock'
+}
+
+// El texto se escribe de a poco: se espera una pausa antes de consultar.
+function debounced(run: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return () => {
+    clearTimeout(timer)
+    timer = setTimeout(run, 350)
+  }
+}
+
+watch(() => stockFilter.search, debounced(() => {
+  stockPage.value = 1
+  void loadStock()
+}))
+watch(() => movementFilter.search, debounced(() => void loadMovements()))
+watch(() => itemFilter.search, debounced(() => {
+  itemsPage.value = 1
+  void loadItems()
+}))
+
+watch(() => [stockFilter.locationId, stockFilter.category, stockFilter.onlyLow, stockFilter.modelId], () => {
   stockPage.value = 1
   void loadStock()
 })
 watch(() => movementFilter.locationId, () => void loadMovements())
-watch(() => [itemFilter.search, itemFilter.category], () => {
+watch(() => [itemFilter.category, itemFilter.modelId], () => {
   itemsPage.value = 1
   void loadItems()
 })
 
 onMounted(async () => {
+  void loadCompatibilityModels()
   await loadLocations()
   await Promise.all([loadStock(), loadMovements(), loadItems()])
 })
@@ -327,116 +424,108 @@ useRealtimeUpdates(['Inventory', 'Zone'], () => {
 </script>
 
 <template>
-  <div>
+  <div :class="{ 'view-list': viewMode === 'list' }">
     <div class="page-header">
       <div>
         <h1>Inventario</h1>
         <p class="muted">Bodega principal e inventario por zona. Las compras entran a la principal y se traspasan a las zonas; lo que se consuma en un municipio descuenta de su zona.</p>
       </div>
+      <div class="view-options">
+        <GramsModeSwitch />
+        <ViewToggle v-model="viewMode" />
+      </div>
     </div>
 
     <el-tabs v-model="tab">
       <el-tab-pane label="Existencias" name="stock">
+        <div class="toolbar actions">
+          <el-button type="primary" @click="openOperation('entry')">Registrar entrada</el-button>
+          <el-button @click="openTransfer">Traspasar</el-button>
+          <el-button @click="openOperation('adjust')">Ajustar</el-button>
+          <el-switch v-model="stockFilter.onlyLow" active-text="Solo stock bajo" />
+        </div>
         <div class="toolbar">
+          <el-input v-model="stockFilter.search" clearable placeholder="Buscar ítem" :prefix-icon="Search" style="width: 240px" />
           <el-select v-model="stockFilter.locationId" clearable placeholder="Todas las ubicaciones" style="width: 220px">
             <el-option v-for="l in locations" :key="l.id" :label="l.name" :value="l.id" />
           </el-select>
           <el-select v-model="stockFilter.category" clearable placeholder="Toda categoría" style="width: 180px">
             <el-option v-for="c in InventoryCategories" :key="c" :label="InventoryCategoryLabels[c]" :value="c" />
           </el-select>
-          <el-switch v-model="stockFilter.onlyLow" active-text="Solo stock bajo" />
-          <span class="spacer" />
-          <GramsModeSwitch />
-          <el-button type="primary" @click="openOperation('entry')">Registrar entrada</el-button>
-          <el-button @click="openOperation('transfer')">Traspasar</el-button>
-          <el-button @click="openOperation('adjust')">Ajustar</el-button>
+          <ModelFilter v-model="stockFilter.modelId" :models="compatibilityModels" />
         </div>
-        <el-table v-loading="stockLoading" :data="stock" stripe empty-text="Sin existencias registradas todavía. Registra una entrada para empezar.">
-          <el-table-column prop="itemName" label="Ítem" min-width="200" />
-          <el-table-column label="Categoría" width="150">
-            <template #default="{ row }">{{ InventoryCategoryLabels[row.category as inventoryApi.InventoryCategory] }}</template>
-          </el-table-column>
-          <el-table-column prop="locationName" label="Ubicación" width="220" />
-          <el-table-column label="Saldo" width="230">
-            <template #default="{ row }">
-              <el-tag :type="row.isLow ? 'danger' : 'success'" size="small">{{ formatQuantity(row.quantity, row.gramsPerBag) }}</el-tag>
-              <span v-if="row.isLow" class="low-hint">{{ row.quantity < 0 ? 'negativo' : 'bajo' }}</span>
+        <div v-loading="stockLoading" class="record-grid">
+          <WorkCard
+            v-for="row in stock"
+            :key="`${row.itemId}-${row.locationId}`"
+            class="record-card"
+            kind="item"
+            :title="row.itemName"
+            :subtitle="InventoryCategoryLabels[row.category]"
+            :status-label="row.quantity < 0 ? 'Negativo' : row.isLow ? 'Stock bajo' : 'En stock'"
+            :status-type="row.isLow ? 'danger' : 'success'"
+            :accent-color="row.isLow ? 'var(--signal-red)' : undefined"
+            :lines="stockLines(row)"
+            :metric="{ label: 'Saldo', value: formatQuantity(row.quantity, row.gramsPerBag) }"
+            @click="openStockPiece(row)"
+          >
+            <template #actions>
+              <el-button class="tap-btn" @click.stop="openStockPiece(row)">Ver historial</el-button>
             </template>
-          </el-table-column>
-          <el-table-column label="Mínimo" width="150">
-            <template #default="{ row }">{{ formatQuantity(row.minimumStock, row.gramsPerBag) }}</template>
-          </el-table-column>
-        </el-table>
+          </WorkCard>
+          <EmptyState v-if="!stockLoading && stock.length === 0">{{ stockEmptyText }}</EmptyState>
+        </div>
         <el-pagination v-model:current-page="stockPage" class="pager" layout="prev, pager, next" :page-size="stockPageSize" :total="stockTotal" @current-change="loadStock()" />
       </el-tab-pane>
 
       <el-tab-pane label="Movimientos" name="movements">
         <div class="toolbar">
+          <el-input v-model="movementFilter.search" clearable placeholder="Buscar ítem" :prefix-icon="Search" style="width: 240px" />
           <el-select v-model="movementFilter.locationId" clearable placeholder="Todas las ubicaciones" style="width: 220px">
             <el-option v-for="l in locations" :key="l.id" :label="l.name" :value="l.id" />
           </el-select>
-          <span class="spacer" />
-          <GramsModeSwitch />
         </div>
-        <el-table v-loading="movementsLoading && movements.length === 0" :data="movements" stripe empty-text="Sin movimientos.">
-          <el-table-column label="Fecha" width="190">
-            <template #default="{ row }">{{ formatDate(row.occurredAt) }}</template>
-          </el-table-column>
-          <el-table-column prop="itemName" label="Ítem" min-width="180" />
-          <el-table-column prop="locationName" label="Ubicación" width="200" />
-          <el-table-column label="Tipo" width="150">
-            <template #default="{ row }">{{ MovementTypeLabels[row.type as keyof typeof MovementTypeLabels] }}</template>
-          </el-table-column>
-          <el-table-column label="Cantidad" width="230">
-            <template #default="{ row }">
-              <span :class="row.delta < 0 ? 'neg' : 'pos'">{{ row.delta > 0 ? '+' : '' }}{{ formatQuantity(row.delta, row.gramsPerBag) }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="createdByUserName" label="Registró" width="170" />
-          <el-table-column prop="notes" label="Notas" min-width="160" />
-        </el-table>
+        <div v-loading="movementsLoading && movements.length === 0" class="record-grid">
+          <MovementCard v-for="m in movements" :key="m.id" :movement="m" />
+          <EmptyState v-if="!movementsLoading && movements.length === 0">{{ movementFilter.search || movementFilter.locationId ? 'Ningún movimiento coincide con los filtros.' : 'Sin movimientos.' }}</EmptyState>
+        </div>
         <div v-if="movementsCursor" class="more">
           <el-button :loading="movementsLoading" @click="loadMovements(true)">Cargar más</el-button>
         </div>
       </el-tab-pane>
 
       <el-tab-pane label="Catálogo" name="items">
+        <div class="toolbar actions">
+          <el-button type="primary" @click="openItemDialog(null)">Nuevo ítem</el-button>
+        </div>
         <div class="toolbar">
-          <el-input v-model="itemFilter.search" clearable placeholder="Buscar ítem" style="width: 240px" />
+          <el-input v-model="itemFilter.search" clearable placeholder="Buscar ítem" :prefix-icon="Search" style="width: 240px" />
           <el-select v-model="itemFilter.category" clearable placeholder="Toda categoría" style="width: 180px">
             <el-option v-for="c in InventoryCategories" :key="c" :label="InventoryCategoryLabels[c]" :value="c" />
           </el-select>
-          <span class="spacer" />
-          <GramsModeSwitch />
-          <el-button type="primary" @click="openItemDialog(null)">Nuevo ítem</el-button>
+          <ModelFilter v-model="itemFilter.modelId" :models="compatibilityModels" />
         </div>
-        <el-table v-loading="itemsLoading" :data="items" stripe empty-text="El catálogo está vacío.">
-          <el-table-column prop="name" label="Nombre" min-width="220" />
-          <el-table-column label="Categoría" width="150">
-            <template #default="{ row }">{{ InventoryCategoryLabels[row.category as inventoryApi.InventoryCategory] }}</template>
-          </el-table-column>
-          <el-table-column prop="unit" label="Unidad de medida" width="160" />
-          <el-table-column label="Bolsa" width="100">
-            <template #default="{ row }">{{ row.gramsPerBag ? `${row.gramsPerBag} g` : '—' }}</template>
-          </el-table-column>
-          <el-table-column label="Mínimo" width="150">
-            <template #default="{ row }">{{ formatQuantity(row.minimumStock, row.gramsPerBag) }}</template>
-          </el-table-column>
-          <el-table-column label="Compatibilidad" width="170">
-            <template #default="{ row }">
-              <el-tag v-if="row.needsCompatibility" type="warning" size="small">Sin configurar</el-tag>
-              <span v-else-if="row.isUniversal">Cualquier equipo</span>
-              <span v-else-if="row.compatibleModelIds.length">{{ row.compatibleModelIds.length }} modelo(s)</span>
-              <span v-else>Por kit base</span>
+        <div v-loading="itemsLoading" class="record-grid">
+          <WorkCard
+            v-for="item in items"
+            :key="item.id"
+            class="record-card"
+            kind="item"
+            :title="item.name"
+            :subtitle="[InventoryCategoryLabels[item.category], item.unit].filter(Boolean).join(' · ')"
+            :status-label="item.isActive ? 'Activo' : 'Inactivo'"
+            :status-type="item.isActive ? 'success' : 'info'"
+            :accent-color="item.needsCompatibility ? 'var(--signal-amber)' : undefined"
+            :lines="itemLines(item)"
+            @click="openPiece(item)"
+          >
+            <template #actions>
+              <el-button class="tap-btn" @click.stop="openPiece(item)">Ver historial</el-button>
+              <el-button class="tap-btn" @click.stop="openItemDialog(item)">Editar</el-button>
             </template>
-          </el-table-column>
-          <el-table-column label="Estado" width="110">
-            <template #default="{ row }"><el-tag :type="row.isActive ? 'success' : 'info'" size="small">{{ row.isActive ? 'Activo' : 'Inactivo' }}</el-tag></template>
-          </el-table-column>
-          <el-table-column label="" width="100">
-            <template #default="{ row }"><el-button link @click="openItemDialog(row)">Editar</el-button></template>
-          </el-table-column>
-        </el-table>
+          </WorkCard>
+          <EmptyState v-if="!itemsLoading && items.length === 0">{{ itemsEmptyText }}</EmptyState>
+        </div>
         <el-pagination v-model:current-page="itemsPage" class="pager" layout="prev, pager, next" :page-size="20" :total="itemsTotal" @current-change="loadItems" />
       </el-tab-pane>
 
@@ -457,11 +546,20 @@ useRealtimeUpdates(['Inventory', 'Zone'], () => {
         </el-card>
         <h3>Inventario por zona</h3>
         <p class="muted">Cada zona tiene su inventario, creado con la zona. Se gestiona desde la sección Zonas.</p>
-        <el-table :data="zoneLocations" stripe empty-text="Todavía no hay zonas.">
-          <el-table-column prop="name" label="Zona" />
-        </el-table>
+        <div class="record-grid">
+          <WorkCard v-for="zone in zoneLocations" :key="zone.id" class="record-card" kind="location" :title="zone.name" subtitle="Inventario de zona" @click="showZoneStock(zone.id)">
+            <template #actions>
+              <el-button class="tap-btn" @click.stop="showZoneStock(zone.id)">Ver existencias</el-button>
+            </template>
+          </WorkCard>
+          <EmptyState v-if="zoneLocations.length === 0">Todavía no hay zonas.</EmptyState>
+        </div>
       </el-tab-pane>
     </el-tabs>
+
+    <TransferDialog v-model="transferVisible" :locations="locations" :initial-from="transferFrom" @sent="onTransferred" />
+
+    <ItemDrawer :piece="piece" @close="piece = null" />
 
     <el-dialog v-model="opDialogVisible" :title="opTitle" width="480px">
       <el-form label-position="top">
@@ -470,14 +568,9 @@ useRealtimeUpdates(['Inventory', 'Zone'], () => {
             <el-option v-for="i in itemOptions" :key="i.id" :label="i.name" :value="i.id" />
           </el-select>
         </el-form-item>
-        <el-form-item :label="opKind === 'transfer' ? 'Desde' : 'Ubicación'">
+        <el-form-item label="Ubicación">
           <el-select v-model="opForm.locationId" style="width: 100%">
             <el-option v-for="l in locations" :key="l.id" :label="l.name" :value="l.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item v-if="opKind === 'transfer'" label="Hacia">
-          <el-select v-model="opForm.toLocationId" style="width: 100%">
-            <el-option v-for="l in locations.filter((x) => x.id !== opForm.locationId)" :key="l.id" :label="l.name" :value="l.id" />
           </el-select>
         </el-form-item>
         <el-form-item v-if="opKind !== 'adjust'" :label="opQuantityLabel">
@@ -534,15 +627,16 @@ useRealtimeUpdates(['Inventory', 'Zone'], () => {
 </template>
 
 <style scoped>
+.page-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+.view-options { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.record-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 0.9rem; min-height: 3rem; }
+.record-card { cursor: pointer; }
 .page-header h1 { margin: 0 0 0.25rem; }
 .page-header p { margin: 0 0 1rem; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-bottom: 1rem; }
-.spacer { flex: 1; }
+.actions .el-button + .el-button { margin-left: 0; }
 .pager { margin-top: 1rem; justify-content: flex-end; }
 .more { text-align: center; margin-top: 1rem; }
-.low-hint { margin-left: 0.4rem; font-size: 0.75rem; color: var(--el-color-danger); }
-.pos { color: var(--el-color-success); font-weight: 600; }
-.neg { color: var(--el-color-danger); font-weight: 600; }
 .main-card { max-width: 560px; margin-bottom: 1.5rem; }
 .op-hint { margin-top: 0.25rem; font-size: 0.8rem; color: var(--el-text-color-secondary); }
 .brand-shortcuts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }

@@ -139,6 +139,8 @@ const lastCounterHint = computed(() => lastCounterText(lastCounter.value))
 
 // Ticket de un cliente externo (sin Asset catalogado) — habilita los campos opcionales del equipo.
 const isExternalTicket = computed(() => !!activeTicket.value && !activeTicket.value.assetId)
+// Equipo sin catalogar: hay un solo campo de contador (el del equipo del cliente) y sirve también de lectura.
+const counterReading = computed(() => (isExternalTicket.value ? checkoutForm.externalAssetCounter : checkoutForm.initialCounterValue))
 
 // ── Datos de las tarjetas ───────────────────────────────────────────────────────────────────────────────────────
 const ticketTitle = (t: ServiceTicketDto) => (t.assetBrandName ? `${t.assetBrandName} ${t.assetModel ?? ''}`.trim() : 'Equipo del cliente')
@@ -276,7 +278,7 @@ const missingItems = computed(() => {
   // La foto del contador se exige también en un cierre parcial (equipo con contrato y lectura).
   if (!checkoutForm.resolved) return noCounterPhoto ? ['foto del contador'] : missing
   if (activeInstallation.value && !checkoutForm.area.trim()) missing.push('área')
-  if (counterNeeded.value && checkoutForm.initialCounterValue == null) missing.push('lectura del contador')
+  if (counterNeeded.value && counterReading.value == null) missing.push('lectura del contador')
   if (isCounterBelowLast(checkoutForm.initialCounterValue, lastCounter.value)) missing.push('una lectura válida')
   if (noCounterPhoto) missing.push('foto del contador')
   if (resultPhotoNeeded.value && !afterPhoto.value) missing.push('foto del resultado')
@@ -531,7 +533,7 @@ async function doCheckOut() {
       resolved: checkoutForm.resolved,
       notes: checkoutForm.notes || null,
       area: activeInstallation.value ? checkoutForm.area || null : null,
-      initialCounterValue: checkoutForm.initialCounterValue ?? null,
+      initialCounterValue: counterReading.value ?? null,
       initialCounterDate: checkoutForm.initialCounterDate ? dateInputToIso(checkoutForm.initialCounterDate) : null,
       generalMaintenanceDone: activeInstallation.value ? checkoutForm.generalMaintenanceDone : null,
       unitsMaintenanceDone: activeInstallation.value ? checkoutForm.unitsMaintenanceDone ?? null : null,
@@ -671,7 +673,7 @@ const viewMode = useViewMode('my-work')
         </CheckoutSection>
 
         <CheckoutSection
-          v-if="checkoutForm.resolved || counterPhotoRequired"
+          v-if="!isExternalTicket && (checkoutForm.resolved || counterPhotoRequired)"
           :icon="Odometer"
           title="Contador"
           :required="counterNeeded || counterPhotoRequired"
@@ -730,7 +732,13 @@ const viewMode = useViewMode('my-work')
           </el-form-item>
         </CheckoutSection>
 
-        <CheckoutSection v-if="isExternalTicket && checkoutForm.resolved" :icon="Monitor" title="Equipo del cliente (opcional)">
+        <CheckoutSection
+          v-if="isExternalTicket && checkoutForm.resolved"
+          :icon="Monitor"
+          :title="counterNeeded ? 'Equipo del cliente' : 'Equipo del cliente (opcional)'"
+          :required="counterNeeded"
+          :done="counterNeeded && checkoutForm.externalAssetCounter != null"
+        >
           <p class="hint">Cliente sin contrato: el equipo no está catalogado. Anota lo que identificaste.</p>
           <el-form-item label="Marca">
             <el-input v-model="checkoutForm.externalAssetBrand" maxlength="100" placeholder="Ej: Epson" />
@@ -738,8 +746,12 @@ const viewMode = useViewMode('my-work')
           <el-form-item label="Modelo">
             <el-input v-model="checkoutForm.externalAssetModel" maxlength="150" placeholder="Ej: L3250" />
           </el-form-item>
-          <el-form-item label="Contador">
+          <el-form-item :label="counterNeeded ? 'Contador *' : 'Contador'">
             <el-input-number v-model="checkoutForm.externalAssetCounter" :min="0" style="width: 100%" />
+            <p v-if="counterNeeded" class="co-note">Se pide porque estás entregando tóner.</p>
+          </el-form-item>
+          <el-form-item label="Foto del contador (opcional)">
+            <PhotoPicker v-model="counterPhoto" />
           </el-form-item>
         </CheckoutSection>
 

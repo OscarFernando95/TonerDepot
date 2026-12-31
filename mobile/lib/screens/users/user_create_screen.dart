@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+
+import '../../widgets/screen_title.dart';
+
+import '../../widgets/detail_kit.dart';
+
 import 'package:flutter/services.dart';
 
 import '../../models/city.dart';
@@ -179,7 +184,13 @@ class _UserCreateScreenState extends State<UserCreateScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Nuevo usuario')),
+      appBar: AppBar(
+        title: const ScreenTitle(
+          icon: Icons.person_add_alt,
+          title: 'Nuevo usuario',
+          subtitle: 'Datos y acceso',
+        ),
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _loadError != null
@@ -187,111 +198,134 @@ class _UserCreateScreenState extends State<UserCreateScreen> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                TextField(
-                  controller: _cedulaController,
-                  keyboardType: TextInputType.number,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(labelText: 'Cédula *'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _fullNameController,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'Nombre completo *',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(
-                    labelText: 'Correo (opcional)',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _phoneController,
-                  keyboardType: TextInputType.phone,
-                  inputFormatters: phoneInputFormatters,
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    labelText: 'Teléfono *',
-                    errorText: phoneErrorText(_phoneController.text),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _addressController,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(labelText: 'Dirección *'),
-                ),
-                const SizedBox(height: 12),
-                DepartmentCityPicker(
-                  cities: _cities,
-                  initialDepartmentName: _departmentName,
-                  initialCityId: _cityId,
-                  onChanged: (departmentName, cityId) => setState(() {
-                    _departmentName = departmentName;
-                    _cityId = cityId;
-                  }),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: _roleName,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Rol'),
-                  items: [
-                    for (final r in RoleNames.all)
-                      DropdownMenuItem(value: r, child: Text(r)),
-                  ],
-                  onChanged: (value) => setState(() {
-                    _roleName = value ?? RoleNames.tecnico;
-                    if (_roleName != RoleNames.cliente) _clientId = null;
-                    _locationAccess = ClientLocationAccess.all;
-                  }),
-                ),
-                if (_roleName == RoleNames.cliente) ...[
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: _clientId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Cliente *'),
-                    items: [
-                      for (final c in _clients)
-                        DropdownMenuItem(
-                          value: c.id,
-                          child: Text(c.name, overflow: TextOverflow.ellipsis),
-                        ),
-                    ],
-                    onChanged: (value) => setState(() {
-                      if (value != _clientId) {
-                        _locationAccess = ClientLocationAccess.all;
-                      }
-                      _clientId = value;
-                    }),
-                  ),
-                  if (_clientId != null) ...[
-                    const SizedBox(height: 16),
-                    ClientLocationAccessPicker(
-                      clientId: _clientId!,
-                      value: _locationAccess,
-                      onChanged: (access) =>
-                          setState(() => _locationAccess = access),
+                FormSection(
+                  icon: Icons.badge_outlined,
+                  title: 'Identificación',
+                  fields: [
+                    TextField(
+                      controller: _cedulaController,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(labelText: 'Cédula *'),
                     ),
-                  ],
-                ],
-                if (_roleName == RoleNames.tecnico)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: Text(
-                      'Se crea también su registro de técnico, disponible desde el día 1.',
-                      style: TextStyle(
-                        color: AppColors.inkSecondary,
-                        fontSize: 12,
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _fullNameController,
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(
+                        labelText: 'Nombre completo *',
                       ),
                     ),
-                  ),
+                  ],
+                ),
+                FormSection(
+                  icon: Icons.contact_phone_outlined,
+                  title: 'Contacto y ubicación',
+                  fields: [
+                    TextField(
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        labelText: 'Correo (opcional)',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _phoneController,
+                      keyboardType: TextInputType.phone,
+                      inputFormatters: phoneInputFormatters,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        labelText: 'Teléfono *',
+                        errorText: phoneErrorText(_phoneController.text),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _addressController,
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(
+                        labelText: 'Dirección *',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    DepartmentCityPicker(
+                      cities: _cities,
+                      initialDepartmentName: _departmentName,
+                      initialCityId: _cityId,
+                      onChanged: (departmentName, cityId) => setState(() {
+                        _departmentName = departmentName;
+                        _cityId = cityId;
+                      }),
+                    ),
+                  ],
+                ),
+                FormSection(
+                  icon: Icons.shield_outlined,
+                  title: 'Rol y acceso',
+                  fields: [
+                    DropdownButtonFormField<String>(
+                      initialValue: _roleName,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Rol'),
+                      items: [
+                        for (final r in RoleNames.all)
+                          DropdownMenuItem(value: r, child: Text(r)),
+                      ],
+                      onChanged: (value) => setState(() {
+                        _roleName = value ?? RoleNames.tecnico;
+                        if (_roleName != RoleNames.cliente) _clientId = null;
+                        _locationAccess = ClientLocationAccess.all;
+                      }),
+                    ),
+                    if (_roleName == RoleNames.cliente) ...[
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: _clientId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Cliente *',
+                        ),
+                        items: [
+                          for (final c in _clients)
+                            DropdownMenuItem(
+                              value: c.id,
+                              child: Text(
+                                c.name,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: (value) => setState(() {
+                          if (value != _clientId) {
+                            _locationAccess = ClientLocationAccess.all;
+                          }
+                          _clientId = value;
+                        }),
+                      ),
+                      if (_clientId != null) ...[
+                        const SizedBox(height: 16),
+                        ClientLocationAccessPicker(
+                          clientId: _clientId!,
+                          value: _locationAccess,
+                          onChanged: (access) =>
+                              setState(() => _locationAccess = access),
+                        ),
+                      ],
+                    ],
+                    if (_roleName == RoleNames.tecnico)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Se crea también su registro de técnico, disponible desde el día 1.',
+                          style: TextStyle(
+                            color: AppColors.inkSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 24),
                 SizedBox(
                   width: double.infinity,

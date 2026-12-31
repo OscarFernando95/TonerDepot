@@ -12,6 +12,9 @@ class TechnicianAsset {
   final String? cityName;
   final String? area;
 
+  /// Manual | Zone. Un vínculo por zona no se puede quitar a mano: lo sostiene la cobertura.
+  final String source;
+
   TechnicianAsset({
     required this.id,
     required this.assetId,
@@ -22,6 +25,7 @@ class TechnicianAsset {
     required this.clientLocationName,
     required this.cityName,
     required this.area,
+    this.source = 'Manual',
   });
 
   factory TechnicianAsset.fromJson(Map<String, dynamic> json) =>
@@ -35,5 +39,6 @@ class TechnicianAsset {
         clientLocationName: json['clientLocationName'] as String?,
         cityName: json['cityName'] as String?,
         area: json['area'] as String?,
+        source: json['source'] as String? ?? 'Manual',
       );
 }

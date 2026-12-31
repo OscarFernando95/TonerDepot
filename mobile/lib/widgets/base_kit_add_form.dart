@@ -4,11 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/base_kit.dart';
+import '../models/inventory_admin.dart';
 import '../services/api_client.dart';
 import '../theme/app_theme.dart';
 import 'kit_quantity_input.dart';
 import 'app_feedback.dart';
-import '../screens/common/placeholder_screen.dart';
+import 'sheet_frame.dart';
 
 /// Campo de unidad/grupo con sugerencias (los grupos ya usados en el kit) — equivalente al `el-autocomplete` de la
 /// web. Las sugerencias aparecen como chips mientras el campo tiene el foco.
@@ -113,14 +114,9 @@ class BaseKitItemPickerSheet extends StatefulWidget {
     BuildContext context, {
     required Future<List<KitItemOption>> Function(String query) search,
   }) {
-    return showModalBottomSheet<KitItemOption>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.claySurface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => BaseKitItemPickerSheet(search: search),
+    return showAppSheet<KitItemOption>(
+      context,
+      (_) => BaseKitItemPickerSheet(search: search),
     );
   }
 
@@ -180,66 +176,27 @@ class _BaseKitItemPickerSheetState extends State<BaseKitItemPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final height = MediaQuery.of(context).size.height * 0.75;
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: SizedBox(
-        height: height,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 18, 20, 8),
-              child: Text(
-                'Elegir ítem del catálogo',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: TextField(
-                controller: _controller,
-                autofocus: true,
-                onChanged: _onChanged,
-                decoration: const InputDecoration(
-                  hintText: 'Buscar por nombre',
-                  prefixIcon: Icon(Icons.search),
-                  isDense: true,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: _loading && _results.isEmpty
-                  ? const Center(child: CircularProgressIndicator())
-                  : _error != null
-                  ? PlaceholderScreen.error(_error!)
-                  : _results.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'Sin resultados.',
-                        style: TextStyle(color: AppColors.inkSecondary),
-                      ),
-                    )
-                  : ListView.builder(
-                      itemCount: _results.length,
-                      itemBuilder: (context, index) {
-                        final item = _results[index];
-                        return ListTile(
-                          title: Text(item.name),
-                          subtitle: item.unit == null || item.unit!.isEmpty
-                              ? null
-                              : Text(item.unit!),
-                          onTap: () => Navigator.of(context).pop(item),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        ),
-      ),
+    return SearchSheetFrame(
+      icon: Icons.manage_search,
+      title: 'Elegir ítem del catálogo',
+      description: 'El ítem que se descontará del inventario con este kit.',
+      controller: _controller,
+      onChanged: _onChanged,
+      loading: _loading,
+      error: _error,
+      onRetry: _run,
+      children: [
+        for (final item in _results)
+          PickerCard(
+            icon: inventoryCategoryIcon(item.category),
+            title: item.name,
+            subtitle: [
+              inventoryCategoryLabel(item.category),
+              if (item.unit?.isNotEmpty ?? false) item.unit!,
+            ].join(' · '),
+            onTap: () => Navigator.of(context).pop(item),
+          ),
+      ],
     );
   }
 }

@@ -81,16 +81,19 @@ class CompatibilityModel {
     required this.id,
     required this.name,
     required this.brandName,
+    this.brandId = '',
   });
 
   final String id;
   final String name;
+  final String brandId;
   final String brandName;
 
   factory CompatibilityModel.fromJson(Map<String, dynamic> json) =>
       CompatibilityModel(
         id: json['id'] as String,
         name: json['name'] as String? ?? '',
+        brandId: json['brandId'] as String? ?? '',
         brandName: json['brandName'] as String? ?? '',
       );
 }
@@ -187,6 +190,7 @@ class InventoryMovement {
     required this.delta,
     this.gramsPerBag,
     this.notes,
+    this.detail,
     this.createdByUserName,
     required this.occurredAt,
   });
@@ -202,6 +206,9 @@ class InventoryMovement {
   final int delta;
   final int? gramsPerBag;
   final String? notes;
+
+  /// A dónde fue o de dónde vino: ticket, cliente, equipo, contador u otra ubicación.
+  final String? detail;
   final String? createdByUserName;
   final DateTime occurredAt;
 
@@ -221,6 +228,7 @@ class InventoryMovement {
         delta: (json['delta'] as num?)?.toInt() ?? 0,
         gramsPerBag: (json['gramsPerBag'] as num?)?.toInt(),
         notes: json['notes'] as String?,
+        detail: json['detail'] as String?,
         createdByUserName: json['createdByUserName'] as String?,
         occurredAt:
             DateTime.tryParse(json['occurredAt'] as String? ?? '') ??
@@ -313,23 +321,21 @@ class ItemDraft {
   };
 }
 
-enum InventoryOperation { entry, transfer, adjust }
+enum InventoryOperation { entry, adjust }
 
 extension InventoryOperationText on InventoryOperation {
   String get title => switch (this) {
     InventoryOperation.entry => 'Registrar entrada',
-    InventoryOperation.transfer => 'Traspasar entre ubicaciones',
     InventoryOperation.adjust => 'Ajustar saldo',
   };
 }
 
-/// Formulario de entrada / traspaso / ajuste. [locationId] es el origen en un traspaso.
+/// Formulario de entrada / ajuste.
 class OperationDraft {
   const OperationDraft({
     required this.kind,
     this.itemId = '',
     this.locationId = '',
-    this.toLocationId = '',
     this.quantity = 1,
     this.delta = 1,
     this.notes = '',
@@ -338,7 +344,6 @@ class OperationDraft {
   final InventoryOperation kind;
   final String itemId;
   final String locationId;
-  final String toLocationId;
   final int quantity;
   final int delta;
   final String notes;
@@ -346,7 +351,6 @@ class OperationDraft {
   OperationDraft copyWith({
     String? itemId,
     String? locationId,
-    String? toLocationId,
     int? quantity,
     int? delta,
     String? notes,
@@ -354,7 +358,6 @@ class OperationDraft {
     kind: kind,
     itemId: itemId ?? this.itemId,
     locationId: locationId ?? this.locationId,
-    toLocationId: toLocationId ?? this.toLocationId,
     quantity: quantity ?? this.quantity,
     delta: delta ?? this.delta,
     notes: notes ?? this.notes,
@@ -363,21 +366,11 @@ class OperationDraft {
   /// Mensaje de error o null si es válido (mismas reglas que la web y el backend).
   String? validate() {
     if (itemId.isEmpty) return 'Elige un ítem.';
-    if (locationId.isEmpty) {
-      return kind == InventoryOperation.transfer
-          ? 'Elige la ubicación de origen.'
-          : 'Elige la ubicación.';
-    }
+    if (locationId.isEmpty) return 'Elige la ubicación.';
     if (notes.trim().length > inventoryNotesMax) {
       return 'Las notas no pueden pasar de $inventoryNotesMax caracteres.';
     }
     switch (kind) {
-      case InventoryOperation.transfer:
-        if (toLocationId.isEmpty) return 'Elige la ubicación de destino.';
-        if (toLocationId == locationId) {
-          return 'El origen y el destino deben ser distintos.';
-        }
-        return _validQuantity(quantity);
       case InventoryOperation.adjust:
         if (delta == 0) return 'El ajuste no puede ser 0.';
         if (delta.abs() > inventoryMaxQuantity) {
@@ -412,14 +405,6 @@ class OperationDraft {
           'quantity': quantity,
           'notes': optionalNotes,
         };
-      case InventoryOperation.transfer:
-        return {
-          'itemId': itemId,
-          'fromLocationId': locationId,
-          'toLocationId': toLocationId,
-          'quantity': quantity,
-          'notes': optionalNotes,
-        };
       case InventoryOperation.adjust:
         return {
           'locationId': locationId,
@@ -429,6 +414,55 @@ class OperationDraft {
         };
     }
   }
+}
+
+/// Envío de uno o varios ítems entre dos ubicaciones. [quantities] solo trae los que se envían.
+class TransferDraft {
+  const TransferDraft({
+    this.fromLocationId = '',
+    this.toLocationId = '',
+    this.quantities = const {},
+    this.notes = '',
+  });
+
+  /// Tope del servidor.
+  static const maxItems = 100;
+
+  final String fromLocationId;
+  final String toLocationId;
+  final Map<String, int> quantities;
+  final String notes;
+
+  String? validate() {
+    if (fromLocationId.isEmpty) return 'Elige la ubicación de origen.';
+    if (toLocationId.isEmpty) return 'Elige la ubicación de destino.';
+    if (toLocationId == fromLocationId) {
+      return 'El origen y el destino deben ser distintos.';
+    }
+    if (quantities.isEmpty) {
+      return 'Anota la cantidad en lo que quieras enviar.';
+    }
+    if (quantities.length > maxItems) {
+      return 'Máximo $maxItems ítems por envío.';
+    }
+    if (quantities.values.any((q) => q < 1 || q > inventoryMaxQuantity)) {
+      return 'Cada cantidad debe estar entre 1 y $inventoryMaxQuantity.';
+    }
+    if (notes.trim().length > inventoryNotesMax) {
+      return 'Las notas no pueden pasar de $inventoryNotesMax caracteres.';
+    }
+    return null;
+  }
+
+  Map<String, dynamic> toJson() => {
+    'fromLocationId': fromLocationId,
+    'toLocationId': toLocationId,
+    'items': [
+      for (final e in quantities.entries)
+        {'itemId': e.key, 'quantity': e.value},
+    ],
+    'notes': notes.trim().isEmpty ? null : notes.trim(),
+  };
 }
 
 /// Formulario de la sede principal.
@@ -470,12 +504,18 @@ class MainLocationDraft {
 /// Query de GET /inventory/stock. Omite los filtros vacíos (igual que la web: `|| undefined`).
 Map<String, dynamic> buildStockQuery({
   String? locationId,
+  String? itemId,
+  String? modelId,
   String? category,
   bool onlyLow = false,
+  String? search,
   int page = 1,
   int pageSize = 20,
 }) => {
+  if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
   if (locationId != null && locationId.isNotEmpty) 'locationId': locationId,
+  if (itemId != null && itemId.isNotEmpty) 'itemId': itemId,
+  if (modelId != null && modelId.isNotEmpty) 'modelId': modelId,
   if (category != null && category.isNotEmpty) 'category': category,
   if (onlyLow) 'onlyLow': true,
   'page': page,
@@ -486,6 +526,7 @@ Map<String, dynamic> buildStockQuery({
 Map<String, dynamic> buildItemsQuery({
   String? search,
   String? category,
+  String? modelId,
   bool activeOnly = false,
   int page = 1,
   int pageSize = 20,
@@ -494,6 +535,7 @@ Map<String, dynamic> buildItemsQuery({
   return {
     if (trimmed != null && trimmed.isNotEmpty) 'search': trimmed,
     if (category != null && category.isNotEmpty) 'category': category,
+    if (modelId != null && modelId.isNotEmpty) 'modelId': modelId,
     if (activeOnly) 'activeOnly': true,
     'page': page,
     'pageSize': pageSize,
@@ -504,8 +546,10 @@ Map<String, dynamic> buildItemsQuery({
 Map<String, dynamic> buildMovementsQuery({
   String? locationId,
   String? cursor,
+  String? search,
   int pageSize = 25,
 }) => {
+  if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
   if (locationId != null && locationId.isNotEmpty) 'locationId': locationId,
   if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
   'pageSize': pageSize,

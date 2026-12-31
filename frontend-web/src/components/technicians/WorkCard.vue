@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Calendar, Document, Clock, Location, Odometer, OfficeBuilding, Printer, Tickets, Tools, User } from '@element-plus/icons-vue'
+import { Box, Calendar, Document, Sort, Clock, Location, Odometer, OfficeBuilding, Printer, Tickets, Tools, User } from '@element-plus/icons-vue'
 
 // Tarjeta común (ticket, mantenimiento, instalación, cronograma o activo): qué es, dónde, qué tan urgente
 // es y qué se puede hacer con él. El contenido de los botones lo pone quien la usa.
 export type WorkLine = { icon: 'client' | 'place' | 'person' | 'calendar' | 'counter' | 'machine' | 'clock'; text: string }
 
 const props = defineProps<{
-  kind: 'ticket' | 'order' | 'install' | 'schedule' | 'asset' | 'contract' | 'client'
+  kind: 'ticket' | 'order' | 'install' | 'schedule' | 'asset' | 'contract' | 'client' | 'item' | 'movement' | 'location'
   title: string
   subtitle?: string
   statusLabel?: string
@@ -25,7 +25,7 @@ const props = defineProps<{
   metric?: { label: string; value: string }
 }>()
 
-const kindIcon = computed(() => ({ ticket: Tickets, order: Tools, install: Printer, schedule: Calendar, asset: Printer, contract: Document, client: OfficeBuilding })[props.kind])
+const kindIcon = computed(() => ({ ticket: Tickets, order: Tools, install: Printer, schedule: Calendar, asset: Printer, contract: Document, client: OfficeBuilding, item: Box, movement: Sort, location: Location })[props.kind])
 const lineIcons = { client: OfficeBuilding, place: Location, person: User, calendar: Calendar, counter: Odometer, machine: Printer, clock: Clock }
 
 // El color de la franja dice la urgencia: prioridad en tickets; el resto, azul.

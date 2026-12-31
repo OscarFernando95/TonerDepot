@@ -98,14 +98,27 @@ void main() {
       expect(f('zzz'), isEmpty);
     });
 
-    test('otherZoneByCity excluye la zona actual y movedCount cuenta movidos', () {
-      const zones = [
-        Zone(id: 'a', name: 'A', technicianCount: 0, cities: [ZoneCity(id: '1', name: 'x', stateOrProvince: '')]),
-        Zone(id: 'b', name: 'B', technicianCount: 0, cities: [ZoneCity(id: '2', name: 'y', stateOrProvince: '')]),
-      ];
-      final other = ZoneCityPicking.otherZoneByCity(zones, 'a');
-      expect(other, {'2': 'B'});
-      expect(ZoneCityPicking.movedCount({'1', '2'}, other), 1);
-    });
+    test(
+      'otherZoneByCity excluye la zona actual y movedCount cuenta movidos',
+      () {
+        const zones = [
+          Zone(
+            id: 'a',
+            name: 'A',
+            technicianCount: 0,
+            cities: [ZoneCity(id: '1', name: 'x', stateOrProvince: '')],
+          ),
+          Zone(
+            id: 'b',
+            name: 'B',
+            technicianCount: 0,
+            cities: [ZoneCity(id: '2', name: 'y', stateOrProvince: '')],
+          ),
+        ];
+        final other = ZoneCityPicking.otherZoneByCity(zones, 'a');
+        expect(other, {'2': 'B'});
+        expect(ZoneCityPicking.movedCount({'1', '2'}, other), 1);
+      },
+    );
   });
 }

@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
+
+import '../../widgets/screen_title.dart';
+
+import '../../widgets/detail_kit.dart';
+import '../../widgets/record_card.dart';
+
 import 'package:provider/provider.dart';
 
-import '../../models/asset.dart';
+import '../../models/technician_asset.dart';
 import '../../models/zone.dart';
 import '../../services/api_client.dart';
 import '../../state/technician_zones_state.dart';
@@ -10,7 +16,9 @@ import '../../theme/app_theme.dart';
 import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
 import '../../widgets/app_feedback.dart';
+import '../../widgets/list_search_field.dart';
 import '../common/placeholder_screen.dart';
+import 'link_assets_screen.dart';
 
 /// Detalle de gestión de un técnico — zonas (de las que se deriva su cobertura de municipios) y activos
 /// vinculados (ver TechnicianLinkedAssetsState: gobierna qué ve el técnico
@@ -45,7 +53,11 @@ class TechnicianZonesScreen extends StatelessWidget {
         length: 2,
         child: Scaffold(
           appBar: AppBar(
-            title: Text(technicianName ?? 'Técnico'),
+            title: ScreenTitle(
+              icon: Icons.map_outlined,
+              title: 'Zonas y activos',
+              subtitle: technicianName,
+            ),
             bottom: const TabBar(
               tabs: [
                 Tab(text: 'Zonas'),
@@ -224,116 +236,116 @@ class _ZonesBody extends StatelessWidget {
         }
         final canAssign =
             !state.busyWithAction && state.availableZones.isNotEmpty;
-        return Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+        final single = state.zones.length == 1;
+        final cityCount = {for (final z in state.zones) ...z.cityNames}.length;
+        return RefreshIndicator(
+          onRefresh: state.load,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16),
             children: [
+              HeroCard(
+                icon: Icons.map_outlined,
+                title: state.zones.isEmpty
+                    ? 'Sin zona asignada'
+                    : (cityCount == 1
+                          ? 'Cubre 1 municipio'
+                          : 'Cubre $cityCount municipios'),
+                subtitle: 'La cobertura sale de las zonas asignadas.',
+                accent: state.zones.isEmpty
+                    ? AppColors.signalAmber
+                    : AppColors.signalBlue,
+                actions: [
+                  HeroAction(
+                    icon: single
+                        ? Icons.swap_horiz
+                        : Icons.add_location_alt_outlined,
+                    label: single ? 'Cambiar zona' : 'Asignar zona',
+                    primary: true,
+                    onTap: canAssign
+                        ? () => _assign(
+                            context,
+                            state,
+                            replacing: single ? state.zones.first.zoneId : null,
+                          )
+                        : null,
+                  ),
+                  if (state.zones.isNotEmpty)
+                    HeroAction(
+                      icon: Icons.add,
+                      label: 'Agregar otra zona',
+                      onTap: canAssign ? () => _assign(context, state) : null,
+                    ),
+                ],
+              ),
               if (state.allZones.isEmpty)
                 const Padding(
-                  padding: EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    'Todavía no hay zonas creadas. Créalas en "Zonas" del menú.',
-                    style: TextStyle(
-                      color: AppColors.inkSecondary,
-                      fontSize: 12,
-                    ),
+                  padding: EdgeInsets.only(top: 12),
+                  child: NoteBox(
+                    text: 'Todavía no hay zonas creadas. Créalas en "Zonas" del menú.',
                   ),
                 ),
-              FilledButton.icon(
-                onPressed: canAssign
-                    ? () => _assign(
-                        context,
-                        state,
-                        replacing: state.zones.length == 1
-                            ? state.zones.first.zoneId
-                            : null,
-                      )
-                    : null,
-                icon: Icon(
-                  state.zones.length == 1
-                      ? Icons.swap_horiz
-                      : Icons.map_outlined,
-                  size: 18,
-                ),
-                label: Text(
-                  state.zones.length == 1 ? 'Cambiar zona' : 'Asignar zona',
-                ),
+              SectionHeader(
+                icon: Icons.place_outlined,
+                title: 'Zonas asignadas',
+                count: state.zones.length,
               ),
-              if (state.zones.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    onPressed: canAssign ? () => _assign(context, state) : null,
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Agregar otra zona'),
-                  ),
+              if (state.zones.isEmpty)
+                const EmptyHint(
+                  icon: Icons.map_outlined,
+                  text:
+                      'Sin zona asignada todavía.\nNo cubre ningún municipio.',
                 ),
-              ],
-              const SizedBox(height: 8),
-              Expanded(
-                child: state.zones.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'Sin zona asignada todavía.\nNo cubre ningún municipio.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: AppColors.inkSecondary),
-                        ),
-                      )
-                    : ListView.builder(
-                        itemCount: state.zones.length,
-                        itemBuilder: (context, index) {
-                          final item = state.zones[index];
-                          return ClayCard(
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const ClayIconBadge(
-                                  icon: Icons.map_outlined,
-                                  color: AppColors.signalBlue,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.zoneName,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        item.cityNames.isEmpty
-                                            ? 'Sin municipios en esta zona'
-                                            : item.cityNames.join(', '),
-                                        style: const TextStyle(
-                                          color: AppColors.inkSecondary,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                IconButton(
-                                  icon: const Icon(
-                                    Icons.delete_outline,
-                                    color: AppColors.signalRed,
-                                  ),
-                                  tooltip: 'Quitar zona',
-                                  onPressed: state.busyWithAction
-                                      ? null
-                                      : () => _remove(context, state, item),
-                                ),
-                              ],
+              for (final item in state.zones)
+                ClayCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const ClayIconBadge(
+                            icon: Icons.map_outlined,
+                            color: AppColors.signalBlue,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              item.zoneName,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15.5,
+                              ),
                             ),
-                          );
-                        },
+                          ),
+                          IconButton(
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              color: AppColors.signalRed,
+                            ),
+                            tooltip: 'Quitar zona',
+                            onPressed: state.busyWithAction
+                                ? null
+                                : () => _remove(context, state, item),
+                          ),
+                        ],
                       ),
-              ),
+                      const SizedBox(height: 8),
+                      if (item.cityNames.isEmpty)
+                        const Text(
+                          'Sin municipios en esta zona',
+                          style: TextStyle(color: AppColors.inkSecondary),
+                        )
+                      else
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final city in item.cityNames) _Tag(city),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
             ],
           ),
         );
@@ -342,180 +354,75 @@ class _ZonesBody extends StatelessWidget {
   }
 }
 
-class _LinkedAssetsBody extends StatelessWidget {
+class _Tag extends StatelessWidget {
+  const _Tag(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    decoration: BoxDecoration(
+      color: AppColors.signalBlue.withValues(alpha: 0.10),
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Text(
+      text,
+      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+    ),
+  );
+}
+
+class _LinkedAssetsBody extends StatefulWidget {
   const _LinkedAssetsBody();
 
-  Future<void> _showLinkAssetSheet(
-    BuildContext context,
-    TechnicianLinkedAssetsState state,
-  ) async {
-    final searchController = TextEditingController();
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.claySurface,
-      shape: const RoundedRectangleBorder(),
-      builder: (sheetContext) {
-        return DraggableScrollableSheet(
-          initialChildSize: 0.85,
-          minChildSize: 0.5,
-          maxChildSize: 0.95,
-          expand: false,
-          builder: (sheetContext, scrollController) {
-            return ChangeNotifierProvider.value(
-              value: state,
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  16,
-                  16,
-                  MediaQuery.of(sheetContext).viewInsets.bottom +
-                      MediaQuery.of(sheetContext).padding.bottom +
-                      16,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Vincular activo',
-                      style: Theme.of(sheetContext).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: searchController,
-                      decoration: const InputDecoration(
-                        labelText:
-                            'Buscar por ciudad, cliente, sede, serie o modelo',
-                        prefixIcon: Icon(Icons.search),
-                      ),
-                      onChanged: state.setSearchQuery,
-                    ),
-                    const SizedBox(height: 12),
-                    Consumer<TechnicianLinkedAssetsState>(
-                      builder: (context, state, _) {
-                        final available = state.availableAssets;
-                        return Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${available.length} activo(s) disponibles',
-                                style: const TextStyle(
-                                  color: AppColors.inkSecondary,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                            TextButton.icon(
-                              onPressed:
-                                  state.busyWithAction || available.isEmpty
-                                  ? null
-                                  : () async {
-                                      final error = await state
-                                          .linkAllVisible();
-                                      if (error != null &&
-                                          sheetContext.mounted) {
-                                        ScaffoldMessenger.of(sheetContext)
-                                            .showSnackBar(
-                                              appSnackBar(
-                                                error,
-                                                type: AppMessageType.error,
-                                              ),
-                                            );
-                                      }
-                                    },
-                              icon: const Icon(
-                                Icons.playlist_add_check,
-                                size: 18,
-                              ),
-                              label: const Text('Vincular todos'),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                    Expanded(
-                      child: Consumer<TechnicianLinkedAssetsState>(
-                        builder: (context, state, _) {
-                          final available = state.availableAssets;
-                          if (available.isEmpty) {
-                            return const Center(
-                              child: Text(
-                                'No hay activos instalados disponibles para vincular.',
-                                style: TextStyle(color: AppColors.inkSecondary),
-                              ),
-                            );
-                          }
-                          return ListView.builder(
-                            controller: scrollController,
-                            itemCount: available.length,
-                            itemBuilder: (context, index) {
-                              final Asset asset = available[index];
-                              return ClayCard(
-                                padding: EdgeInsets.zero,
-                                child: ListTile(
-                                  leading: const ClayIconBadge(
-                                    icon: Icons.print_outlined,
-                                    color: AppColors.signalBlue,
-                                  ),
-                                  title: Text(
-                                    '${asset.assetBrandName} ${asset.model}',
-                                  ),
-                                  subtitle: Text(
-                                    '${asset.currentClientName ?? 'Sin cliente'}'
-                                    '${asset.area != null && asset.area!.isNotEmpty ? ' · ${asset.area}' : ''}\n'
-                                    'Serie: ${asset.serialNumber}'
-                                    '${asset.cityName != null ? ' · ${asset.cityName}' : ''}',
-                                    style: const TextStyle(
-                                      color: AppColors.inkSecondary,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                  isThreeLine: true,
-                                  contentPadding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    4,
-                                    8,
-                                    4,
-                                  ),
-                                  trailing: IconButton(
-                                    icon: const Icon(
-                                      Icons.add_circle_outline,
-                                      color: AppColors.signalBlue,
-                                    ),
-                                    onPressed: state.busyWithAction
-                                        ? null
-                                        : () async {
-                                            final error = await state.linkAsset(
-                                              asset.id,
-                                            );
-                                            if (error != null &&
-                                                sheetContext.mounted) {
-                                              ScaffoldMessenger.of(
-                                                sheetContext,
-                                              ).showSnackBar(
-                                                appSnackBar(
-                                                  error,
-                                                  type: AppMessageType.error,
-                                                ),
-                                              );
-                                            }
-                                          },
-                                  ),
-                                ),
-                              );
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
+  @override
+  State<_LinkedAssetsBody> createState() => _LinkedAssetsBodyState();
+}
+
+class _LinkedAssetsBodyState extends State<_LinkedAssetsBody> {
+  String _query = '';
+
+  void _openPicker(TechnicianLinkedAssetsState state) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChangeNotifierProvider.value(
+          value: state,
+          child: const LinkAssetsScreen(),
+        ),
+      ),
     );
+  }
+
+  Future<void> _unlink(
+    TechnicianLinkedAssetsState state,
+    TechnicianAsset item,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Desvincular activo'),
+        content: Text(
+          '¿Quitar ${item.assetBrandName} ${item.model} (serie ${item.serialNumber}) de este técnico?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Desvincular'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final error = await state.unlinkAsset(item.id);
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(appResultSnackBar(error, 'Activo desvinculado.'));
+    }
   }
 
   @override
@@ -526,82 +433,117 @@ class _LinkedAssetsBody extends StatelessWidget {
           return const Center(child: CircularProgressIndicator());
         }
         if (state.error != null && state.linked.isEmpty) {
-          return PlaceholderScreen.error(state.error!);
-        }
-        return Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          return Column(
             children: [
-              FilledButton.icon(
-                onPressed: state.busyWithAction
-                    ? null
-                    : () => _showLinkAssetSheet(context, state),
-                icon: const Icon(Icons.link, size: 18),
-                label: const Text('Vincular activo'),
-              ),
-              const SizedBox(height: 16),
-              Expanded(
-                child: state.linked.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'Este técnico no tiene activos vinculados todavía.\nNo verá equipos en "Lectura de contadores".',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: AppColors.inkSecondary),
-                        ),
-                      )
-                    : ListView.builder(
-                        itemCount: state.linked.length,
-                        itemBuilder: (context, index) {
-                          final item = state.linked[index];
-                          return ClayCard(
-                            child: Row(
-                              children: [
-                                const ClayIconBadge(
-                                  icon: Icons.print_outlined,
-                                  color: AppColors.signalBlue,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '${item.assetBrandName} ${item.model}',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      Text(
-                                        '${item.clientName ?? 'Sin cliente'}'
-                                        '${item.area != null && item.area!.isNotEmpty ? ' · ${item.area}' : ''}\n'
-                                        'Serie: ${item.serialNumber}'
-                                        '${item.cityName != null ? ' · ${item.cityName}' : ''}',
-                                        style: const TextStyle(
-                                          color: AppColors.inkSecondary,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                IconButton(
-                                  icon: const Icon(
-                                    Icons.delete_outline,
-                                    color: AppColors.signalRed,
-                                  ),
-                                  onPressed: state.busyWithAction
-                                      ? null
-                                      : () => state.unlinkAsset(item.id),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
+              Expanded(child: PlaceholderScreen.error(state.error!)),
+              TextButton.icon(
+                onPressed: state.load,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Reintentar'),
               ),
             ],
+          );
+        }
+        final words = ZoneCityPicking.normalize(_query);
+        final shown = state.linked
+            .where(
+              (l) => ZoneCityPicking.normalize(
+                [
+                  l.assetBrandName,
+                  l.model,
+                  l.serialNumber,
+                  l.clientName,
+                  l.clientLocationName,
+                  l.cityName,
+                  l.area,
+                ].nonNulls.join(' '),
+              ).contains(words),
+            )
+            .toList();
+        return RefreshIndicator(
+          onRefresh: state.load,
+          child: ListView.builder(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16),
+            itemCount: shown.length + 1,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return Column(
+                  key: const ValueKey('header'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: state.busyWithAction
+                          ? null
+                          : () => _openPicker(state),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                      ),
+                      icon: const Icon(Icons.link, size: 18),
+                      label: const Text('Vincular activos'),
+                    ),
+                    if (state.linked.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      ListSearchField(
+                        hint: 'Buscar en los vinculados',
+                        initialValue: _query,
+                        onChanged: (v) => setState(() => _query = v),
+                      ),
+                    ],
+                    SectionHeader(
+                      icon: Icons.print_outlined,
+                      title: 'Vinculados',
+                      count: shown.length,
+                    ),
+                    if (state.linked.isEmpty)
+                      const EmptyHint(
+                        icon: Icons.print_disabled_outlined,
+                        text: 'Este técnico no tiene activos vinculados todavía.\nNo verá equipos en "Lectura de contadores".',
+                      )
+                    else if (shown.isEmpty)
+                      const EmptyHint(
+                        icon: Icons.search_off,
+                        text: 'Ningún activo coincide con la búsqueda.',
+                      ),
+                  ],
+                );
+              }
+              final item = shown[index - 1];
+              final byZone = item.source == 'Zone';
+              return RecordCard(
+                key: ValueKey(item.id),
+                icon: Icons.print_outlined,
+                accent: AppColors.signalBlue,
+                title: '${item.assetBrandName} ${item.model}',
+                subtitle: 'Serie ${item.serialNumber}',
+                lines: [
+                  (Icons.business_outlined, item.clientName ?? 'Sin cliente'),
+                  if (item.clientLocationName != null)
+                    (Icons.apartment_outlined, item.clientLocationName!),
+                  if (item.area != null && item.area!.isNotEmpty)
+                    (Icons.meeting_room_outlined, item.area!),
+                  if (item.cityName != null)
+                    (Icons.place_outlined, item.cityName!),
+                ],
+                footer: byZone
+                    ? const NoteBox(
+                        icon: Icons.map_outlined,
+                        text: 'Vinculado por su zona: para quitarlo, cambia la zona.',
+                      )
+                    : ActionBar(
+                        actions: [
+                          HeroAction(
+                            icon: Icons.link_off,
+                            label: 'Desvincular',
+                            danger: true,
+                            onTap: state.busyWithAction
+                                ? null
+                                : () => _unlink(state, item),
+                          ),
+                        ],
+                      ),
+              );
+            },
           ),
         );
       },

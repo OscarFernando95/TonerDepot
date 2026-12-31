@@ -36,6 +36,30 @@ class AssetApi {
     }
   }
 
+  /// Todos los equipos de una sede, filtrados en el servidor (como `listAllAssets` en la web): los selectores no
+  /// deben quedarse en la primera página del inventario.
+  Future<List<Asset>> listByLocation(String clientLocationId) async {
+    try {
+      return await fetchAllPages<Asset>((page, pageSize) async {
+        final response = await _client.dio.get(
+          '/assets',
+          queryParameters: {
+            'clientLocationId': clientLocationId,
+            'page': page,
+            'pageSize': pageSize,
+          },
+        );
+        return PagedResult<Asset>.fromJson(
+          response.data as Map<String, dynamic>,
+          Asset.fromJson,
+        );
+      });
+    } catch (e, st) {
+      debugPrint('AssetApi.listByLocation failed: $e\n$st');
+      throw ApiClient.translate(e);
+    }
+  }
+
   Future<PagedResult<Asset>> listCatalog({
     required int page,
     int pageSize = 50,

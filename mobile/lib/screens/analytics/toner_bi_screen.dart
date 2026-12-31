@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../widgets/detail_kit.dart';
+
 import 'package:provider/provider.dart';
 
 import '../../models/toner_analytics.dart';
@@ -112,35 +115,17 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const ClaySurface(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClayIconBadge(
-            icon: Icons.insights_outlined,
-            color: AppColors.signalBlue,
-          ),
-          SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'BI de tóner',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  'Cuánto tóner gasta cada máquina y cuánto dura. La duración se estima con el contador: lo que '
-                  'recorre entre una entrega y la siguiente del mismo tóner, dividido entre las unidades de la '
-                  'entrega anterior.',
-                  style: TextStyle(color: AppColors.inkSecondary, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    return const HeroCard(
+      icon: Icons.insights_outlined,
+      title: 'BI de tóner',
+      subtitle: 'Cuánto gasta cada máquina y cuánto le dura',
+      body: [
+        NoteBox(
+          text:
+              'La duración se estima con el contador: lo que recorre entre una entrega y la siguiente del mismo '
+              'tóner, dividido entre las unidades de la entrega anterior.',
+        ),
+      ],
     );
   }
 }
@@ -419,9 +404,9 @@ class _ChartPanel extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           if (summary.monthly.isEmpty)
-            const Text(
-              'No hay tóner registrado en este rango.',
-              style: TextStyle(color: AppColors.inkSecondary),
+            const EmptyHint(
+              icon: Icons.bar_chart,
+              text: 'No hay tóner registrado en este rango.',
             )
           else
             TonerAnalyticsMonthlyChart(monthly: summary.monthly),
@@ -439,14 +424,9 @@ class _MachinesSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (state.machines.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 24),
-        child: Center(
-          child: Text(
-            'Sin consumo de tóner en este rango.',
-            style: TextStyle(color: AppColors.inkSecondary),
-          ),
-        ),
+      return const EmptyHint(
+        icon: Icons.print_disabled_outlined,
+        text: 'Sin consumo de tóner en este rango.',
       );
     }
     return Column(

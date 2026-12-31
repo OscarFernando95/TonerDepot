@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+
+import '../../widgets/screen_title.dart';
+
+import '../../widgets/detail_kit.dart';
+
 import 'package:provider/provider.dart';
 
 import '../../models/technician_schedule.dart';
@@ -39,8 +44,10 @@ class TechnicianScheduleScreen extends StatelessWidget {
           TechnicianScheduleState(ApiClient.instance, technicianId)..load(),
       child: Scaffold(
         appBar: AppBar(
-          title: Text(
-            'Horario${technicianName == null ? '' : ' — $technicianName'}',
+          title: ScreenTitle(
+            icon: Icons.schedule,
+            title: 'Horario',
+            subtitle: technicianName,
           ),
         ),
         body: const _Body(),
@@ -105,73 +112,105 @@ class _Body extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(
-          'Hora local (${state.timeZoneId}). Un día sin tramos no se trabaja; los festivos de Colombia se descuentan solos.'
-          '${state.isDefault ? ' Hoy usa el horario general de la empresa.' : ''}',
-          style: const TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+        NoteBox(
+          icon: Icons.public,
+          text:
+              'Hora local (${state.timeZoneId}). Un día sin tramos no se trabaja; los festivos de Colombia se descuentan solos.'
+              '${state.isDefault ? ' Hoy usa el horario general de la empresa.' : ''}',
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         for (final (day, label) in _days)
-          ClaySurface(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    // Azul si el día tiene tramos de trabajo, gris si está
-                    // libre — mismo lenguaje "insignia" del resto de la app,
-                    // aplicado aquí por fila de día en vez de por fila de lista.
-                    ClayIconBadge(
-                      icon: Icons.schedule_outlined,
-                      color: state.days[day]!.isEmpty
-                          ? AppColors.neutral
-                          : AppColors.signalBlue,
-                      size: 28,
-                      iconSize: 14,
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      label,
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
-                if (state.days[day]!.isEmpty)
-                  const Text(
-                    'No trabaja',
-                    style: TextStyle(color: AppColors.inkSecondary),
-                  ),
-                for (final (index, interval) in state.days[day]!.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: ClaySurface(
+              padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Row(
                     children: [
-                      TextButton(
-                        onPressed: () =>
-                            _pickTime(context, state, interval, isStart: true),
-                        child: Text(interval.start),
+                      // Azul si el día tiene tramos de trabajo, gris si está libre.
+                      ClayIconBadge(
+                        icon: state.days[day]!.isEmpty
+                            ? Icons.weekend_outlined
+                            : Icons.schedule_outlined,
+                        color: state.days[day]!.isEmpty
+                            ? AppColors.neutral
+                            : AppColors.signalBlue,
                       ),
-                      const Text('a'),
-                      TextButton(
-                        onPressed: () =>
-                            _pickTime(context, state, interval, isStart: false),
-                        child: Text(interval.end),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              label,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            if (state.days[day]!.isEmpty)
+                              const Text(
+                                'No trabaja',
+                                style: TextStyle(
+                                  color: AppColors.inkSecondary,
+                                  fontSize: 12,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
-                      const Spacer(),
                       IconButton(
-                        tooltip: 'Quitar tramo',
-                        onPressed: () => state.removeInterval(day, index),
+                        tooltip: 'Agregar tramo',
+                        onPressed: () => state.addInterval(day),
                         icon: const Icon(
-                          Icons.delete_outline,
-                          color: AppColors.signalRed,
+                          Icons.add_circle_outline,
+                          color: AppColors.signalBlue,
                         ),
                       ),
                     ],
                   ),
-                TextButton.icon(
-                  onPressed: () => state.addInterval(day),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Agregar tramo'),
-                ),
-              ],
+                  for (final (index, interval) in state.days[day]!.indexed)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Row(
+                        children: [
+                          OutlinedButton(
+                            onPressed: () => _pickTime(
+                              context,
+                              state,
+                              interval,
+                              isStart: true,
+                            ),
+                            child: Text(interval.start),
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 10),
+                            child: Text('a'),
+                          ),
+                          OutlinedButton(
+                            onPressed: () => _pickTime(
+                              context,
+                              state,
+                              interval,
+                              isStart: false,
+                            ),
+                            child: Text(interval.end),
+                          ),
+                          const Spacer(),
+                          IconButton(
+                            tooltip: 'Quitar tramo',
+                            onPressed: () => state.removeInterval(day, index),
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              color: AppColors.signalRed,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         const SizedBox(height: 12),

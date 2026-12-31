@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+
+import '../../widgets/screen_title.dart';
+
+import '../../widgets/detail_kit.dart';
+
 import 'package:provider/provider.dart';
 
 import '../../models/asset.dart';
@@ -13,7 +18,6 @@ import '../../state/contract_detail_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/date_only.dart';
 import '../../widgets/clay_date_field.dart';
-import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
 import '../../widgets/status_chip.dart';
 import '../../widgets/app_feedback.dart';
@@ -30,7 +34,13 @@ class ContractDetailScreen extends StatelessWidget {
       create: (_) =>
           ContractDetailState(ApiClient.instance, contractId)..load(),
       child: Scaffold(
-        appBar: AppBar(title: const Text('Contrato')),
+        appBar: AppBar(
+          title: const ScreenTitle(
+            icon: Icons.description_outlined,
+            title: 'Contrato',
+            subtitle: 'Vigencia y equipos',
+          ),
+        ),
         body: const _ContractDetailBody(),
       ),
     );
@@ -462,105 +472,72 @@ class _ContractDetailBody extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              ClaySurface(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        // Insignia de cabecera — mismo ícono que
-                        // contracts_list_screen.dart, color por estado.
-                        ClayIconBadge(
-                          icon: Icons.description_outlined,
-                          color: StatusLabels.contractColor(contract.status),
+              HeroCard(
+                icon: Icons.description_outlined,
+                title: contract.clientName,
+                subtitle: contract.endDate == null
+                    ? 'Desde ${_formatDate(contract.startDate)} · sin fecha de fin'
+                    : '${_formatDate(contract.startDate)} a ${_formatDate(contract.endDate!)}',
+                accent: StatusLabels.contractColor(contract.status),
+                chips: [StatusChip.contract(contract.status)],
+                body: [
+                  if (contract.includedPrintsPerMonth != null ||
+                      contract.pricePerExtraPage != null) ...[
+                    const SizedBox(height: 4),
+                    StatRow(
+                      tiles: [
+                        StatTile(
+                          icon: Icons.print_outlined,
+                          value: '${contract.includedPrintsPerMonth ?? '—'}',
+                          label: 'Impresiones por mes',
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            contract.clientName,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                        StatusChip.contract(contract.status),
-                      ],
-                    ),
-                    Text(
-                      'Vigencia: ${_formatDate(contract.startDate)}${contract.endDate != null ? ' a ${_formatDate(contract.endDate!)}' : ' (sin fecha de fin)'}',
-                      style: const TextStyle(color: AppColors.inkSecondary),
-                    ),
-                    if (contract.includedPrintsPerMonth != null)
-                      Text(
-                        'Impresiones incluidas/mes: ${contract.includedPrintsPerMonth}',
-                        style: const TextStyle(color: AppColors.inkSecondary)
-                            .merge(AppTextStyles.tabularNumber),
-                      ),
-                    if (contract.pricePerExtraPage != null)
-                      Text(
-                        'Precio por página extra: ${contract.pricePerExtraPage}',
-                        style: const TextStyle(color: AppColors.inkSecondary),
-                      ),
-                    if (contract.notes != null && contract.notes!.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          contract.notes!,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontStyle: FontStyle.italic,
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: state.busyWithAction
-                                ? null
-                                : () => _showEditDialog(context, state),
-                            icon: const Icon(Icons.edit_outlined, size: 18),
-                            label: const Text('Editar'),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: state.busyWithAction
-                                ? null
-                                : () => _showStatusDialog(context, state),
-                            icon: const Icon(Icons.sync_alt, size: 18),
-                            label: const Text('Cambiar estado'),
-                          ),
+                        StatTile(
+                          icon: Icons.sell_outlined,
+                          value: '${contract.pricePerExtraPage ?? '—'}',
+                          label: 'Precio por página extra',
                         ),
                       ],
                     ),
                   ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Activos asociados',
-                      style: Theme.of(context).textTheme.titleSmall,
+                  if (contract.notes != null && contract.notes!.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    NoteBox(
+                      icon: Icons.sticky_note_2_outlined,
+                      text: contract.notes!,
                     ),
-                  ),
-                  TextButton.icon(
-                    onPressed: state.busyWithAction
+                  ],
+                ],
+                actions: [
+                  HeroAction(
+                    icon: Icons.edit_outlined,
+                    label: 'Editar',
+                    primary: true,
+                    onTap: state.busyWithAction
                         ? null
-                        : () => _showAddAssetDialog(context, state),
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Agregar'),
+                        : () => _showEditDialog(context, state),
+                  ),
+                  HeroAction(
+                    icon: Icons.sync_alt,
+                    label: 'Cambiar estado',
+                    onTap: state.busyWithAction
+                        ? null
+                        : () => _showStatusDialog(context, state),
                   ),
                 ],
               ),
+              SectionHeader(
+                icon: Icons.print_outlined,
+                title: 'Activos asociados',
+                count: state.contractAssets.length,
+                actionLabel: 'Agregar',
+                onAction: state.busyWithAction
+                    ? null
+                    : () => _showAddAssetDialog(context, state),
+              ),
               if (state.contractAssets.isEmpty)
-                const ClaySurface(
-                  child: Text(
-                    'Sin activos asociados.',
-                    style: TextStyle(color: AppColors.inkSecondary),
-                  ),
+                const EmptyHint(
+                  icon: Icons.print_disabled_outlined,
+                  text: 'Sin activos asociados.',
                 )
               else
                 for (final ca in state.contractAssets)
@@ -576,61 +553,68 @@ class _ContractDetailBody extends StatelessWidget {
                                 child: Text(
                                   '${ca.assetBrandName} ${ca.assetModel}',
                                   style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 15.5,
                                   ),
                                 ),
                               ),
                               StatusChip.activeState(ca.isActive),
                             ],
                           ),
-                          Text(
-                            'Serie: ${ca.assetSerialNumber}',
-                            style: const TextStyle(
-                              color: AppColors.inkSecondary,
-                            ),
+                          const SizedBox(height: 4),
+                          FactRow(
+                            icon: Icons.qr_code_2,
+                            label: ca.area == null
+                                ? 'Serie'
+                                : 'Serie · ${ca.area}',
+                            value: ca.assetSerialNumber,
                           ),
-                          Text(
-                            'Vigencia: ${_formatDate(ca.startDate)}${ca.endDate != null ? ' a ${_formatDate(ca.endDate!)}' : ''}',
-                            style: const TextStyle(
-                              color: AppColors.inkSecondary,
-                              fontSize: 12,
-                            ),
+                          FactRow(
+                            icon: Icons.event_outlined,
+                            label: 'Vigencia',
+                            value: ca.endDate == null
+                                ? 'Desde ${_formatDate(ca.startDate)}'
+                                : '${_formatDate(ca.startDate)} a ${_formatDate(ca.endDate!)}',
                           ),
-                          if (ca.area != null)
-                            Text(
-                              'Área: ${ca.area}',
-                              style: const TextStyle(
-                                color: AppColors.inkSecondary,
-                                fontSize: 12,
-                              ),
+                          if (ca.lastMeterReading != null ||
+                              ca.averageMonthlyPrints != null) ...[
+                            const SizedBox(height: 6),
+                            StatRow(
+                              tiles: [
+                                StatTile(
+                                  icon: Icons.speed_outlined,
+                                  value: '${ca.lastMeterReading ?? '—'}',
+                                  label: 'Última lectura',
+                                ),
+                                StatTile(
+                                  icon: Icons.trending_up,
+                                  value:
+                                      ca.averageMonthlyPrints?.toStringAsFixed(
+                                        0,
+                                      ) ??
+                                      '—',
+                                  label: 'Promedio mensual',
+                                ),
+                              ],
                             ),
-                          if (ca.lastMeterReading != null)
-                            Text(
-                              'Última lectura: ${ca.lastMeterReading}',
-                              style: const TextStyle(
-                                color: AppColors.inkSecondary,
-                                fontSize: 12,
-                              ).merge(AppTextStyles.tabularNumber),
-                            ),
-                          if (ca.averageMonthlyPrints != null)
-                            Text(
-                              'Promedio mensual: ${ca.averageMonthlyPrints!.toStringAsFixed(0)} impr.',
-                              style: const TextStyle(
-                                color: AppColors.inkSecondary,
-                                fontSize: 12,
-                              ),
-                            ),
+                          ],
                           if (ca.isActive) ...[
-                            const SizedBox(height: 8),
-                            OutlinedButton.icon(
-                              onPressed: state.busyWithAction
-                                  ? null
-                                  : () => _confirmEndAsset(context, state, ca),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: AppColors.signalRed,
-                              ),
-                              icon: const Icon(Icons.link_off, size: 16),
-                              label: const Text('Finalizar vínculo'),
+                            const SizedBox(height: 10),
+                            ActionBar(
+                              actions: [
+                                HeroAction(
+                                  icon: Icons.link_off,
+                                  label: 'Finalizar vínculo',
+                                  danger: true,
+                                  onTap: state.busyWithAction
+                                      ? null
+                                      : () => _confirmEndAsset(
+                                          context,
+                                          state,
+                                          ca,
+                                        ),
+                                ),
+                              ],
                             ),
                           ],
                         ],

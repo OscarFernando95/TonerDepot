@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'models/role_names.dart';
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
+import 'widgets/system_navigation_inset.dart';
 import 'services/api_client.dart';
 import 'services/push_service.dart';
 import 'state/auth_state.dart';
@@ -97,6 +98,9 @@ class _TonerAppState extends State<TonerApp> {
         theme: AppTheme.light,
         themeMode: ThemeMode.light,
         routerConfig: _router,
+        // Los botones o la franja de gestos del teléfono no deben tapar nada: se reserva su alto para toda la app
+        // (pantallas, hojas y diálogos) en vez de recordarlo en cada uno.
+        builder: (context, child) => SystemNavigationInset(child: child!),
       ),
     );
   }

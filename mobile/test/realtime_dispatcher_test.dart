@@ -7,7 +7,9 @@ EntityChangedEvent ev(String entity, String id, [String action = 'updated']) =>
 void main() {
   const wait = Duration(milliseconds: 60);
   late RealtimeDispatcher d;
-  setUp(() => d = RealtimeDispatcher(debounce: const Duration(milliseconds: 20)));
+  setUp(
+    () => d = RealtimeDispatcher(debounce: const Duration(milliseconds: 20)),
+  );
 
   test('filtra por entidad', () async {
     final got = <String>[];

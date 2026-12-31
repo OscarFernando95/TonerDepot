@@ -67,12 +67,20 @@ public class TransferRequestValidator : AbstractValidator<TransferRequest>
 {
     public TransferRequestValidator()
     {
-        RuleFor(x => x.ItemId).NotEmpty();
         RuleFor(x => x.FromLocationId).NotEmpty();
         RuleFor(x => x.ToLocationId).NotEmpty().NotEqual(x => x.FromLocationId).WithMessage("El origen y el destino deben ser distintos.");
-        RuleFor(x => x.Quantity).InclusiveBetween(1, 100000);
+        RuleFor(x => x.Items).NotEmpty().WithMessage("Indica al menos un ítem para traspasar.")
+            .Must(items => items.Count <= MaxLines).WithMessage($"Se pueden traspasar hasta {MaxLines} ítems por envío.")
+            .Must(items => items.Select(i => i.ItemId).Distinct().Count() == items.Count).WithMessage("Cada ítem debe aparecer una sola vez.");
+        RuleForEach(x => x.Items).ChildRules(line =>
+        {
+            line.RuleFor(l => l.ItemId).NotEmpty();
+            line.RuleFor(l => l.Quantity).InclusiveBetween(1, 100000);
+        });
         RuleFor(x => x.Notes).MaximumLength(500);
     }
+
+    public const int MaxLines = 100;
 }
 
 public class AdjustStockRequestValidator : AbstractValidator<AdjustStockRequest>

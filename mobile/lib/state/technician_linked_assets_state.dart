@@ -53,28 +53,11 @@ class TechnicianLinkedAssetsState extends ChangeNotifier {
   String? error;
   List<TechnicianAsset> linked = [];
   List<Asset> _installedAssets = [];
-  String searchQuery = '';
 
+  /// Activos instalados que todavía no tiene vinculados (los filtros del selector van en [AssetPicking]).
   List<Asset> get availableAssets {
     final linkedIds = linked.map((l) => l.assetId).toSet();
-    var candidates = _installedAssets.where((a) => !linkedIds.contains(a.id));
-    final q = searchQuery.trim().toLowerCase();
-    if (q.isNotEmpty) {
-      candidates = candidates.where(
-        (a) =>
-            a.serialNumber.toLowerCase().contains(q) ||
-            a.model.toLowerCase().contains(q) ||
-            (a.currentClientName?.toLowerCase().contains(q) ?? false) ||
-            (a.currentClientLocationName?.toLowerCase().contains(q) ?? false) ||
-            (a.cityName?.toLowerCase().contains(q) ?? false),
-      );
-    }
-    return candidates.toList();
-  }
-
-  void setSearchQuery(String value) {
-    searchQuery = value;
-    notifyListeners();
+    return _installedAssets.where((a) => !linkedIds.contains(a.id)).toList();
   }
 
   Future<void> load({bool silent = false}) async {
@@ -126,42 +109,28 @@ class TechnicianLinkedAssetsState extends ChangeNotifier {
     _installedAssets = all;
   }
 
-  Future<String?> linkAsset(String assetId) async {
+  /// Vincula uno a uno los activos elegidos (el servidor no tiene carga por lotes). Se detiene en el primer
+  /// error; lo ya vinculado queda y `count` dice cuántos fueron.
+  Future<({int count, String? error})> linkMany(List<String> assetIds) async {
     busyWithAction = true;
     notifyListeners();
+    var count = 0;
     try {
-      final added = await _api.linkAsset(technicianId, assetId);
-      linked = [...linked, added];
-      return null;
-    } catch (e, st) {
-      debugPrint('TechnicianLinkedAssetsState.linkAsset failed: $e\n$st');
-      return e is ApiException ? e.message : 'No se pudo vincular el activo.';
-    } finally {
-      busyWithAction = false;
-      notifyListeners();
-    }
-  }
-
-  /// Vincula de una vez todos los activos instalados de un cliente — cubre
-  /// el caso "técnico con cobertura nueva en una ciudad, sin activos
-  /// vinculados todavía": el admin filtra por el nombre del cliente y
-  /// vincula todo en lugar de uno por uno.
-  Future<String?> linkAllVisible() async {
-    final toLink = List<Asset>.from(availableAssets);
-    if (toLink.isEmpty) return null;
-    busyWithAction = true;
-    notifyListeners();
-    try {
-      for (final asset in toLink) {
-        final added = await _api.linkAsset(technicianId, asset.id);
-        linked = [...linked, added];
+      for (final assetId in assetIds) {
+        final added = await _api.linkAsset(technicianId, assetId);
+        linked = [...linked.where((l) => l.id != added.id), added];
+        count++;
+        notifyListeners();
       }
-      return null;
+      return (count: count, error: null);
     } catch (e, st) {
-      debugPrint('TechnicianLinkedAssetsState.linkAllVisible failed: $e\n$st');
-      return e is ApiException
-          ? e.message
-          : 'No se pudieron vincular todos los activos.';
+      debugPrint('TechnicianLinkedAssetsState.linkMany failed: $e\n$st');
+      return (
+        count: count,
+        error: e is ApiException
+            ? e.message
+            : 'No se pudieron vincular todos los activos.',
+      );
     } finally {
       busyWithAction = false;
       notifyListeners();

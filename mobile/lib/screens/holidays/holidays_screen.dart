@@ -8,8 +8,8 @@ import '../../state/auth_state.dart';
 import '../../state/holidays_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/clay_choice_chip.dart';
-import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
+import '../../widgets/detail_kit.dart';
 import '../../widgets/app_feedback.dart';
 import '../common/placeholder_screen.dart';
 
@@ -55,7 +55,7 @@ Color _holidayColor(Holiday h) {
 /// Festivos de Colombia (calculados) y cierres de la empresa — espejo de
 /// HolidaysView.vue. Agregar/quitar ajustes es RoleNames.Administrador
 /// únicamente en el backend (ni Coordinador ni Técnico pueden, igual que en
-/// la web); el resto de roles lo ve en modo solo lectura.
+/// la web); el Coordinador lo ve en solo lectura, con un aviso que lo dice.
 class HolidaysScreen extends StatelessWidget {
   const HolidaysScreen({super.key});
 
@@ -66,124 +66,9 @@ class HolidaysScreen extends StatelessWidget {
       create: (_) => HolidaysState(ApiClient.instance)..load(),
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        floatingActionButton: canEdit
-            ? Builder(
-                builder: (context) => FloatingActionButton.extended(
-                  onPressed: () => _openAddClosureSheet(context),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Día no laborable'),
-                ),
-              )
-            : null,
         body: _HolidaysBody(canEdit: canEdit),
       ),
     );
-  }
-
-  static Future<void> _openAddClosureSheet(BuildContext context) async {
-    final state = context.read<HolidaysState>();
-    final nameController = TextEditingController();
-    DateTime? selectedDate;
-
-    final confirmed = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.claySurface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(24),
-          topRight: Radius.circular(24),
-        ),
-      ),
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (sheetContext, setSheetState) {
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                20,
-                20,
-                MediaQuery.of(sheetContext).viewInsets.bottom +
-                    MediaQuery.of(sheetContext).padding.bottom +
-                    20,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Agregar día no laborable',
-                    style: Theme.of(sheetContext).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 16),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () async {
-                      final now = DateTime.now();
-                      final picked = await showDatePicker(
-                        context: sheetContext,
-                        initialDate: selectedDate ?? now,
-                        firstDate: DateTime(now.year - 1),
-                        lastDate: DateTime(now.year + 3),
-                      );
-                      if (picked != null)
-                        setSheetState(() => selectedDate = picked);
-                    },
-                    child: InputDecorator(
-                      decoration: const InputDecoration(labelText: 'Fecha *'),
-                      child: Text(
-                        selectedDate == null
-                            ? 'Selecciona una fecha'
-                            : _isoDate(selectedDate!),
-                        style: selectedDate == null
-                            ? const TextStyle(color: AppColors.inkSecondary)
-                            : null,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: nameController,
-                    maxLength: 120,
-                    onChanged: (_) => setSheetState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Nombre *',
-                      hintText: 'Ej. Cierre de fin de año',
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: FilledButton(
-                      onPressed:
-                          selectedDate != null &&
-                              nameController.text.trim().isNotEmpty
-                          ? () => Navigator.of(sheetContext).pop(true)
-                          : null,
-                      child: const Text(
-                        'Guardar',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-
-    if (confirmed == true && selectedDate != null && context.mounted) {
-      final error = await state.addClosure(
-        _isoDate(selectedDate!),
-        nameController.text.trim(),
-      );
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(appResultSnackBar(error, 'Día no laborable agregado.'));
-    }
   }
 }
 
@@ -192,7 +77,11 @@ class _HolidaysBody extends StatelessWidget {
 
   final bool canEdit;
 
-  Future<bool> _confirm(BuildContext context, String message) async {
+  Future<bool> _confirm(
+    BuildContext context,
+    String message,
+    String action,
+  ) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -205,12 +94,30 @@ class _HolidaysBody extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Confirmar'),
+            child: Text(action),
           ),
         ],
       ),
     );
     return confirmed ?? false;
+  }
+
+  Future<void> _addClosure(BuildContext context, HolidaysState state) async {
+    final closure = await showModalBottomSheet<(String, String)>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppColors.claySurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => const _ClosureSheet(),
+    );
+    if (closure == null || !context.mounted) return;
+    final error = await state.addClosure(closure.$1, closure.$2);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(appResultSnackBar(error, 'Día no laborable agregado.'));
   }
 
   Future<void> _markWorking(
@@ -221,6 +128,7 @@ class _HolidaysBody extends StatelessWidget {
     final ok = await _confirm(
       context,
       '¿Tratar el ${_formatDate(h.date)} (${h.name}) como día laborable?',
+      'Marcar laborable',
     );
     if (!ok || !context.mounted) return;
     final error = await state.markWorking(h);
@@ -234,7 +142,11 @@ class _HolidaysBody extends StatelessWidget {
     HolidaysState state,
     Holiday h,
   ) async {
-    final ok = await _confirm(context, '¿Quitar este ajuste?');
+    final ok = await _confirm(
+      context,
+      '¿Quitar el ajuste del ${_formatDate(h.date)} (${h.name})?',
+      'Quitar ajuste',
+    );
     if (!ok || !context.mounted) return;
     final error = await state.removeOverride(h);
     if (!context.mounted) return;
@@ -247,124 +159,323 @@ class _HolidaysBody extends StatelessWidget {
     return Consumer<HolidaysState>(
       builder: (context, state, _) {
         final thisYear = DateTime.now().year;
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
+        final holidays = state.holidays;
+        final closures = holidays.where((h) => h.source == 'custom').length;
+        final worked = holidays
+            .where((h) => h.source != 'custom' && h.isWorkingDay)
+            .length;
+        return RefreshIndicator(
+          onRefresh: state.load,
+          // Todo en una sola lista: la cabecera se desplaza y nada se desborda en pantallas bajas.
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final year in [
+                    thisYear - 1,
+                    thisYear,
+                    thisYear + 1,
+                    thisYear + 2,
+                  ])
+                    ClayChoiceChip(
+                      label: Text('$year'),
+                      selected: state.year == year,
+                      onSelected: (_) => state.load(year),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              StatRow(
+                tiles: [
+                  StatTile(
+                    icon: Icons.event_outlined,
+                    value: '${holidays.length - closures - worked}',
+                    label: 'Festivos legales',
+                    color: AppColors.neutral,
+                  ),
+                  StatTile(
+                    icon: Icons.event_busy_outlined,
+                    value: '$closures',
+                    label: 'Cierres de la empresa',
+                    color: AppColors.signalAmber,
+                  ),
+                  StatTile(
+                    icon: Icons.event_available_outlined,
+                    value: '$worked',
+                    label: 'Festivos trabajados',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (canEdit)
+                SizedBox(
+                  height: 52,
+                  child: FilledButton.icon(
+                    onPressed: state.saving
+                        ? null
+                        : () => _addClosure(context, state),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Agregar día no laborable'),
+                  ),
+                )
+              else
+                const NoteBox(
+                  icon: Icons.lock_outline,
+                  text:
+                      'Solo consulta: agregar días no laborables o marcarlos como '
+                      'laborables lo hace un Administrador.',
+                ),
+              const SizedBox(height: 10),
+              const Text(
+                'En estos días no cuentan horas de SLA para clientes en horario de oficina ni se asignan técnicos. '
+                'Los clientes 24/7 no se ven afectados.',
+                style: TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+              ),
+              const SizedBox(height: 6),
+              if (state.loading && holidays.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 32),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (state.error != null) ...[
+                PlaceholderScreen.error(state.error!),
+                Center(
+                  child: TextButton.icon(
+                    onPressed: state.load,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Reintentar'),
+                  ),
+                ),
+              ] else if (holidays.isEmpty)
+                EmptyHint(
+                  icon: Icons.event_outlined,
+                  text: 'No hay festivos en ${state.year}.',
+                )
+              else
+                for (final h in holidays) _row(context, state, h),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _row(BuildContext context, HolidaysState state, Holiday h) {
+    final tag = h.source == 'custom'
+        ? 'Cierre de la empresa'
+        : (h.isWorkingDay ? 'Legal — trabajado' : 'Legal');
+    final canRemove = h.source == 'custom' || h.isWorkingDay;
+    final color = _holidayColor(h);
+    final date = DateTime.parse(h.date);
+    return ClayCard(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              // Hoja de calendario: el día se encuentra de un vistazo.
+              Container(
+                width: 56,
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
                   children: [
-                    for (final year in [
-                      thisYear - 1,
-                      thisYear,
-                      thisYear + 1,
-                      thisYear + 2,
-                    ])
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ClayChoiceChip(
-                          label: Text('$year'),
-                          selected: state.year == year,
-                          onSelected: (_) => state.load(year),
-                        ),
+                    Text(
+                      '${date.day}',
+                      style: const TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w800,
+                        height: 1.1,
                       ),
+                    ),
+                    Text(
+                      _months[date.month - 1].toUpperCase(),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.inkSecondary,
+                      ),
+                    ),
                   ],
                 ),
               ),
-            ),
-            Expanded(
-              child: Builder(
-                builder: (context) {
-                  if (state.loading && state.holidays.isEmpty) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (state.error != null && state.holidays.isEmpty) {
-                    return PlaceholderScreen.error(state.error!);
-                  }
-                  return RefreshIndicator(
-                    onRefresh: state.load,
-                    child: ListView.builder(
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        4,
-                        16,
-                        canEdit ? 96 : 16,
-                      ),
-                      itemCount: state.holidays.length,
-                      itemBuilder: (context, index) {
-                        final h = state.holidays[index];
-                        final tag = h.source == 'custom'
-                            ? 'Cierre de la empresa'
-                            : (h.isWorkingDay ? 'Legal — trabajado' : 'Legal');
-                        final canRemove =
-                            h.source == 'custom' || h.isWorkingDay;
-                        return ClayCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  ClayIconBadge(
-                                    icon: _holidayIcon(h),
-                                    color: _holidayColor(h),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  SizedBox(
-                                    width: 92,
-                                    child: Text(
-                                      _formatDate(h.date),
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(child: Text(h.name)),
-                                  Text(
-                                    tag,
-                                    style: const TextStyle(
-                                      color: AppColors.inkSecondary,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (canEdit) ...[
-                                const SizedBox(height: 4),
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: canRemove
-                                      ? TextButton(
-                                          onPressed: () => _removeOverride(
-                                            context,
-                                            state,
-                                            h,
-                                          ),
-                                          style: TextButton.styleFrom(
-                                            foregroundColor:
-                                                AppColors.signalRed,
-                                          ),
-                                          child: const Text('Quitar ajuste'),
-                                        )
-                                      : TextButton(
-                                          onPressed: () =>
-                                              _markWorking(context, state, h),
-                                          child: const Text('Marcar laborable'),
-                                        ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        );
-                      },
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      h.name,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
-                  );
-                },
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Icon(
+                          _holidayIcon(h),
+                          size: 14,
+                          color: AppColors.inkSecondary,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            '${_weekdays[date.weekday - 1]} · $tag',
+                            style: const TextStyle(
+                              color: AppColors.inkSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
+            ],
+          ),
+          if (canEdit) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: canRemove
+                  ? TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.signalRed,
+                        minimumSize: const Size(48, 48),
+                      ),
+                      onPressed: () => _removeOverride(context, state, h),
+                      icon: const Icon(Icons.undo, size: 18),
+                      label: const Text('Quitar ajuste'),
+                    )
+                  : TextButton.icon(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      onPressed: () => _markWorking(context, state, h),
+                      icon: const Icon(Icons.work_outline, size: 18),
+                      label: const Text('Marcar laborable'),
+                    ),
             ),
           ],
-        );
-      },
+        ],
+      ),
+    );
+  }
+}
+
+/// Formulario de "Agregar día no laborable". Devuelve (fecha yyyy-MM-dd, nombre).
+class _ClosureSheet extends StatefulWidget {
+  const _ClosureSheet();
+
+  @override
+  State<_ClosureSheet> createState() => _ClosureSheetState();
+}
+
+class _ClosureSheetState extends State<_ClosureSheet> {
+  final _nameController = TextEditingController();
+  DateTime? _date;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    FocusScope.of(context).unfocus();
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date ?? now,
+      firstDate: DateTime(now.year - 1),
+      lastDate: DateTime(now.year + 3),
+    );
+    if (picked != null && mounted) setState(() => _date = picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final date = _date;
+    final name = _nameController.text.trim();
+    final missing = [if (date == null) 'fecha', if (name.isEmpty) 'nombre'];
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Agregar día no laborable',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 16),
+              InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: _pickDate,
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Fecha *',
+                    suffixIcon: Icon(Icons.calendar_today_outlined),
+                  ),
+                  child: Text(
+                    date == null
+                        ? 'Selecciona una fecha'
+                        : '${_formatDate(_isoDate(date))} ${date.year}',
+                    style: date == null
+                        ? const TextStyle(color: AppColors.inkSecondary)
+                        : null,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _nameController,
+                maxLength: 120,
+                textCapitalization: TextCapitalization.sentences,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Nombre *',
+                  hintText: 'Ej. Cierre de fin de año',
+                ),
+              ),
+              if (missing.isNotEmpty) ...[
+                Text(
+                  'Falta: ${missing.join(' y ')}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: AppColors.inkSecondary,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 6),
+              ],
+              SizedBox(
+                height: 52,
+                child: FilledButton(
+                  onPressed: missing.isEmpty
+                      ? () => Navigator.of(context).pop((_isoDate(date!), name))
+                      : null,
+                  child: const Text(
+                    'Guardar',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

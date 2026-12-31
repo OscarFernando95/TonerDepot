@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+
+import '../../widgets/screen_title.dart';
+
+import '../../widgets/detail_kit.dart';
+
 import 'package:provider/provider.dart';
 
 import '../../models/counter_rules.dart';
@@ -17,7 +22,7 @@ import '../../services/client_location_api.dart';
 import '../../state/asset_detail_state.dart';
 import '../../state/auth_state.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/clay_icon_badge.dart';
+import '../../widgets/record_card.dart' show counterLabel;
 import '../../widgets/clay_surface.dart';
 import '../../widgets/rental_retirement_badge.dart';
 import '../../widgets/evidence_gallery.dart';
@@ -43,7 +48,13 @@ class AssetDetailScreen extends StatelessWidget {
           AssetDetailState(ApiClient.instance, assetId, isStaff: isStaff)
             ..load(),
       child: Scaffold(
-        appBar: AppBar(title: const Text('Activo')),
+        appBar: AppBar(
+          title: const ScreenTitle(
+            icon: Icons.print_outlined,
+            title: 'Activo',
+            subtitle: 'Ficha del equipo',
+          ),
+        ),
         body: const _AssetDetailBody(),
       ),
     );
@@ -537,190 +548,123 @@ class _AssetDetailBody extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              ClaySurface(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        // Insignia de cabecera del detalle — ícono del
-                        // dominio (impresora) con el color del estado
-                        // principal del activo.
-                        ClayIconBadge(
-                          icon: Icons.print_outlined,
-                          color: StatusLabels.assetLifecycleColor(
-                            asset.lifecycleStatus,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            '${asset.assetBrandName} ${asset.model}',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                        StatusChip.assetLifecycle(asset.lifecycleStatus),
-                      ],
+              HeroCard(
+                icon: Icons.print_outlined,
+                title: '${asset.assetBrandName} ${asset.model}',
+                subtitle: '${asset.type} · Serie ${asset.serialNumber}',
+                accent: StatusLabels.assetLifecycleColor(asset.lifecycleStatus),
+                chips: [StatusChip.assetLifecycle(asset.lifecycleStatus)],
+                body: [
+                  if (asset.currentClientName != null)
+                    FactRow(
+                      icon: Icons.business_outlined,
+                      label: asset.currentClientName!,
+                      value:
+                          '${asset.currentClientLocationName}${asset.cityName != null ? ' (${asset.cityName})' : ''}',
                     ),
-                    Text(
-                      'Serie: ${asset.serialNumber}',
-                      style: const TextStyle(color: AppColors.inkSecondary),
+                  if (asset.area != null)
+                    FactRow(
+                      icon: Icons.meeting_room_outlined,
+                      label: 'Área',
+                      value: asset.area!,
                     ),
-                    Text(
-                      'Tipo: ${asset.type}',
-                      style: const TextStyle(color: AppColors.inkSecondary),
-                    ),
-                    if (asset.currentClientName != null)
-                      Text(
-                        '${asset.currentClientName} — ${asset.currentClientLocationName}${asset.cityName != null ? ' (${asset.cityName})' : ''}',
-                        style: const TextStyle(color: AppColors.inkSecondary),
-                      ),
-                    if (asset.area != null)
-                      Text(
-                        'Área: ${asset.area}',
-                        style: const TextStyle(color: AppColors.inkSecondary),
-                      ),
-                    if (asset.lastMeterReading != null)
-                      Text(
-                        'Último contador: ${asset.lastMeterReading}',
-                        style: const TextStyle(color: AppColors.inkSecondary)
-                            .merge(AppTextStyles.tabularNumber),
-                      ),
-                    if (asset.rentalRetirementAlert != null) ...[
-                      const SizedBox(height: 8),
-                      RentalRetirementBadge(alert: asset.rentalRetirementAlert),
-                    ],
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: state.busyWithAction
-                                ? null
-                                : () => _showEditDialog(context, state),
-                            icon: const Icon(Icons.edit_outlined, size: 18),
-                            label: const Text('Editar'),
-                          ),
-                        ),
-                        if (canChangeStatus) ...[
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: state.busyWithAction
-                                  ? null
-                                  : () =>
-                                        _showChangeStatusDialog(context, state),
-                              icon: const Icon(Icons.sync_alt, size: 18),
-                              label: const Text('Cambiar estado'),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    if (state.isStaff &&
-                        asset.lifecycleStatus == 'Instalado') ...[
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: state.busyWithAction
-                              ? null
-                              : () => _showRequestMaintenanceDialog(
-                                  context,
-                                  state,
-                                ),
-                          icon: const Icon(Icons.build_outlined, size: 18),
-                          label: const Text('Pedir mantenimiento'),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                'Historial de estados',
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              const SizedBox(height: 8),
-              if (state.statusHistory.isEmpty)
-                const ClaySurface(
-                  child: Text(
-                    'Sin cambios de estado registrados.',
-                    style: TextStyle(color: AppColors.inkSecondary),
+                  FactRow(
+                    icon: Icons.speed_outlined,
+                    label: 'Último contador',
+                    value: asset.lastMeterReading == null
+                        ? 'Sin lecturas'
+                        : counterLabel(asset.lastMeterReading),
                   ),
+                  if (asset.rentalRetirementAlert != null) ...[
+                    const SizedBox(height: 8),
+                    RentalRetirementBadge(alert: asset.rentalRetirementAlert),
+                  ],
+                ],
+                actions: [
+                  HeroAction(
+                    icon: Icons.edit_outlined,
+                    label: 'Editar',
+                    primary: true,
+                    onTap: state.busyWithAction
+                        ? null
+                        : () => _showEditDialog(context, state),
+                  ),
+                  if (canChangeStatus)
+                    HeroAction(
+                      icon: Icons.sync_alt,
+                      label: 'Cambiar estado',
+                      onTap: state.busyWithAction
+                          ? null
+                          : () => _showChangeStatusDialog(context, state),
+                    ),
+                  if (state.isStaff && asset.lifecycleStatus == 'Instalado')
+                    HeroAction(
+                      icon: Icons.build_outlined,
+                      label: 'Pedir mantenimiento',
+                      onTap: state.busyWithAction
+                          ? null
+                          : () => _showRequestMaintenanceDialog(context, state),
+                    ),
+                ],
+              ),
+              SectionHeader(
+                icon: Icons.history,
+                title: 'Historial de estados',
+                count: state.statusHistory.length,
+              ),
+              if (state.statusHistory.isEmpty)
+                const EmptyHint(
+                  icon: Icons.history_toggle_off,
+                  text: 'Sin cambios de estado registrados.',
                 )
               else
                 for (final log in state.statusHistory)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: ClaySurface(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
+                      padding: const EdgeInsets.all(12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            '${(StatusLabels.assetLifecycle[log.previousStatus] ?? log.previousStatus)} → ${(StatusLabels.assetLifecycle[log.newStatus] ?? log.newStatus)}',
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          Text(
-                            '${_formatDate(log.changedAt)}${log.changedByUserName != null ? ' — ${log.changedByUserName}' : ''}',
-                            style: const TextStyle(
-                              color: AppColors.inkSecondary,
-                              fontSize: 12,
+                          FactRow(
+                            icon: Icons.sync_alt,
+                            color: StatusLabels.assetLifecycleColor(
+                              log.newStatus,
                             ),
+                            label:
+                                '${_formatDate(log.changedAt)}${log.changedByUserName != null ? ' · ${log.changedByUserName}' : ''}',
+                            value:
+                                '${StatusLabels.assetLifecycle[log.previousStatus] ?? log.previousStatus} → ${StatusLabels.assetLifecycle[log.newStatus] ?? log.newStatus}',
                           ),
                           if (log.notes != null)
-                            Text(
-                              log.notes!,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontStyle: FontStyle.italic,
-                              ),
+                            NoteBox(
+                              icon: Icons.notes,
+                              color: AppColors.neutral,
+                              text: log.notes!,
                             ),
                         ],
                       ),
                     ),
                   ),
               if (state.isStaff) ...[
-                const SizedBox(height: 20),
-                Text(
-                  'Evidencia de la instalación',
-                  style: Theme.of(context).textTheme.titleSmall,
+                const SectionHeader(
+                  icon: Icons.photo_library_outlined,
+                  title: 'Evidencia de la instalación',
                 ),
-                const SizedBox(height: 8),
                 ClaySurface(child: EvidenceGallery(assetId: asset.id)),
-              ],
-              if (state.isStaff) ...[
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Lecturas de contador',
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: state.busyWithAction
-                          ? null
-                          : () =>
-                                _openRegisterMeterReadingSheet(context, state),
-                      icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Registrar lectura'),
-                    ),
-                  ],
+                SectionHeader(
+                  icon: Icons.speed_outlined,
+                  title: 'Lecturas de contador',
+                  count: state.meterReadings.length,
+                  actionLabel: 'Registrar',
+                  onAction: state.busyWithAction
+                      ? null
+                      : () => _openRegisterMeterReadingSheet(context, state),
                 ),
-                const SizedBox(height: 8),
                 if (state.meterReadings.isEmpty)
-                  const ClaySurface(
-                    child: Text(
-                      'Sin lecturas de contador registradas.',
-                      style: TextStyle(color: AppColors.inkSecondary),
-                    ),
+                  const EmptyHint(
+                    icon: Icons.speed_outlined,
+                    text: 'Sin lecturas de contador registradas.',
                   )
                 else
                   for (final reading in state.meterReadings)
@@ -728,33 +672,14 @@ class _AssetDetailBody extends StatelessWidget {
                       padding: const EdgeInsets.only(bottom: 8),
                       child: ClaySurface(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
+                          horizontal: 12,
+                          vertical: 6,
                         ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${reading.counterValue}',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ).merge(AppTextStyles.tabularNumber),
-                                  ),
-                                  Text(
-                                    '${_formatDate(reading.readingDate)}'
-                                    '${reading.registeredByUserName != null ? ' — ${reading.registeredByUserName}' : ''}',
-                                    style: const TextStyle(
-                                      color: AppColors.inkSecondary,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                        child: FactRow(
+                          icon: Icons.speed_outlined,
+                          label:
+                              '${_formatDate(reading.readingDate)}${reading.registeredByUserName != null ? ' · ${reading.registeredByUserName}' : ''}',
+                          value: counterLabel(reading.counterValue),
                         ),
                       ),
                     ),

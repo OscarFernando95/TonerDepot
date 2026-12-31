@@ -30,7 +30,7 @@ public class InventoryConcurrencyPostgresTests
             .AddInterceptors(new IInterceptor[] { new TenantContextInterceptor(tenant) }.Concat(extra))
             .Options);
 
-    private static InventoryService Service(TonerDbContext db) => new(db, new PostgresStockLock(db));
+    private static InventoryService Service(TonerDbContext db) => new(db, new PostgresStockLock(db), new BaseKitService(db));
 
     // Pausa el traspaso en el que está instalado justo DESPUÉS de leer el saldo y lanza el otro traspaso,
     // esperándolo como máximo `wait`. Sin bloqueo, el otro termina dentro de la espera (carrera real). Con
@@ -113,7 +113,7 @@ public class InventoryConcurrencyPostgresTests
 
     private static TransferRequest Transfer(Seed seed, int quantity) => new()
     {
-        ItemId = seed.ItemId, FromLocationId = seed.MainId, ToLocationId = seed.ZoneLocationId, Quantity = quantity
+        FromLocationId = seed.MainId, ToLocationId = seed.ZoneLocationId, Items = { new TransferLine { ItemId = seed.ItemId, Quantity = quantity } }
     };
 
     [PostgresFact]
