@@ -19,6 +19,7 @@ import {
   type InventoryMovementDto,
   type StockRowDto
 } from '../../api/inventory'
+import { apiErrorMessage } from '../../utils/apiError'
 
 // Inventario del técnico: lo que hay en las bodegas de sus zonas, lo que ha llegado o salido y en qué se gastó. Solo lectura.
 type Tab = 'stock' | 'transfers' | 'consumption'
@@ -62,7 +63,7 @@ async function load(more = false, silent = false) {
     }
   } catch (err: any) {
     console.error('MyInventoryView.load failed', err)
-    if (current === request) ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar el inventario.')
+    if (current === request) ElMessage.error(apiErrorMessage(err, 'No se pudo cargar el inventario.'))
   } finally {
     if (current === request) loading.value = false
   }
@@ -82,7 +83,7 @@ async function loadLocations() {
     locationsLoaded.value = true
   } catch (err: any) {
     console.error('MyInventoryView.loadLocations failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar tus zonas.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar tus zonas.'))
   }
 }
 

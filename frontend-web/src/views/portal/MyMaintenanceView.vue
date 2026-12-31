@@ -18,6 +18,7 @@ import {
   maintenanceIncludesLabels,
   maintenanceStatusLabel
 } from '../../composables/useMaintenanceOrderInfo'
+import { apiErrorMessage } from '../../utils/apiError'
 
 // Vista de solo lectura: el Cliente ve los mantenimientos de SU empresa (el backend lo acota), sin acciones.
 const PAGE_SIZE = 25
@@ -32,7 +33,7 @@ const {
   filters,
   pageSize: PAGE_SIZE,
   label: 'MyMaintenanceView',
-  onError: (err: any) => ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar los mantenimientos.')
+  onError: (err: any) => ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar los mantenimientos.'))
 })
 
 // La búsqueda por texto espera a que se deje de escribir: sin esto cada tecla sería una petición.

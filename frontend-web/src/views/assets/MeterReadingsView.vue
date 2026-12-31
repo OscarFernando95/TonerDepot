@@ -20,6 +20,7 @@ import MaintenanceChoiceDialog from '../../components/maintenance/MaintenanceCho
 import { maintenanceStartedMessage, type MaintenanceChoice } from '../../composables/useMaintenanceChoice'
 import { useAuthStore } from '../../stores/auth'
 import { RoleNames } from '../../api/types'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -57,7 +58,7 @@ const {
     filters,
     pageSize: PAGE_SIZE,
     label: 'MeterReadingsView',
-    onError: (err: any) => ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar los activos.')
+    onError: (err: any) => ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar los activos.'))
   }
 )
 
@@ -122,7 +123,7 @@ async function startMaintenance(choice: MaintenanceChoice) {
     router.push({ name: 'my-work' })
   } catch (err: any) {
     console.error('No se pudo iniciar el mantenimiento:', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo iniciar el mantenimiento.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo iniciar el mantenimiento.'))
   } finally {
     startingMaintenance.value = false
   }
@@ -152,7 +153,8 @@ async function handleSave() {
     dialogVisible.value = false
     await loadAll()
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo registrar el contador.')
+    console.error('MeterReadingsView: no se pudo registrar el contador', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo registrar el contador.'))
   } finally {
     saving.value = false
   }

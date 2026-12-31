@@ -17,6 +17,7 @@ import {
   type ContractAssetDto,
   type ContractDto
 } from '../../api/types'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const route = useRoute()
 const router = useRouter()
@@ -72,7 +73,8 @@ async function loadAll(silent = false) {
     const { data: locationsData } = await clientLocationsApi.listClientLocations(contract.value.clientId)
     locations.value = locationsData
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar el contrato.')
+    console.error('ContractDetailView: no se pudo cargar el contrato', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cargar el contrato.'))
   } finally {
     loading.value = false
   }
@@ -100,7 +102,8 @@ async function saveContract() {
     contract.value = data
     ElMessage.success('Contrato actualizado.')
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo actualizar el contrato.')
+    console.error('ContractDetailView: no se pudo actualizar el contrato', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo actualizar el contrato.'))
   } finally {
     saving.value = false
   }
@@ -114,7 +117,8 @@ async function changeStatus(status: string) {
     contract.value = data
     ElMessage.success('Estado actualizado.')
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cambiar el estado.')
+    console.error('ContractDetailView: no se pudo cambiar el estado', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cambiar el estado.'))
   } finally {
     changingStatus.value = false
   }
@@ -144,7 +148,8 @@ async function saveAddAsset() {
     contract.value = contractData
     assets.value = assetsData
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo vincular el activo.')
+    console.error('ContractDetailView: no se pudo vincular el activo', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo vincular el activo.'))
   } finally {
     savingAsset.value = false
   }
@@ -190,7 +195,7 @@ async function saveEndLink() {
     contract.value = contractData
   } catch (err: any) {
     console.error('ContractDetailView.saveEndLink failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo finalizar la vinculación.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo finalizar la vinculación.'))
   } finally {
     savingEndLink.value = false
   }

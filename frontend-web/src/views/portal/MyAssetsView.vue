@@ -8,6 +8,7 @@ import { ElMessage } from 'element-plus'
 import * as assetsApi from '../../api/assets'
 import { AssetLifecycleStatuses, type AssetDto } from '../../api/types'
 import ClientAssetCard from '../../components/portal/ClientAssetCard.vue'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const assets = ref<AssetDto[]>([])
 const loading = ref(false)
@@ -29,7 +30,7 @@ async function loadAssets(silent = false) {
     loaded.value = true
   } catch (err: any) {
     console.error('MyAssetsView: no se pudieron cargar los activos', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar tus activos.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar tus activos.'))
   } finally {
     loading.value = false
   }

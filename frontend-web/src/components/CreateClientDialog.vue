@@ -6,6 +6,7 @@ import LocationPickerDialog from './LocationPickerDialog.vue'
 import * as citiesApi from '../api/cities'
 import { PHONE_ERROR_MESSAGE, digitsOnly, isValidPhone } from '../utils/phone'
 import type { CityDto, ClientDto, SupportCoverage } from '../api/types'
+import { apiErrorMessage } from '../utils/apiError'
 
 const emit = defineEmits<{ created: [client: ClientDto] }>()
 
@@ -140,7 +141,8 @@ async function handleSave() {
     dialogVisible.value = false
     emit('created', created)
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo crear el cliente.')
+    console.error('CreateClientDialog: no se pudo crear el cliente', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo crear el cliente.'))
   } finally {
     saving.value = false
   }

@@ -12,6 +12,7 @@ import type { AssetBrandDto, AssetModelDto } from '../../api/types'
 import type { InventoryItemDto, ModelKitItemDto } from '../../api/inventory'
 import RentalRetirementFields from '../../components/assets/RentalRetirementFields.vue'
 import { DEFAULT_WARNING_PRINTS, validateRentalRetirement } from '../../composables/useRentalRetirement'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const route = useRoute()
 const router = useRouter()
@@ -64,7 +65,7 @@ async function loadAll() {
     )
   } catch (err: any) {
     console.error('AssetBrandDetailView.loadAll failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar la marca.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cargar la marca.'))
   } finally {
     loading.value = false
   }
@@ -96,7 +97,7 @@ async function handleCreate() {
     await loadAll()
   } catch (err: any) {
     console.error('AssetBrandDetailView.handleCreate failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo crear el modelo.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo crear el modelo.'))
   } finally {
     saving.value = false
   }
@@ -117,7 +118,7 @@ async function saveModel(modelId: string) {
     await loadAll()
   } catch (err: any) {
     console.error('AssetBrandDetailView.saveModel failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo actualizar el modelo.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo actualizar el modelo.'))
   } finally {
     savingModelId.value = null
   }
@@ -162,7 +163,7 @@ async function loadBrandKit() {
     brandKit.value = toRows(data)
   } catch (err: any) {
     console.error('AssetBrandDetailView.loadBrandKit failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar el kit base.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cargar el kit base.'))
   }
 }
 
@@ -196,7 +197,7 @@ async function saveBrandKit() {
     ElMessage.success('Kit base de la marca guardado.')
   } catch (err: any) {
     console.error('AssetBrandDetailView.saveBrandKit failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo guardar el kit base.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo guardar el kit base.'))
   } finally {
     savingKit.value = false
   }
@@ -230,7 +231,7 @@ async function openModelKit(model: AssetModelDto) {
     })
   } catch (err: any) {
     console.error('AssetBrandDetailView.openModelKit failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar el kit del modelo.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cargar el kit del modelo.'))
   } finally {
     loadingModelKit.value = false
   }
@@ -274,7 +275,7 @@ async function saveModelKit() {
     kitDialogVisible.value = false
   } catch (err: any) {
     console.error('AssetBrandDetailView.saveModelKit failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo guardar el kit del modelo.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo guardar el kit del modelo.'))
   } finally {
     savingModelKit.value = false
   }

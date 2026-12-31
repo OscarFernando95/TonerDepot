@@ -6,6 +6,7 @@ import * as holidaysApi from '../../api/holidays'
 import type { HolidayDto } from '../../api/holidays'
 import { useAuthStore } from '../../stores/auth'
 import { RoleNames } from '../../api/types'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const auth = useAuthStore()
 const canEdit = auth.hasRole(RoleNames.Administrador)
@@ -33,7 +34,7 @@ async function load(silent = false) {
     holidays.value = data
   } catch (err: any) {
     console.error('No se pudieron cargar los festivos:', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar los festivos.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar los festivos.'))
   } finally {
     loading.value = false
   }
@@ -54,7 +55,7 @@ async function saveClosure() {
     await load()
   } catch (err: any) {
     console.error('No se pudo guardar el día no laborable:', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo guardar.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo guardar.'))
   } finally {
     saving.value = false
   }
@@ -68,7 +69,7 @@ async function markWorking(row: HolidayDto) {
     await load()
   } catch (err: any) {
     console.error('No se pudo marcar como laborable:', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo guardar.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo guardar.'))
   }
 }
 
@@ -80,7 +81,7 @@ async function removeOverride(row: HolidayDto) {
     await load()
   } catch (err: any) {
     console.error('No se pudo quitar el ajuste:', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo quitar el ajuste.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo quitar el ajuste.'))
   }
 }
 

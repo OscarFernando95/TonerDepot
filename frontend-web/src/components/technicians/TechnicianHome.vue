@@ -9,6 +9,7 @@ import { usePartRequestSender } from '../../composables/usePartRequests'
 import { useAuthStore } from '../../stores/auth'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import type { HomeJobDto, TechnicianHomeDto } from '../../api/technicianSelf'
+import { apiErrorMessage } from '../../utils/apiError'
 
 // Inicio del técnico: su estado y jornada, la visita en curso o el siguiente trabajo, la agenda, el resumen del día y
 // el stock bajo de su zona. Mismo contenido que el Inicio de la app, de un solo llamado (GET /technicians/me/home).
@@ -29,7 +30,7 @@ async function load(silent = false) {
     partRequests.reset() // manda lo que diga el servidor: el pedido pudo haberse atendido
   } catch (err: any) {
     console.error('TechnicianHome.load failed', err)
-    if (!silent || !home.value) error.value = err.response?.data?.title ?? 'No se pudo cargar el inicio.'
+    if (!silent || !home.value) error.value = apiErrorMessage(err, 'No se pudo cargar el inicio.')
   } finally {
     loading.value = false
   }

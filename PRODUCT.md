@@ -28,9 +28,10 @@ Especializado en el ciclo de alquiler + mantenimiento de impresoras, frente a ll
 ## Operating Context
 
 - Mercado colombiano: catálogo de departamentos/ciudades precargado para clientes y sedes.
-- Backend .NET 8 en capas (Domain/Application/Infrastructure/Api), EF Core + Postgres, Hangfire para jobs programados (cronogramas de mantenimiento), autenticación JWT con login por cédula.
+- Backend .NET 10 en capas (Domain/Application/Infrastructure/Api), EF Core + Postgres, Hangfire para jobs programados (cronogramas de mantenimiento), autenticación JWT con login por cédula.
 - Frontend web: Vue 3 + TypeScript + Vite, Element Plus, Pinia, Vue Router.
-- App móvil en Flutter: pendiente de desarrollo (no es parte del alcance visual actual).
+- App móvil en Flutter (`mobile/`): en uso para técnico, administrador, coordinador y cliente, con la misma API que la web.
+- Inventario de tóner, repuestos e insumos por bodega de zona, con pedidos de repuestos y traspasos.
 - Los cinco roles se siembran automáticamente al arrancar la API; existe un administrador de arranque para entornos nuevos.
 
 ## Capabilities and Constraints
@@ -39,7 +40,8 @@ Especializado en el ciclo de alquiler + mantenimiento de impresoras, frente a ll
 - Órdenes y cronogramas de mantenimiento; sistema de tickets.
 - Autoservicio de técnicos (vista propia de trabajo asignado) y portal de autoservicio de clientes.
 - Gestión de usuarios y contraseñas; login por cédula.
-- Ideas futuras registradas por el usuario (no implementadas aún, no tratar como compromiso de producto): actualización en tiempo real, control de sesiones/auditoría, geolocalización de servicios, cola de asignación automática de técnicos, inventario de insumos (tóner, revelador, fusor), wiki de casos comunes, cálculo de SLA en horario laboral considerando festivos/fines de semana, mejoras al espacio de inicio de técnicos.
+- Ya implementado: actualización en tiempo real, sesiones, geolocalización de visitas, asignación automática, inventario de insumos, SLA en horario laboral e inicio del técnico.
+- Ideas no implementadas (no tratar como compromiso de producto): equipos de cómputo, wiki de casos comunes, base de drivers y respaldos.
 
 ## Brand Commitments
 

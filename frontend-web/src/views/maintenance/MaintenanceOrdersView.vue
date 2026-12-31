@@ -17,6 +17,7 @@ import { usePagedList } from '../../composables/usePagedList'
 import * as clientsApi from '../../api/clients'
 import type { ClientDto } from '../../api/types'
 import { useStatusTag } from '../../composables/useStatusTag'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const router = useRouter()
 
@@ -47,7 +48,7 @@ const {
   filters,
   pageSize: PAGE_SIZE,
   label: 'MaintenanceOrdersView',
-  onError: (err: any) => ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar las órdenes.')
+  onError: (err: any) => ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar las órdenes.'))
 })
 
 // La búsqueda por texto espera a que se deje de escribir: sin esto cada tecla sería una petición.
@@ -91,7 +92,8 @@ async function confirmComplete() {
     completeDialogVisible.value = false
     await loadOrders()
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo completar la orden.')
+    console.error('MaintenanceOrdersView: no se pudo completar la orden', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo completar la orden.'))
   } finally {
     completing.value = false
   }

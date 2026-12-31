@@ -14,6 +14,7 @@ import * as contractsApi from '../../api/contracts'
 import { useAuthStore } from '../../stores/auth'
 import { RoleNames, type CityDto, type ClientDto, type ContractDto, type MaintenanceScheduleDto } from '../../api/types'
 import { formatDateLocal, formatDateUTC } from '../../utils/date'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const auth = useAuthStore()
 const canEvaluateNow = auth.hasRole(RoleNames.Administrador)
@@ -40,7 +41,7 @@ const {
     filters,
     pageSize: PAGE_SIZE,
     label: 'MaintenanceSchedulesView',
-    onError: (err: any) => ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar los cronogramas.')
+    onError: (err: any) => ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar los cronogramas.'))
   }
 )
 
@@ -150,7 +151,8 @@ async function evaluateNow() {
     )
     await loadData()
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo evaluar los cronogramas.')
+    console.error('MaintenanceSchedulesView: no se pudo evaluar los cronogramas', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo evaluar los cronogramas.'))
   } finally {
     evaluating.value = false
   }
@@ -165,7 +167,8 @@ async function backfill() {
     )
     await loadData()
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo completar el backfill de cronogramas.')
+    console.error('MaintenanceSchedulesView: no se pudo completar el backfill de cronogramas', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo completar el backfill de cronogramas.'))
   } finally {
     backfilling.value = false
   }

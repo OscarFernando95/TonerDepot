@@ -6,6 +6,7 @@ import { Check, Close } from '@element-plus/icons-vue'
 import * as authApi from '../../api/auth'
 import { useAuthStore } from '../../stores/auth'
 import { isPasswordValid, usePasswordRuleStatus } from '../../composables/usePasswordRules'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -38,8 +39,7 @@ async function handleSubmit() {
   } catch (err: any) {
     console.error('No se pudo cambiar la contraseña', err)
     // El 400 de validación trae el motivo concreto (p. ej. "La contraseña actual es incorrecta.").
-    const fieldErrors: string[] | undefined = err.response?.data?.errors?.CurrentPassword
-    ElMessage.error(fieldErrors?.[0] ?? err.response?.data?.title ?? 'No se pudo cambiar la contraseña.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cambiar la contraseña.'))
   } finally {
     saving.value = false
   }

@@ -3,6 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as techniciansApi from '../../api/technicians'
 import type { TechnicianDto, WorkIntervalDto } from '../../api/technicians'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const emit = defineEmits<{ (e: 'saved'): void }>()
 
@@ -44,7 +45,7 @@ async function open(target: TechnicianDto) {
     fill(data.intervals)
   } catch (err: any) {
     console.error('No se pudo cargar el horario:', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar el horario.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cargar el horario.'))
     visible.value = false
   } finally {
     loading.value = false
@@ -74,8 +75,7 @@ async function save() {
     emit('saved')
   } catch (err: any) {
     console.error('No se pudo guardar el horario:', err)
-    const errors = err.response?.data?.errors
-    ElMessage.error((errors && Object.values(errors).flat().join(' ')) || err.response?.data?.title || 'No se pudo guardar el horario.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo guardar el horario.'))
   } finally {
     saving.value = false
   }
@@ -91,7 +91,7 @@ async function resetToDefault() {
     emit('saved')
   } catch (err: any) {
     console.error('No se pudo restablecer el horario:', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo restablecer el horario.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo restablecer el horario.'))
   } finally {
     saving.value = false
   }

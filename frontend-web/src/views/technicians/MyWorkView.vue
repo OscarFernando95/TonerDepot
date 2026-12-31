@@ -29,6 +29,8 @@ import { SIGNER_NAME_MAX, SIGNER_ROLE_MAX, isSignerValid, signatureRequired } fr
 import { counterValueRequired, installationCounterPhotoRequired, shouldConfirmMissingToner } from '../../composables/useCheckoutCounter'
 import VisitPartsPicker from '../../components/inventory/VisitPartsPicker.vue'
 import { getCurrentPosition } from '../../composables/useGeolocation'
+import { useCoalescedLoad } from '../../composables/useCoalescedLoad'
+import { MY_WORK_PARTS, myWorkPartsFor, type MyWorkPart } from '../../composables/useMyWorkScope'
 import { apiErrorMessage } from '../../utils/apiError'
 import { createUploadCache, useCheckoutLeaveGuard } from '../../composables/useCheckoutGuard'
 
@@ -292,37 +294,40 @@ const missingItems = computed(() => {
 const checkoutShortage = computed(() => !!(activeTicket.value || activeOrder.value) && partsShortage.value)
 const checkoutFormValid = computed(() => !checkoutShortage.value && missingItems.value.length === 0)
 
-async function loadAll(silent = false) {
+// Cómo se pide y dónde se guarda cada parte de la vista.
+const loaders: Record<MyWorkPart, () => Promise<() => void>> = {
+  status: () => selfApi.getMyStatus().then((r) => () => (status.value = r.data)),
+  tickets: () => ticketsApi.listTickets().then((r) => () => (tickets.value = r.data)),
+  coverageTickets: () => selfApi.listCoverageTickets().then((r) => () => (coverageTickets.value = r.data)),
+  machineTickets: () =>
+    selfApi
+      .listMachineTickets()
+      .catch((err) => {
+        console.error('MyWorkView: no se pudieron cargar los tickets de mis máquinas', err)
+        return { data: [] as ServiceTicketDto[] }
+      })
+      .then((r) => () => (machineTickets.value = r.data)),
+  orders: () => ordersApi.listMaintenanceOrders().then((r) => () => (orders.value = r.data)),
+  coverageOrders: () => selfApi.listCoverageMaintenanceOrders().then((r) => () => (coverageOrders.value = r.data)),
+  installations: () => selfApi.listPendingInstallations().then((r) => () => (pendingInstallations.value = r.data)),
+  schedules: () => selfApi.listCoverageSchedules().then((r) => () => (coverageSchedules.value = r.data))
+}
+
+async function fetchParts(parts: ReadonlySet<MyWorkPart>, silent: boolean) {
   if (!silent) loading.value = true
   try {
-    const [statusRes, ticketsRes, coverageTicketsRes, ordersRes, coverageOrdersRes, installationsRes, coverageSchedulesRes, machineTicketsRes] =
-      await Promise.all([
-        selfApi.getMyStatus(),
-        ticketsApi.listTickets(),
-        selfApi.listCoverageTickets(),
-        ordersApi.listMaintenanceOrders(),
-        selfApi.listCoverageMaintenanceOrders(),
-        selfApi.listPendingInstallations(),
-        selfApi.listCoverageSchedules(),
-        selfApi.listMachineTickets().catch((err) => {
-          console.error('MyWorkView: no se pudieron cargar los tickets de mis máquinas', err)
-          return { data: [] as ServiceTicketDto[] }
-        })
-      ])
-    status.value = statusRes.data
-    tickets.value = ticketsRes.data
-    coverageTickets.value = coverageTicketsRes.data
-    machineTickets.value = machineTicketsRes.data
-    orders.value = ordersRes.data
-    coverageOrders.value = coverageOrdersRes.data
-    pendingInstallations.value = installationsRes.data
-    coverageSchedules.value = coverageSchedulesRes.data
+    // Se aplica todo junto: la vista no queda a medias si una de las peticiones falla.
+    const apply = await Promise.all([...parts].map((part) => loaders[part]()))
+    for (const commit of apply) commit()
   } catch (err: any) {
+    console.error('MyWorkView: no se pudo cargar tu trabajo', err)
     ElMessage.error(apiErrorMessage(err, 'No se pudo cargar tu trabajo.'))
   } finally {
     loading.value = false
   }
 }
+
+const loadAll = useCoalescedLoad(MY_WORK_PARTS, fetchParts)
 
 // Todo check-in pasa por la misma ventana de confirmación. Registra foto "antes" (cuando aplica) y ubicación, que
 // se guarda y se alerta si falta o está lejos de la sede, pero no bloquea.
@@ -396,6 +401,7 @@ async function claimTicketRow(ticket: ServiceTicketDto) {
     ticketsTab.value = 'mine'
     await loadAll()
   } catch (err: any) {
+    console.error('MyWorkView: no se pudo tomar el ticket', err)
     ElMessage.error(apiErrorMessage(err, 'No se pudo tomar el ticket.'))
   } finally {
     claiming.value = null
@@ -458,6 +464,7 @@ async function claimOrderRow(order: MaintenanceOrderDto) {
     ordersTab.value = 'mine'
     await loadAll()
   } catch (err: any) {
+    console.error('MyWorkView: no se pudo tomar la orden', err)
     ElMessage.error(apiErrorMessage(err, 'No se pudo tomar la orden.'))
   } finally {
     claiming.value = null
@@ -594,7 +601,7 @@ onMounted(async () => {
   await loadAll()
   await focusRequestedJob()
 })
-useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'TechnicianAsset', 'Asset', 'Zone', 'MeterReading'], () => loadAll(true))
+useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'TechnicianAsset', 'Asset', 'Zone', 'MeterReading'], (event) => loadAll(true, myWorkPartsFor(event)))
 
 const viewMode = useViewMode('my-work')
 

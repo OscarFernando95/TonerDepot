@@ -15,6 +15,7 @@ import { plannedAtLabel } from '../../composables/useMaintenanceSchedule'
 import MachineInfoPanel from '../../components/MachineInfoPanel.vue'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import { useStatusTag } from '../../composables/useStatusTag'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const route = useRoute()
 const router = useRouter()
@@ -53,7 +54,8 @@ async function loadAll() {
     history.value = historyRes.data
     technicians.value = techRes.data
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar la orden.')
+    console.error('MaintenanceOrderDetailView: no se pudo cargar la orden', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cargar la orden.'))
   } finally {
     loading.value = false
   }
@@ -75,7 +77,8 @@ async function saveAssign() {
     const { data: historyData } = await ordersApi.getMaintenanceOrderAssignmentHistory(orderId)
     history.value = historyData
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo asignar la orden.')
+    console.error('MaintenanceOrderDetailView: no se pudo asignar la orden', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo asignar la orden.'))
   } finally {
     savingAssign.value = false
   }
@@ -99,7 +102,8 @@ async function confirmComplete() {
     ElMessage.success('Orden completada. El cronograma recalculó su próximo vencimiento.')
     completeDialogVisible.value = false
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo completar la orden.')
+    console.error('MaintenanceOrderDetailView: no se pudo completar la orden', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo completar la orden.'))
   } finally {
     completing.value = false
   }

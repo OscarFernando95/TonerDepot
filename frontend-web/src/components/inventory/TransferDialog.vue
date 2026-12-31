@@ -5,6 +5,7 @@ import { Search } from '@element-plus/icons-vue'
 import EmptyState from '../EmptyState.vue'
 import { formatQuantity } from '../../composables/useGramsDisplay'
 import { InventoryCategoryLabels, listStock, transfer, type InventoryLocationDto, type StockRowDto } from '../../api/inventory'
+import { apiErrorMessage } from '../../utils/apiError'
 
 // Envío de varios ítems a la vez: se elige origen y destino y se anota cuánto va de cada cosa que hay en el origen.
 const props = defineProps<{ locations: InventoryLocationDto[]; initialFrom: string }>()
@@ -89,7 +90,7 @@ async function send() {
     emit('sent')
   } catch (err: any) {
     console.error('TransferDialog.send failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo registrar el traspaso.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo registrar el traspaso.'))
   } finally {
     saving.value = false
   }

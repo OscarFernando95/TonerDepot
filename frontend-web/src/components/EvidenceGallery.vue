@@ -3,6 +3,7 @@ import EmptyState from '../components/EmptyState.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import * as evidenceApi from '../api/evidence'
 import { useRealtimeUpdates } from '../composables/useRealtime'
+import { apiErrorMessage } from '../utils/apiError'
 
 // Fotos de evidencia (antes / después / contador) y firma del cliente de un ticket u orden, solo para el staff.
 const props = defineProps<{ ticketId?: string; orderId?: string; assetId?: string }>()
@@ -45,7 +46,7 @@ async function load() {
     )
   } catch (err: any) {
     console.error('No se pudo cargar la evidencia:', err)
-    error.value = err.response?.data?.title ?? 'No se pudo cargar la evidencia.'
+    error.value = apiErrorMessage(err, 'No se pudo cargar la evidencia.')
   } finally {
     loading.value = false
   }

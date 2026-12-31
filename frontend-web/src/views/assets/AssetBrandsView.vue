@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus'
 import * as assetBrandsApi from '../../api/assetBrands'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import type { AssetBrandDto } from '../../api/types'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const router = useRouter()
 
@@ -21,7 +22,8 @@ async function loadBrands() {
     const { data } = await assetBrandsApi.listAssetBrands()
     brands.value = data
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar las marcas.')
+    console.error('AssetBrandsView: no se pudieron cargar las marcas', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar las marcas.'))
   } finally {
     loading.value = false
   }
@@ -40,7 +42,8 @@ async function handleSave() {
     dialogVisible.value = false
     await loadBrands()
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo crear la marca.')
+    console.error('AssetBrandsView: no se pudo crear la marca', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo crear la marca.'))
   } finally {
     saving.value = false
   }
