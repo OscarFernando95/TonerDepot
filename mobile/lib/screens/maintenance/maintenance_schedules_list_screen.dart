@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/maintenance_order.dart';
 import '../../models/maintenance_schedule.dart';
 import '../../models/role_names.dart';
 import '../../services/api_client.dart';
@@ -9,13 +10,14 @@ import '../../state/auth_state.dart';
 import '../../state/maintenance_schedules_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/clay_choice_chip.dart';
-import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_segmented_control.dart';
-import '../../widgets/clay_surface.dart';
 import '../../widgets/grouped_collapse.dart';
 import '../../widgets/list_filter_dropdown.dart';
 import '../../widgets/status_chip.dart';
 import '../common/placeholder_screen.dart';
+import '../../widgets/app_feedback.dart';
+import '../../widgets/record_card.dart';
+import '../../widgets/view_mode_toggle.dart';
 
 /// Espejo de MaintenanceSchedulesView.vue. Las acciones globales
 /// (regenerar faltantes / evaluar ahora) van en una barra de botones bajo el
@@ -45,98 +47,106 @@ class MaintenanceSchedulesListScreen extends StatelessWidget {
               final isAdmin = context.read<AuthState>().hasRole(
                 RoleNames.administrador,
               );
-              return Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: state.busyWithAction
-                                ? null
-                                : () => _run(context, state.backfill),
-                            child: const Text('Regenerar faltantes'),
-                          ),
-                        ),
-                        if (isAdmin) ...[
-                          const SizedBox(width: 8),
+              return ViewModeBuilder(
+                screen: 'maintenance-schedules',
+                builder: (context, compact, toggle) => Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      child: Row(
+                        children: [
                           Expanded(
                             child: OutlinedButton(
                               onPressed: state.busyWithAction
                                   ? null
-                                  : () => _run(context, state.evaluateNow),
-                              child: const Text('Evaluar ahora'),
+                                  : () => _run(context, state.backfill),
+                              child: const Text('Regenerar faltantes'),
                             ),
                           ),
+                          if (isAdmin) ...[
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: state.busyWithAction
+                                    ? null
+                                    : () => _run(context, state.evaluateNow),
+                                child: const Text('Evaluar ahora'),
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        ClayChoiceChip(
-                          label: const Text('Todos'),
-                          selected: state.urgencyFilter == null,
-                          onSelected: (_) => state.setUrgencyFilter(null),
-                        ),
-                        for (final entry in _urgencies.entries)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
                           ClayChoiceChip(
-                            label: Text(entry.value),
-                            selected: state.urgencyFilter == entry.key,
-                            onSelected: (_) =>
-                                state.setUrgencyFilter(entry.key),
+                            label: const Text('Todos'),
+                            selected: state.urgencyFilter == null,
+                            onSelected: (_) => state.setUrgencyFilter(null),
                           ),
-                      ],
+                          for (final entry in _urgencies.entries)
+                            ClayChoiceChip(
+                              label: Text(entry.value),
+                              selected: state.urgencyFilter == entry.key,
+                              onSelected: (_) =>
+                                  state.setUrgencyFilter(entry.key),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        ListFilterDropdown(
-                          label: 'Ciudad',
-                          value: state.cityFilter,
-                          options: [for (final c in state.cityOptions) (c, c)],
-                          onChanged: state.setCityFilter,
-                        ),
-                        ListFilterDropdown(
-                          label: 'Cliente',
-                          value: state.clientFilter,
-                          options: state.clientOptions,
-                          onChanged: state.setClientFilter,
-                        ),
-                        ListFilterDropdown(
-                          label: 'Contrato',
-                          value: state.contractFilter,
-                          options: state.contractOptions,
-                          onChanged: state.setContractFilter,
-                        ),
-                      ],
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ListFilterDropdown(
+                            label: 'Ciudad',
+                            value: state.cityFilter,
+                            options: [
+                              for (final c in state.cityOptions) (c, c),
+                            ],
+                            onChanged: state.setCityFilter,
+                          ),
+                          ListFilterDropdown(
+                            label: 'Cliente',
+                            value: state.clientFilter,
+                            options: state.clientOptions,
+                            onChanged: state.setClientFilter,
+                          ),
+                          ListFilterDropdown(
+                            label: 'Contrato',
+                            value: state.contractFilter,
+                            options: state.contractOptions,
+                            onChanged: state.setContractFilter,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                    child: ClaySegmentedControl<String>(
-                      selected: state.viewMode,
-                      onChanged: state.setViewMode,
-                      segments: const [
-                        ClaySegment(
-                          value: 'grouped',
-                          label: 'Agrupar por ciudad',
-                        ),
-                        ClaySegment(value: 'flat', label: 'Ver como lista'),
-                      ],
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                      child: ClaySegmentedControl<String>(
+                        selected: state.viewMode,
+                        onChanged: state.setViewMode,
+                        segments: const [
+                          ClaySegment(
+                            value: 'grouped',
+                            label: 'Agrupar por ciudad',
+                          ),
+                          ClaySegment(value: 'flat', label: 'Sin agrupar'),
+                        ],
+                      ),
                     ),
-                  ),
-                  Expanded(child: _Body(state: state)),
-                ],
+                    ViewModeBar(compact: compact, onPressed: toggle),
+                    Expanded(
+                      child: _Body(state: state, compact: compact),
+                    ),
+                  ],
+                ),
               );
             },
           ),
@@ -151,16 +161,16 @@ class MaintenanceSchedulesListScreen extends StatelessWidget {
   ) async {
     final message = await action();
     if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context).showSnackBar(appSnackBar(message));
     }
   }
 }
 
 class _Body extends StatelessWidget {
-  const _Body({required this.state});
+  const _Body({required this.state, required this.compact});
 
   final MaintenanceSchedulesState state;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -168,16 +178,7 @@ class _Body extends StatelessWidget {
       return const Center(child: CircularProgressIndicator());
     }
     if (state.error != null && state.schedules.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            state.error!,
-            style: const TextStyle(color: AppColors.signalRed),
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
+      return PlaceholderScreen.error(state.error!);
     }
     final schedules = state.filtered;
     if (schedules.isEmpty) {
@@ -191,7 +192,8 @@ class _Body extends StatelessWidget {
         onRefresh: state.load,
         child: GroupedCollapseList<MaintenanceSchedule>(
           groups: state.groupedByCity,
-          itemBuilder: (context, schedule) => _ScheduleItem(schedule: schedule),
+          itemBuilder: (context, schedule) =>
+              _ScheduleItem(schedule: schedule, compact: compact),
         ),
       );
     }
@@ -215,7 +217,7 @@ class _Body extends StatelessWidget {
                 child: Center(child: CircularProgressIndicator()),
               );
             }
-            return _ScheduleItem(schedule: schedules[index]);
+            return _ScheduleItem(schedule: schedules[index], compact: compact);
           },
         ),
       ),
@@ -224,9 +226,10 @@ class _Body extends StatelessWidget {
 }
 
 class _ScheduleItem extends StatelessWidget {
-  const _ScheduleItem({required this.schedule});
+  const _ScheduleItem({required this.schedule, required this.compact});
 
   final MaintenanceSchedule schedule;
+  final bool compact;
 
   /// Mismos colores/cortes que StatusChip.urgency (far/soon/urgent/overdue).
   Color get _urgencyColor {
@@ -246,50 +249,55 @@ class _ScheduleItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final prints = schedule.printsRemaining;
     final days = schedule.daysRemaining;
-    return ClayCard(
-      onTap: () => context.push('/maintenance-schedules/${schedule.id}'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              ClayIconBadge(icon: Icons.build_outlined, color: _urgencyColor),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  '${schedule.assetBrandName} ${schedule.assetModel}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
-                ),
-              ),
-              StatusChip.urgency(schedule.urgency),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Serie: ${schedule.assetSerialNumber}',
-            style: const TextStyle(color: AppColors.inkSecondary),
-          ),
-          Text(
+    void open() => context.push('/maintenance-schedules/${schedule.id}');
+    if (compact) {
+      return CompactRow(
+        accent: _urgencyColor,
+        title: '${schedule.assetBrandName} ${schedule.assetModel}',
+        subtitle: [
+          schedule.clientName,
+          if (prints != null) '$prints impr.',
+          if (days != null) '$days días',
+          if (!schedule.isActive) 'Pausado',
+        ].join(' · '),
+        trailing: StatusChip.urgency(schedule.urgency),
+        onTap: open,
+      );
+    }
+    return RecordCard(
+      onTap: open,
+      icon: Icons.event_repeat_outlined,
+      accent: _urgencyColor,
+      title: '${schedule.assetBrandName} ${schedule.assetModel}',
+      subtitle: 'Serie ${schedule.assetSerialNumber}',
+      status: StatusChip.urgency(schedule.urgency),
+      lines: [
+        (
+          Icons.business_outlined,
+          [
+            schedule.clientName,
+            schedule.cityName,
+            schedule.area,
+          ].whereType<String>().join(' — '),
+        ),
+        if (prints != null || days != null || !schedule.isActive)
+          (
+            Icons.schedule_outlined,
             [
-              schedule.clientName,
-              if (schedule.cityName != null) schedule.cityName!,
-            ].join(' — '),
-            style: const TextStyle(color: AppColors.inkSecondary, fontSize: 12),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            [
-              if (prints != null) '$prints impr.',
+              if (prints != null) 'Faltan $prints impr.',
               if (days != null) '$days días',
               if (!schedule.isActive) 'Pausado',
             ].join(' · '),
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
           ),
-        ],
-      ),
+        if (schedule.lastMaintenanceAt != null)
+          (
+            Icons.history,
+            'Último ${MaintenanceOrder.formatScheduledDate(schedule.lastMaintenanceAt!)}'
+                '${schedule.lastMaintenanceCodes.isEmpty ? '' : ' (${schedule.lastMaintenanceCodes.join(', ')})'}',
+          ),
+      ],
+      metricLabel: 'Último contador',
+      metricValue: counterLabel(schedule.lastKnownCounter),
     );
   }
 }

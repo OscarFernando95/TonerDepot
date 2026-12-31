@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import ViewToggle from '../../components/ViewToggle.vue'
+import { useViewMode } from '../../composables/useViewMode'
+import WorkCard, { type WorkLine } from '../../components/technicians/WorkCard.vue'
+import EmptyState from '../../components/EmptyState.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import { useRouter } from 'vue-router'
@@ -57,10 +61,23 @@ function goToDetail(client: ClientDto) {
 
 onMounted(loadClients)
 useRealtimeUpdates(['Client'], () => loadClients(true))
+
+const viewMode = useViewMode('clients')
+
+
+function clientLines(c: ClientDto): WorkLine[] {
+  const lines: WorkLine[] = [
+    { icon: 'place', text: `${c.locationCount} ${c.locationCount === 1 ? 'sede' : 'sedes'}` },
+    { icon: 'clock', text: `Soporte: ${SupportCoverageLabels[c.supportCoverage as SupportCoverage]}` }
+  ]
+  const contact = [c.contactName, c.contactPhone].filter(Boolean).join(' · ')
+  if (contact) lines.push({ icon: 'person', text: contact })
+  return lines
+}
 </script>
 
 <template>
-  <div>
+  <div :class="{ 'view-list': viewMode === 'list' }">
     <div class="page-header">
       <h1>Clientes</h1>
       <el-button type="primary" @click="createClientDialogRef?.open()">Nuevo cliente</el-button>
@@ -70,56 +87,46 @@ useRealtimeUpdates(['Client'], () => loadClients(true))
       <el-select v-model="filters.cityName" clearable filterable placeholder="Filtrar por ciudad" style="width: 220px">
         <el-option v-for="c in cityOptions" :key="c" :label="c" :value="c" />
       </el-select>
+      <ViewToggle v-model="viewMode" />
     </div>
 
-    <el-table
-      :data="filteredClients"
-      v-loading="loading"
-      stripe
-      @row-click="goToDetail"
-      class="clickable-rows"
-      :empty-text="emptyClientsText"
-    >
-      <el-table-column prop="name" label="Nombre" sortable />
-      <el-table-column prop="isContractClient" label="Tipo" width="110" sortable>
-        <template #default="{ row }">
-          <el-tag :type="row.isContractClient ? 'primary' : 'warning'" size="small" effect="plain">
-            {{ row.isContractClient ? 'Contrato' : 'Externo' }}
-          </el-tag>
+    <div v-loading="loading" class="record-grid">
+      <WorkCard
+        v-for="row in filteredClients"
+        :key="row.id"
+        class="record-card"
+        kind="client"
+        :title="row.name"
+        :subtitle="[row.isContractClient ? 'Contrato' : 'Externo', row.taxId ? `NIT ${row.taxId}` : ''].filter(Boolean).join(' · ')"
+        :status-label="row.isActive ? 'Activo' : 'Inactivo'"
+        :status-type="row.isActive ? 'success' : 'info'"
+        :lines="clientLines(row)"
+        @click="goToDetail(row)"
+      >
+        <template #actions>
+          <el-button class="tap-btn" @click.stop="toggleStatus(row)">{{ row.isActive ? 'Desactivar' : 'Activar' }}</el-button>
+          <el-button class="tap-btn" @click.stop="goToDetail(row)">Ver detalle</el-button>
         </template>
-      </el-table-column>
-      <el-table-column prop="supportCoverage" label="Soporte" width="140" sortable>
-        <template #default="{ row }">
-          <el-tag :type="row.supportCoverage === 'Continuo24x7' ? 'success' : 'info'" size="small" effect="plain">
-            {{ SupportCoverageLabels[row.supportCoverage as SupportCoverage] }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="taxId" label="NIT" width="150" sortable />
-      <el-table-column prop="contactName" label="Contacto" sortable />
-      <el-table-column prop="contactPhone" label="Teléfono" width="140" sortable />
-      <el-table-column prop="locationCount" label="Sedes" width="90" sortable>
-        <template #default="{ row }">{{ row.locationCount }}</template>
-      </el-table-column>
-      <el-table-column prop="isActive" label="Estado" width="120" sortable>
-        <template #default="{ row }">
-          <el-tag :type="row.isActive ? 'success' : 'info'">{{ row.isActive ? 'Activo' : 'Inactivo' }}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="" width="120">
-        <template #default="{ row }">
-          <el-button link @click.stop="toggleStatus(row)">
-            {{ row.isActive ? 'Desactivar' : 'Activar' }}
-          </el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+      </WorkCard>
+      <EmptyState v-if="!loading && filteredClients.length === 0">{{ emptyClientsText }}</EmptyState>
+    </div>
 
     <CreateClientDialog ref="createClientDialogRef" @created="() => loadClients()" />
   </div>
 </template>
 
 <style scoped>
+.record-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  gap: 0.9rem;
+  min-height: 3rem;
+}
+
+.record-card {
+  cursor: pointer;
+}
+
 .page-header {
   display: flex;
   align-items: center;

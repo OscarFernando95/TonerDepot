@@ -9,6 +9,7 @@ import '../../services/api_client.dart';
 import '../../state/auth_state.dart';
 import '../../state/tickets_list_state.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/date_only.dart';
 import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/machine_bits.dart';
 import '../../widgets/work_card_frame.dart';
@@ -17,6 +18,7 @@ import '../../widgets/list_search_field.dart';
 import '../../widgets/status_chip.dart';
 import '../common/placeholder_screen.dart';
 import 'ticket_create_sheet.dart';
+import '../../widgets/view_mode_toggle.dart';
 
 /// Lista de tickets para Cliente/Administrador/Coordinador/Técnico — espejo
 /// de TicketsListView.vue. El FAB de crear aparece para Cliente (reporta
@@ -63,16 +65,7 @@ class _TicketsListBody extends StatelessWidget {
             return const Center(child: CircularProgressIndicator());
           }
           if (state.error != null && state.tickets.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  state.error!,
-                  style: const TextStyle(color: AppColors.signalRed),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            );
+            return PlaceholderScreen.error(state.error!);
           }
           if (state.tickets.isEmpty) {
             return const PlaceholderScreen(
@@ -81,18 +74,30 @@ class _TicketsListBody extends StatelessWidget {
             );
           }
           final shown = state.filtered;
-          return RefreshIndicator(
-            onRefresh: state.load,
-            child: ListView.builder(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-              itemCount: shown.length + 1,
-              itemBuilder: (context, index) {
-                if (index == 0) {
-                  return _TicketFilters(state: state, shownCount: shown.length);
-                }
-                return _TicketListItem(ticket: shown[index - 1]);
-              },
+          return ViewModeBuilder(
+            screen: 'tickets',
+            builder: (context, compact, toggle) => RefreshIndicator(
+              onRefresh: state.load,
+              child: ListView.builder(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                itemCount: shown.length + 1,
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        _TicketFilters(state: state, shownCount: shown.length),
+                        ViewModeButton(compact: compact, onPressed: toggle),
+                      ],
+                    );
+                  }
+                  return _TicketListItem(
+                    ticket: shown[index - 1],
+                    compact: compact,
+                  );
+                },
+              ),
             ),
           );
         },
@@ -171,9 +176,10 @@ class _TicketFilters extends StatelessWidget {
 }
 
 class _TicketListItem extends StatelessWidget {
-  const _TicketListItem({required this.ticket});
+  const _TicketListItem({required this.ticket, required this.compact});
 
   final ServiceTicket ticket;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -189,6 +195,23 @@ class _TicketListItem extends StatelessWidget {
       ticket.cityName,
       ticket.assetArea,
     ].whereType<String>().where((e) => e.isNotEmpty).join(' · ');
+    final created = DateTime.tryParse(ticket.createdAt);
+    if (compact) {
+      return CompactRow(
+        accent: StatusLabels.priorityColor(ticket.priority),
+        title: equipment,
+        subtitle: place,
+        onTap: () => context.push('/tickets/${ticket.id}'),
+        trailing: Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            StatusChip.priority(ticket.priority),
+            StatusChip(value: ticket.status),
+          ],
+        ),
+      );
+    }
     return WorkCardFrame(
       accent: StatusLabels.priorityColor(ticket.priority),
       onTap: () => context.push('/tickets/${ticket.id}'),
@@ -255,8 +278,20 @@ class _TicketListItem extends StatelessWidget {
                 ? 'Técnico: ${ticket.technicianName}'
                 : 'Aún sin técnico asignado',
           ),
+          if (!isClient && created != null)
+            MachineInfoLine(
+              icon: Icons.schedule_outlined,
+              text: 'Creado ${formatDateTimeShort(created.toLocal())}',
+            ),
           const SizedBox(height: 10),
           WorkCallout(ticket.description),
+          if (!isClient && ticket.requiredParts.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            WorkCallout(
+              'Piezas obligatorias:\n${ticket.requiredPartsBullets}',
+              highlight: true,
+            ),
+          ],
         ],
       ),
     );

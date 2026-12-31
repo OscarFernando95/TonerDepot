@@ -8,6 +8,8 @@ import '../../state/zones_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
+import '../../widgets/app_feedback.dart';
+import '../common/placeholder_screen.dart';
 
 /// Gestión de zonas: una zona agrupa municipios y se asigna a los técnicos
 /// (su cobertura se deriva de ellas). Solo Staff.
@@ -33,8 +35,8 @@ class ZonesScreen extends StatelessWidget {
   }
 }
 
-void _snack(BuildContext context, String message) {
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+void _snack(BuildContext context, String? error, String done) {
+  ScaffoldMessenger.of(context).showSnackBar(appResultSnackBar(error, done));
 }
 
 /// Pide un nombre de zona. null = cancelado.
@@ -78,7 +80,7 @@ Future<void> _createZone(BuildContext context) async {
   final name = await _askName(context, title: 'Nueva zona');
   if (name == null || !context.mounted) return;
   final error = await state.create(name);
-  if (context.mounted) _snack(context, error ?? 'Zona creada.');
+  if (context.mounted) _snack(context, error, 'Zona creada.');
 }
 
 Future<void> _renameZone(BuildContext context, Zone zone) async {
@@ -90,7 +92,7 @@ Future<void> _renameZone(BuildContext context, Zone zone) async {
   );
   if (name == null || name == zone.name || !context.mounted) return;
   final error = await state.rename(zone.id, name);
-  if (context.mounted) _snack(context, error ?? 'Zona renombrada.');
+  if (context.mounted) _snack(context, error, 'Zona renombrada.');
 }
 
 Future<void> _deleteZone(BuildContext context, Zone zone) async {
@@ -122,7 +124,7 @@ Future<void> _deleteZone(BuildContext context, Zone zone) async {
   );
   if (confirmed != true || !context.mounted) return;
   final error = await state.delete(zone.id);
-  if (context.mounted) _snack(context, error ?? 'Zona eliminada.');
+  if (context.mounted) _snack(context, error, 'Zona eliminada.');
 }
 
 Future<void> _editCities(BuildContext context, Zone zone) async {
@@ -133,9 +135,13 @@ Future<void> _editCities(BuildContext context, Zone zone) async {
   } catch (e, st) {
     debugPrint('ZonesScreen._editCities loadCities failed: $e\n$st');
     if (context.mounted) {
-      _snack(
-        context,
-        e is ApiException ? e.message : 'No se pudieron cargar los municipios.',
+      ScaffoldMessenger.of(context).showSnackBar(
+        appSnackBar(
+          e is ApiException
+              ? e.message
+              : 'No se pudieron cargar los municipios.',
+          type: AppMessageType.error,
+        ),
       );
     }
     return;
@@ -159,7 +165,7 @@ Future<void> _editCities(BuildContext context, Zone zone) async {
   );
   if (selected == null || !context.mounted) return;
   final error = await state.setCities(zone.id, selected.toList());
-  if (context.mounted) _snack(context, error ?? 'Municipios actualizados.');
+  if (context.mounted) _snack(context, error, 'Municipios actualizados.');
 }
 
 class _ZonesList extends StatelessWidget {
@@ -173,16 +179,7 @@ class _ZonesList extends StatelessWidget {
           return const Center(child: CircularProgressIndicator());
         }
         if (state.error != null && state.zones.isEmpty) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                state.error!,
-                style: const TextStyle(color: AppColors.signalRed),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          );
+          return PlaceholderScreen.error(state.error!);
         }
         return RefreshIndicator(
           onRefresh: state.load,

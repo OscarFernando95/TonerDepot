@@ -9,6 +9,8 @@ import '../../state/technician_linked_assets_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
+import '../../widgets/app_feedback.dart';
+import '../common/placeholder_screen.dart';
 
 /// Detalle de gestión de un técnico — zonas (de las que se deriva su cobertura de municipios) y activos
 /// vinculados (ver TechnicianLinkedAssetsState: gobierna qué ve el técnico
@@ -61,9 +63,9 @@ class TechnicianZonesScreen extends StatelessWidget {
 class _ZonesBody extends StatelessWidget {
   const _ZonesBody();
 
-  void _snack(BuildContext context, String message) {
+  void _showError(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+        .showSnackBar(appSnackBar(message, type: AppMessageType.error));
   }
 
   /// Elige una zona (selección única) entre las `candidates`. null = cancelado.
@@ -176,7 +178,7 @@ class _ZonesBody extends StatelessWidget {
     final error = replacing == null
         ? await state.addZone(zoneId)
         : await state.replaceZone(replacing, zoneId);
-    if (error != null && context.mounted) _snack(context, error);
+    if (error != null && context.mounted) _showError(context, error);
   }
 
   Future<void> _remove(
@@ -205,7 +207,7 @@ class _ZonesBody extends StatelessWidget {
     );
     if (confirmed != true || !context.mounted) return;
     final error = await state.removeZone(zone.zoneId);
-    if (error != null && context.mounted) _snack(context, error);
+    if (error != null && context.mounted) _showError(context, error);
   }
 
   @override
@@ -218,16 +220,7 @@ class _ZonesBody extends StatelessWidget {
         if (state.error != null &&
             state.allZones.isEmpty &&
             state.zones.isEmpty) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                state.error!,
-                style: const TextStyle(color: AppColors.signalRed),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          );
+          return PlaceholderScreen.error(state.error!);
         }
         final canAssign =
             !state.busyWithAction && state.availableZones.isNotEmpty;
@@ -423,7 +416,10 @@ class _LinkedAssetsBody extends StatelessWidget {
                                           sheetContext.mounted) {
                                         ScaffoldMessenger.of(sheetContext)
                                             .showSnackBar(
-                                              SnackBar(content: Text(error)),
+                                              appSnackBar(
+                                                error,
+                                                type: AppMessageType.error,
+                                              ),
                                             );
                                       }
                                     },
@@ -497,7 +493,10 @@ class _LinkedAssetsBody extends StatelessWidget {
                                               ScaffoldMessenger.of(
                                                 sheetContext,
                                               ).showSnackBar(
-                                                SnackBar(content: Text(error)),
+                                                appSnackBar(
+                                                  error,
+                                                  type: AppMessageType.error,
+                                                ),
                                               );
                                             }
                                           },
@@ -527,16 +526,7 @@ class _LinkedAssetsBody extends StatelessWidget {
           return const Center(child: CircularProgressIndicator());
         }
         if (state.error != null && state.linked.isEmpty) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                state.error!,
-                style: const TextStyle(color: AppColors.signalRed),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          );
+          return PlaceholderScreen.error(state.error!);
         }
         return Padding(
           padding: const EdgeInsets.all(16),

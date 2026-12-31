@@ -40,6 +40,10 @@ public class ServiceTicket : BaseEntity
     public DateTime? ResolvedAt { get; set; }
     public DateTime? ClosedAt { get; set; }
 
+    // Última reapertura (de Resuelto a EnProceso): qué faltó, según el personal. El técnico lo ve en el ticket.
+    public string? ReopenReason { get; set; }
+    public DateTime? ReopenedAt { get; set; }
+
     public ICollection<AssignmentHistory> AssignmentHistories { get; set; } = new List<AssignmentHistory>();
     public ICollection<TimeLog> TimeLogs { get; set; } = new List<TimeLog>();
     public ICollection<Evidence> Evidences { get; set; } = new List<Evidence>();

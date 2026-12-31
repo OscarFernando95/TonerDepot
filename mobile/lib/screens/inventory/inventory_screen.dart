@@ -19,6 +19,8 @@ import '../../widgets/clay_surface.dart';
 import '../../widgets/department_city_picker.dart';
 import '../../widgets/grams_mode_switch.dart';
 import '../../widgets/list_filter_dropdown.dart';
+import '../../widgets/app_feedback.dart';
+import '../common/placeholder_screen.dart';
 
 /// Inventario (espejo de InventoryView.vue): existencias, movimientos, catálogo y ubicaciones. Staff; la sede
 /// principal solo la edita el Administrador. Sin precios (decisión de producto).
@@ -34,8 +36,12 @@ class InventoryScreen extends StatelessWidget {
   }
 }
 
-void _snack(BuildContext context, String message) {
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+void _snack(
+  BuildContext context,
+  String message, [
+  AppMessageType type = AppMessageType.success,
+]) {
+  ScaffoldMessenger.of(context).showSnackBar(appSnackBar(message, type: type));
 }
 
 class _InventoryBody extends StatefulWidget {
@@ -121,12 +127,8 @@ class _EmptyText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 8),
-    child: Text(
-      message,
-      textAlign: TextAlign.center,
-      style: const TextStyle(color: AppColors.inkSecondary),
-    ),
+    padding: const EdgeInsets.symmetric(vertical: 24),
+    child: PlaceholderScreen(title: 'Nada por aquí', message: message),
   );
 }
 
@@ -845,7 +847,7 @@ class _MainLocationCardState extends State<_MainLocationCard> {
       setState(() => _dirty = false);
       _snack(context, 'Sede principal actualizada.');
     } else {
-      _snack(context, error);
+      _snack(context, error, AppMessageType.error);
     }
   }
 

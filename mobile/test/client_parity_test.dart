@@ -69,7 +69,11 @@ void main() {
       var calls = 0;
       await fetchAllPages<int>((page, pageSize) async {
         calls++;
-        return PagedResult<int>(items: [page], pageSize: pageSize, hasMore: true);
+        return PagedResult<int>(
+          items: [page],
+          pageSize: pageSize,
+          hasMore: true,
+        );
       }, maxPages: 4);
 
       expect(calls, 4);
@@ -89,12 +93,16 @@ void main() {
 
     test('busca por descripción, sede y serie sin distinguir mayúsculas', () {
       expect(filterTickets(tickets, search: 'ATASCO').map((t) => t.id), ['1']);
-      expect(filterTickets(tickets, search: 'sede sur').map((t) => t.id), ['2']);
+      expect(filterTickets(tickets, search: 'sede sur').map((t) => t.id), [
+        '2',
+      ]);
       expect(filterTickets(tickets, search: 'sn-100').map((t) => t.id), ['1']);
     });
 
     test('filtra por estado y prioridad, y los combina', () {
-      expect(filterTickets(tickets, status: 'EnProceso').map((t) => t.id), ['2']);
+      expect(filterTickets(tickets, status: 'EnProceso').map((t) => t.id), [
+        '2',
+      ]);
       expect(filterTickets(tickets, priority: 'Alta').map((t) => t.id), ['2']);
       expect(
         filterTickets(tickets, status: 'EnProceso', priority: 'Media'),
@@ -110,10 +118,16 @@ void main() {
     ];
 
     test('busca por serie, modelo, marca o sede', () {
-      expect(filterClientOrders(orders, search: 'sn-100').map((o) => o.id), ['1']);
-      expect(filterClientOrders(orders, search: 'sp8300').map((o) => o.id), ['2']);
+      expect(filterClientOrders(orders, search: 'sn-100').map((o) => o.id), [
+        '1',
+      ]);
+      expect(filterClientOrders(orders, search: 'sp8300').map((o) => o.id), [
+        '2',
+      ]);
       expect(filterClientOrders(orders, search: 'ricoh').length, 2);
-      expect(filterClientOrders(orders, search: 'sede sur').map((o) => o.id), ['2']);
+      expect(filterClientOrders(orders, search: 'sede sur').map((o) => o.id), [
+        '2',
+      ]);
     });
 
     test('filtra por estado', () {

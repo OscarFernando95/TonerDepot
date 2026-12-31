@@ -121,11 +121,11 @@ class TicketDetailState extends ChangeNotifier {
     }
   }
 
-  Future<String?> changeStatus(String status) async {
+  Future<String?> changeStatus(String status, {String? reason}) async {
     changingStatus = true;
     notifyListeners();
     try {
-      ticket = await _api.setStatus(ticketId, status);
+      ticket = await _api.setStatus(ticketId, status, reason: reason);
       return null;
     } catch (e) {
       return e is ApiException ? e.message : 'No se pudo cambiar el estado.';

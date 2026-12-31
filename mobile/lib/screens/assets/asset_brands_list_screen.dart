@@ -8,6 +8,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
 import '../common/placeholder_screen.dart';
+import '../../widgets/app_feedback.dart';
 
 /// Espejo de AssetBrandsView.vue — el backend no tiene PUT/DELETE de marca,
 /// solo List + Create; la edición vive un nivel abajo, en los modelos.
@@ -49,7 +50,7 @@ class AssetBrandsListScreen extends StatelessWidget {
       final error = await state.addBrand(name);
       if (error != null && context.mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error)));
+            .showSnackBar(appSnackBar(error, type: AppMessageType.error));
       }
     }
   }
@@ -75,16 +76,7 @@ class AssetBrandsListScreen extends StatelessWidget {
                   return const Center(child: CircularProgressIndicator());
                 }
                 if (state.error != null && state.brands.isEmpty) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        state.error!,
-                        style: const TextStyle(color: AppColors.signalRed),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  );
+                  return PlaceholderScreen.error(state.error!);
                 }
                 if (state.brands.isEmpty) {
                   return const PlaceholderScreen(

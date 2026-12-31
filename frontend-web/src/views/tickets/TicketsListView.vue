@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import ViewToggle from '../../components/ViewToggle.vue'
+import { useViewMode } from '../../composables/useViewMode'
+import EmptyState from '../../components/EmptyState.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -31,21 +34,24 @@ const route = useRoute()
 const auth = useAuthStore()
 const isClient = auth.hasRole(RoleNames.Cliente)
 
-// Tarjetas del cliente: qué equipo, dónde y quién lo atiende.
-const clientTicketTitle = (t: { assetBrandName: string | null; assetModel: string | null }) =>
+// Tarjetas: qué equipo, dónde y quién lo atiende. El personal necesita además ver de qué cliente es y cuándo entró.
+const dateFormatter = new Intl.DateTimeFormat('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+
+const ticketTitle = (t: ServiceTicketDto) =>
   t.assetBrandName ? `${t.assetBrandName} ${t.assetModel ?? ''}`.trim() : 'Reporte de servicio'
 
-function clientTicketLines(t: { clientLocationName: string; cityName: string | null; assetArea: string | null; technicianName: string | null; status: string }): WorkLine[] {
-  const lines: WorkLine[] = [{ icon: 'client', text: [t.clientLocationName, t.cityName].filter(Boolean).join(' — ') }]
+function ticketLines(t: ServiceTicketDto): WorkLine[] {
+  const place = isClient ? [t.clientLocationName, t.cityName] : [t.clientName, t.clientLocationName, t.cityName]
+  const lines: WorkLine[] = [{ icon: 'client', text: place.filter(Boolean).join(' — ') }]
   if (t.assetArea) lines.push({ icon: 'place', text: `Área ${t.assetArea}` })
-  lines.push({ icon: 'person', text: t.technicianName ? `Técnico: ${t.technicianName}` : 'Aún sin técnico asignado' })
+  if (t.attendingTechnicianName) lines.push({ icon: 'person', text: `Atención en curso: ${t.attendingTechnicianName}` })
+  else lines.push({ icon: 'person', text: t.technicianName ? `Técnico: ${t.technicianName}` : 'Aún sin técnico asignado' })
+  if (!isClient) lines.push({ icon: 'clock', text: `Creado ${dateFormatter.format(new Date(t.createdAt))}` })
   return lines
 }
 
-function cardStatusType(status: string): 'primary' | 'success' | 'warning' | 'info' | 'danger' {
-  const t = statusTagType(status) as string
-  return (['success', 'warning', 'info', 'danger'].includes(t) ? t : 'primary') as 'primary' | 'success' | 'warning' | 'info' | 'danger'
-}
+const requiredItems = (t: ServiceTicketDto) =>
+  isClient ? undefined : t.requiredParts?.map((p) => (p.quantity > 1 ? `${p.itemName} (x${p.quantity})` : p.itemName))
 
 const clients = ref<ClientDto[]>([])
 const locations = ref<ClientLocationDto[]>([])
@@ -71,8 +77,6 @@ function assetOptionLabel(a: AssetDto) {
   return a.area ? `${base} · Área: ${a.area}` : base
 }
 
-const assetsAtLocation = computed(() => assets.value)
-
 // El selector de Activo solo aparece cuando el cliente elegido tiene contrato (sus equipos están
 // catalogados como Asset con hoja de vida). Para un cliente externo no tiene sentido — nunca tendrá
 // activos propios que elegir; el técnico puede describir el equipo al cerrar el ticket.
@@ -80,6 +84,7 @@ const selectedClientIsContract = ref(true)
 
 // Listado paginado y filtrado EN EL SERVIDOR (AUDIT.md H-11): antes se traía la primera página (200 filas) y se
 // mostraba como si fuera todo.
+const viewMode = useViewMode('tickets')
 const PAGE_SIZE = 25
 const filters = reactive({ status: '', priority: '', clientId: '', search: '' })
 const {
@@ -137,19 +142,14 @@ async function openCreateDialog() {
   locations.value = []
   selectedClientIsContract.value = true
 
-  if (!isClient && clients.value.length === 0) {
+  if (clients.value.length === 0) {
     const { data } = await clientsApi.listClients()
     clients.value = data
   }
   assets.value = []
 
-  // Set last so the watcher below fires once now that clients/locations are ready to load.
-  form.clientId = isClient ? (auth.user?.clientId ?? '') : ''
-
-  if (isClient && form.clientId) {
-    const { data } = await clientsApi.getClient(form.clientId)
-    selectedClientIsContract.value = data.isContractClient
-  }
+  // Al final, para que el watch de abajo corra cuando los clientes ya están cargados.
+  form.clientId = ''
 
   dialogVisible.value = true
 }
@@ -188,9 +188,7 @@ watch(
 watch(
   () => form.clientId,
   async (clientId) => {
-    if (!isClient) {
-      selectedClientIsContract.value = clients.value.find((c) => c.id === clientId)?.isContractClient ?? true
-    }
+    selectedClientIsContract.value = clients.value.find((c) => c.id === clientId)?.isContractClient ?? true
     form.clientLocationId = ''
     if (!clientId) {
       locations.value = []
@@ -216,7 +214,7 @@ async function handleSave() {
       assetId: form.assetId || null,
       description: form.description,
       priority: form.priority,
-      requiredParts: isClient ? undefined : requiredParts.value.map((p) => ({ itemId: p.itemId, quantity: p.quantity }))
+      requiredParts: requiredParts.value.map((p) => ({ itemId: p.itemId, quantity: p.quantity }))
     })
     ElMessage.success(
       created.technicianName
@@ -235,8 +233,6 @@ async function handleSave() {
 
 const { tagType: statusTagType } = useStatusTag('ticket')
 
-const { tagType: priorityTagType } = useStatusTag('ticketPriority')
-
 function goToDetail(ticket: ServiceTicketDto) {
   router.push({ name: 'ticket-detail', params: { id: ticket.id } })
 }
@@ -246,7 +242,7 @@ useRealtimeUpdates(['Ticket', 'Visit'], () => loadTickets())
 </script>
 
 <template>
-  <div>
+  <div :class="{ 'view-list': viewMode === 'list' }">
     <div class="page-header">
       <h1>Tickets de soporte</h1>
       <el-button type="primary" @click="openCreateDialog">{{ isClient ? 'Reportar' : 'Nuevo ticket' }}</el-button>
@@ -265,66 +261,32 @@ useRealtimeUpdates(['Ticket', 'Visit'], () => loadTickets())
       </el-select>
       <el-button v-if="hasFilters" link @click="clearFilters">Limpiar filtros</el-button>
       <span class="results-count">{{ total }} {{ total === 1 ? 'resultado' : 'resultados' }}</span>
+      <ViewToggle v-model="viewMode" />
     </div>
 
-    <!-- Sin columnas ordenables: con paginación del servidor un orden por columna solo reordenaría la página visible.
-         El servidor entrega siempre lo más reciente primero. -->
-    <!-- Cliente: tarjetas por ticket. El personal sigue con la tabla (más columnas y filtros). -->
-    <div v-if="isClient" v-loading="loading" class="work-grid">
+    <!-- Una tarjeta por ticket, para todos los roles. El servidor entrega siempre lo más reciente primero. -->
+    <div v-loading="loading" class="work-grid">
       <WorkCard
         v-for="row in tickets"
         :key="row.id"
+        class="ticket-card"
         kind="ticket"
-        :title="clientTicketTitle(row)"
+        :title="ticketTitle(row)"
         :subtitle="row.assetSerialNumber ? `Serie ${row.assetSerialNumber}` : undefined"
-        :status-label="ServiceTicketStatusLabels[row.status] ?? row.status"
-        :status-type="cardStatusType(row.status)"
+        :status-label="row.attendingTechnicianName ? 'En atención' : (ServiceTicketStatusLabels[row.status] ?? row.status)"
+        :status-type="row.attendingTechnicianName ? 'warning' : statusTagType(row.status)"
         :priority="row.priority"
-        :lines="clientTicketLines(row)"
+        :lines="ticketLines(row)"
         :description="row.description"
+        :required-items="requiredItems(row)"
+        @click="goToDetail(row)"
       >
         <template #actions>
-          <el-button class="tap-btn" @click="goToDetail(row)">Ver detalle</el-button>
+          <el-button class="tap-btn" @click.stop="goToDetail(row)">Ver detalle</el-button>
         </template>
       </WorkCard>
-      <p v-if="!loading && tickets.length === 0" class="ticket-empty">{{ emptyText }}</p>
+      <EmptyState v-if="!loading && tickets.length === 0">{{ emptyText }}</EmptyState>
     </div>
-
-    <el-table
-      v-else
-      :data="tickets"
-      v-loading="loading"
-      stripe
-      @row-click="goToDetail"
-      class="clickable-rows"
-      :empty-text="emptyText"
-    >
-      <el-table-column label="Cliente / Sede">
-        <template #default="{ row }">{{ row.clientName }} — {{ row.clientLocationName }}</template>
-      </el-table-column>
-      <el-table-column prop="cityName" label="Ciudad" width="140">
-        <template #default="{ row }">{{ row.cityName ?? '—' }}</template>
-      </el-table-column>
-      <el-table-column prop="description" label="Descripción" show-overflow-tooltip />
-      <el-table-column prop="priority" label="Prioridad" width="110">
-        <template #default="{ row }">
-          <el-tag :type="priorityTagType(row.priority)" size="small">{{ row.priority }}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="status" label="Estado" min-width="180">
-        <template #default="{ row }">
-          <el-tag v-if="row.attendingTechnicianName" type="warning" size="small" class="attending-tag">
-            Atención en curso | {{ row.attendingTechnicianName }}
-          </el-tag>
-          <el-tag v-else :type="statusTagType(row.status)" size="small">
-            {{ ServiceTicketStatusLabels[row.status] ?? row.status }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="technicianName" label="Técnico" width="150">
-        <template #default="{ row }">{{ row.technicianName ?? '—' }}</template>
-      </el-table-column>
-    </el-table>
 
     <el-pagination
       v-if="total > PAGE_SIZE"
@@ -338,7 +300,7 @@ useRealtimeUpdates(['Ticket', 'Visit'], () => loadTickets())
 
     <el-dialog v-model="dialogVisible" title="Nuevo ticket" width="600px">
       <el-form :model="form" label-position="top">
-        <el-form-item v-if="!isClient" label="Cliente">
+        <el-form-item label="Cliente">
           <div class="client-select-row">
             <el-select v-model="form.clientId" style="flex: 1" filterable placeholder="Selecciona un cliente">
               <el-option v-for="c in clients" :key="c.id" :label="c.name" :value="c.id" />
@@ -352,7 +314,7 @@ useRealtimeUpdates(['Ticket', 'Visit'], () => loadTickets())
             style="width: 100%"
             filterable
             placeholder="Selecciona una sede"
-            :disabled="!isClient && !form.clientId"
+            :disabled="!form.clientId"
           >
             <el-option v-for="l in locations" :key="l.id" :label="l.name" :value="l.id" />
           </el-select>
@@ -367,7 +329,7 @@ useRealtimeUpdates(['Ticket', 'Visit'], () => loadTickets())
             :disabled="!form.clientLocationId"
           >
             <el-option
-              v-for="a in assetsAtLocation"
+              v-for="a in assets"
               :key="a.id"
               :label="assetOptionLabel(a)"
               :value="a.id"
@@ -387,7 +349,7 @@ useRealtimeUpdates(['Ticket', 'Visit'], () => loadTickets())
             <el-option v-for="p in priorityOptions" :key="p" :label="p" :value="p" />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="!isClient" label="Piezas obligatorias a cambiar (opcional)">
+        <el-form-item label="Piezas obligatorias a cambiar (opcional)">
           <RequiredPartsEditor v-model="requiredParts" :asset-id="form.assetId || null" :client-location-id="form.clientLocationId || null" />
         </el-form-item>
       </el-form>
@@ -405,9 +367,13 @@ useRealtimeUpdates(['Ticket', 'Visit'], () => loadTickets())
 <style scoped>
 .work-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
   gap: 0.9rem;
   min-height: 3rem;
+}
+
+.ticket-card {
+  cursor: pointer;
 }
 
 .ticket-empty {
@@ -422,6 +388,10 @@ useRealtimeUpdates(['Ticket', 'Visit'], () => loadTickets())
   white-space: normal;
   line-height: 1.4;
   padding-block: 0.15rem;
+}
+
+.clickable-rows :deep(tbody tr) {
+  cursor: pointer;
 }
 
 .page-header {
@@ -448,10 +418,6 @@ useRealtimeUpdates(['Ticket', 'Visit'], () => loadTickets())
 .pager {
   margin-top: 1rem;
   justify-content: flex-end;
-}
-
-.clickable-rows :deep(tbody tr) {
-  cursor: pointer;
 }
 
 .client-select-row {

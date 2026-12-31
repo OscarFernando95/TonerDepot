@@ -13,6 +13,7 @@ import '../state/part_requests_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/blinking_dot.dart';
 import '../widgets/glass_panel.dart';
+import '../widgets/app_feedback.dart';
 
 /// Reemplaza a MainShell: ya no arma un IndexedStack fijo de 3 destinos —
 /// `child` es lo que resuelve go_router (ver router/app_router.dart) para la
@@ -109,12 +110,11 @@ class _AppShellState extends State<AppShell> {
       final ok = await service.enable(offer.cedula, offer.password);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            ok
-                ? 'Listo: la próxima vez puedes ingresar con ${label == 'Face ID' ? 'Face ID' : 'tu huella'}.'
-                : 'No se activó el ingreso biométrico.',
-          ),
+        appSnackBar(
+          ok
+              ? 'Listo: la próxima vez puedes ingresar con ${label == 'Face ID' ? 'Face ID' : 'tu huella'}.'
+              : 'No se activó el ingreso biométrico.',
+          type: ok ? AppMessageType.success : AppMessageType.error,
         ),
       );
       await _loadBiometricState();
@@ -136,10 +136,8 @@ class _AppShellState extends State<AppShell> {
     }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          _bioEnabled ? 'Ingreso biométrico desactivado.' : 'Te lo ofreceremos la próxima vez que ingreses con tu contraseña.',
-        ),
+      appSnackBar(
+        _bioEnabled ? 'Ingreso biométrico desactivado.' : 'Te lo ofreceremos la próxima vez que ingreses con tu contraseña.',
       ),
     );
     await _loadBiometricState();

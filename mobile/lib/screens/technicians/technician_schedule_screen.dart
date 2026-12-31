@@ -7,6 +7,8 @@ import '../../state/technician_schedule_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
+import '../../widgets/app_feedback.dart';
+import '../common/placeholder_screen.dart';
 
 // Lunes primero; el backend usa 0 = domingo.
 const _days = [
@@ -87,7 +89,7 @@ class _Body extends StatelessWidget {
     final error = await action();
     if (!context.mounted) return;
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(error ?? successMessage)));
+        .showSnackBar(appResultSnackBar(error, successMessage));
   }
 
   @override
@@ -97,16 +99,7 @@ class _Body extends StatelessWidget {
       return const Center(child: CircularProgressIndicator());
     }
     if (state.error != null && state.timeZoneId.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            state.error!,
-            style: const TextStyle(color: AppColors.signalRed),
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
+      return PlaceholderScreen.error(state.error!);
     }
 
     return ListView(

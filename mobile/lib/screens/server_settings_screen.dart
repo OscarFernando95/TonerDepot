@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/api_client.dart';
 import '../theme/app_theme.dart';
 import '../widgets/clay_surface.dart';
+import '../widgets/app_feedback.dart';
 
 /// Pantalla accesible desde el login para apuntar la app a otra URL de API
 /// sin recompilar — necesario porque la URL correcta depende de dónde corre
@@ -44,16 +45,18 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
         uri.host.isNotEmpty;
     if (!isValid) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('URL inválida. Debe empezar con http:// o https://'),
+        appSnackBar(
+          'URL inválida. Debe empezar con http:// o https://',
+          type: AppMessageType.error,
         ),
       );
       return;
     }
     await ApiClient.instance.setBaseUrl(url);
     if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('URL guardada.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        appSnackBar('URL guardada.', type: AppMessageType.success),
+      );
       Navigator.of(context).pop();
     }
   }

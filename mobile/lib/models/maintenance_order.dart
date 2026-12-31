@@ -92,6 +92,12 @@ class MaintenanceOrder {
           (_) => '.',
         );
 
+  /// La descripción automática llega como varias frases pegadas (una por regla): cada una va en su renglón.
+  String? get descriptionLines => description?.replaceAll(
+    RegExp(r'(?<=\.)\s+(?=(Mantenimiento|Cambio de|Motivo:))'),
+    '\n',
+  );
+
   bool get canManage => status == 'Pendiente' || status == 'Asignada';
 
   /// Todavía por hacer o en curso (ni completada ni cancelada).

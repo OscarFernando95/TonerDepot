@@ -8,6 +8,7 @@ import 'base_kit_add_form.dart';
 import 'clay_icon_badge.dart';
 import 'clay_surface.dart';
 import 'kit_quantity_input.dart';
+import 'app_feedback.dart';
 
 /// Tarjeta "Kit base de consumibles de la marca" (AssetBrandDetailView.vue): lista editable + agregar + guardar.
 /// Requiere un [BaseKitState] en el árbol.
@@ -18,7 +19,7 @@ class BaseKitBrandCard extends StatelessWidget {
     final error = await state.save();
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error ?? 'Kit base de la marca guardado.')),
+        appResultSnackBar(error, 'Kit base de la marca guardado.'),
       );
     }
   }

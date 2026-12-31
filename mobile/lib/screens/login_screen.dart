@@ -8,6 +8,7 @@ import '../theme/app_theme.dart';
 import '../widgets/clay_surface.dart';
 import '../widgets/glass_panel.dart';
 import 'server_settings_screen.dart';
+import '../widgets/app_feedback.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -40,7 +41,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (notice == null) return;
       auth.loginNotice = null;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(notice)));
+          .showSnackBar(appSnackBar(notice, type: AppMessageType.warning));
     });
   }
 
@@ -70,8 +71,9 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _submitting = false);
     // Si falló por la contraseña vencida, auth.lastError lo explica; si solo se canceló, no hay nada que decir.
     if (!ok && auth.lastError != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(auth.lastError!)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(appSnackBar(auth.lastError!, type: AppMessageType.error));
       if (auth.lastError!.startsWith('Tu contraseña cambió')) {
         setState(() => _biometricReady = false);
       }
@@ -103,7 +105,10 @@ class _LoginScreenState extends State<LoginScreen> {
       if (mounted) setState(() => _cedulaHistory = updated);
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(auth.lastError ?? 'No se pudo iniciar sesión.')),
+        appSnackBar(
+          auth.lastError ?? 'No se pudo iniciar sesión.',
+          type: AppMessageType.error,
+        ),
       );
     }
   }

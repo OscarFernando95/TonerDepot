@@ -37,6 +37,10 @@ public class ServiceTicketDto
     public string? AttendingTechnicianName { get; set; }
     public DateTime? ResolvedAt { get; set; }
     public DateTime? ClosedAt { get; set; }
+    public string? ReopenReason { get; set; }
+    // El equipo del ticket lleva contador (impresora): en una visita reabierta se exige su lectura.
+    public bool AssetHasCounter { get; set; }
+    public DateTime? ReopenedAt { get; set; }
 
     // Solo se llenan en el detalle (GetByIdAsync) y solo para staff/técnico: resumen del trabajo del
     // técnico al cerrar (TimeLog.Notes) y suma de minutos de sus visitas cerradas.
@@ -46,4 +50,18 @@ public class ServiceTicketDto
 
     // Piezas obligatorias que definió el personal: el técnico no puede resolver el ticket sin registrarlas.
     public List<TicketRequiredPartDto> RequiredParts { get; set; } = new();
+
+    // Lo que salió del inventario en las visitas de este ticket. Solo en el detalle y solo para staff.
+    public List<TicketConsumedPartDto> ConsumedParts { get; set; } = new();
+}
+
+public class TicketConsumedPartDto
+{
+    public string ItemName { get; set; } = string.Empty;
+    public int Quantity { get; set; }
+    public string? Unit { get; set; }
+    public string SourceName { get; set; } = string.Empty;
+    public string? RegisteredByName { get; set; }
+    public bool? DeliveredToUser { get; set; }
+    public DateTime OccurredAt { get; set; }
 }

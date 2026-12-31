@@ -15,6 +15,7 @@ import '../../widgets/list_search_field.dart';
 import '../../widgets/maintenance_order_thread.dart';
 import '../../widgets/status_chip.dart';
 import '../common/placeholder_screen.dart';
+import '../../widgets/view_mode_toggle.dart';
 
 /// Portal Cliente — mantenimientos programados de sus equipos, solo lectura. `MyMaintenanceState` se instancia local
 /// a esta pantalla (igual que MyAssetsState): solo la usa esta ruta.
@@ -41,16 +42,7 @@ class _MyMaintenanceBody extends StatelessWidget {
           return const Center(child: CircularProgressIndicator());
         }
         if (state.error != null && state.orders.isEmpty) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                state.error!,
-                style: const TextStyle(color: AppColors.signalRed),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          );
+          return PlaceholderScreen.error(state.error!);
         }
         if (state.orders.isEmpty) {
           // ListView para que el pull-to-refresh también funcione sin datos.
@@ -73,35 +65,54 @@ class _MyMaintenanceBody extends StatelessWidget {
         final upcoming = state.upcoming;
         final finished = state.finished;
         final shownCount = upcoming.length + finished.length;
-        return RefreshIndicator(
-          onRefresh: state.load,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            children: [
-              _MaintenanceFilters(state: state, shownCount: shownCount),
-              if (shownCount == 0)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Center(
-                    child: Text(
-                      'Ningún mantenimiento coincide con los filtros.',
+        return ViewModeBuilder(
+          screen: 'my-maintenance',
+          builder: (context, compact, toggle) => RefreshIndicator(
+            onRefresh: state.load,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              children: [
+                _MaintenanceFilters(state: state, shownCount: shownCount),
+                ViewModeBar(compact: compact, onPressed: toggle),
+                if (shownCount == 0)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Center(
+                      child: Text(
+                        'Ningún mantenimiento coincide con los filtros.',
+                      ),
                     ),
                   ),
-                ),
-              if (upcoming.isNotEmpty) ...[
-                const _SectionTitle('Programados'),
-                for (final order in upcoming) _MaintenanceCard(order: order),
-                const SizedBox(height: 8),
+                if (upcoming.isNotEmpty) ...[
+                  const _SectionTitle('Programados'),
+                  for (final order in upcoming) _entry(order, compact),
+                  const SizedBox(height: 8),
+                ],
+                if (finished.isNotEmpty) ...[
+                  const _SectionTitle('Finalizados'),
+                  for (final order in finished) _entry(order, compact),
+                ],
               ],
-              if (finished.isNotEmpty) ...[
-                const _SectionTitle('Finalizados'),
-                for (final order in finished) _MaintenanceCard(order: order),
-              ],
-            ],
+            ),
           ),
         );
       },
+    );
+  }
+
+  Widget _entry(MaintenanceOrder order, bool compact) {
+    final card = _MaintenanceCard(order: order);
+    if (!compact) return card;
+    return ExpandableCompactRow(
+      key: ValueKey(order.id),
+      accent: StatusLabels.colorFor(order.status),
+      title: '${order.assetBrandName} ${order.assetModel}',
+      subtitle:
+          'Objetivo ${MaintenanceOrder.formatScheduledDate(order.scheduledDate)}'
+          ' · Serie ${order.assetSerialNumber}',
+      trailing: StatusChip.clientOrder(order.status),
+      card: card,
     );
   }
 }

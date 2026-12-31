@@ -176,7 +176,7 @@ public class ServiceTicketService : IServiceTicketService
         {
             foreach (var item in result.Items)
             {
-                item.AssetUnderContract = false;
+                HideInternalData(item);
             }
         }
         else
@@ -185,6 +185,13 @@ public class ServiceTicketService : IServiceTicketService
         }
 
         return result;
+    }
+
+    private static void HideInternalData(ServiceTicketDto ticket)
+    {
+        ticket.AssetUnderContract = false;
+        ticket.ReopenReason = null;
+        ticket.ReopenedAt = null;
     }
 
     // Atención en curso = visita abierta (check-in sin check-out) sobre el ticket.
@@ -271,10 +278,10 @@ public class ServiceTicketService : IServiceTicketService
             throw new ForbiddenException("No tienes acceso a la sede de este ticket.");
         }
 
-        // El cliente no ve nada de contratos: ni si el equipo está bajo uno.
+        // El cliente no ve nada de contratos ni las indicaciones internas de una reapertura.
         if (requestingUser.IsClient)
         {
-            ticket.AssetUnderContract = false;
+            HideInternalData(ticket);
         }
 
         // Notas internas del técnico: solo para staff y el técnico asignado, nunca para el cliente. Se
@@ -298,8 +305,31 @@ public class ServiceTicketService : IServiceTicketService
             }
         }
 
+        if (requestingUser.IsStaff)
+        {
+            ticket.ConsumedParts = await ConsumedPartsAsync(id, cancellationToken);
+        }
+
         return ticket;
     }
+
+    private Task<List<TicketConsumedPartDto>> ConsumedPartsAsync(Guid ticketId, CancellationToken cancellationToken) =>
+        _db.InventoryMovements
+            .Where(m => m.ServiceTicketId == ticketId && m.Type == InventoryMovementType.Consumo)
+            .OrderBy(m => m.OccurredAt)
+            .ThenBy(m => m.InventoryItem.Name)
+            .Select(m => new TicketConsumedPartDto
+            {
+                ItemName = m.InventoryItem.Name,
+                // El consumo resta del inventario (Delta negativo); aquí se muestra cuánto se usó.
+                Quantity = -m.Delta,
+                Unit = m.InventoryItem.Unit,
+                SourceName = m.InventoryLocation.Zone != null ? m.InventoryLocation.Zone.Name : m.InventoryLocation.Name ?? "Bodega principal",
+                RegisteredByName = _db.Users.Where(u => u.Id == m.CreatedByUserId).Select(u => u.FullName).FirstOrDefault(),
+                DeliveredToUser = m.DeliveredToUser,
+                OccurredAt = m.OccurredAt
+            })
+            .ToListAsync(cancellationToken);
 
     public async Task<ServiceTicketDto> AssignAsync(Guid id, AssignTicketRequest request, Guid assignedByUserId, CancellationToken cancellationToken = default)
     {
@@ -366,9 +396,23 @@ public class ServiceTicketService : IServiceTicketService
         return await ToDtoAsync(id, cancellationToken);
     }
 
-    public async Task<ServiceTicketDto> SetStatusAsync(Guid id, string status, CancellationToken cancellationToken = default)
+    public async Task<ServiceTicketDto> SetStatusAsync(Guid id, string status, CancellationToken cancellationToken = default, string? reason = null)
     {
-        await PrepareStatusChangeAsync(id, status, cancellationToken);
+        var current = await _db.ServiceTickets.FirstOrDefaultAsync(t => t.Id == id, cancellationToken)
+            ?? throw new NotFoundException(nameof(ServiceTicket), id);
+        var reopening = current.Status == ServiceTicketStatus.Resuelto && status == nameof(ServiceTicketStatus.EnProceso);
+        if (reopening && string.IsNullOrWhiteSpace(reason))
+        {
+            throw new FluentValidation.ValidationException(new[] { new FluentValidation.Results.ValidationFailure("Reason",
+                "Escribe el motivo de la reapertura para que el técnico sepa qué faltó.") });
+        }
+
+        var ticket = await PrepareStatusChangeAsync(id, status, cancellationToken);
+        if (reopening)
+        {
+            ticket.ReopenReason = reason!.Trim();
+            ticket.ReopenedAt = DateTime.UtcNow;
+        }
         await _db.SaveChangesAsync(cancellationToken);
 
         return await ToDtoAsync(id, cancellationToken);
@@ -539,6 +583,9 @@ public class ServiceTicketService : IServiceTicketService
             TechnicianName = t.Technician != null ? t.Technician.User.FullName : null,
             ResolvedAt = t.ResolvedAt,
             ClosedAt = t.ClosedAt,
+            ReopenReason = t.ReopenReason,
+            ReopenedAt = t.ReopenedAt,
+            AssetHasCounter = t.Asset != null && t.Asset.Type == AssetType.Impresora,
             CreatedAt = t.CreatedAt,
             RequiredParts = t.RequiredParts
                 .OrderBy(rp => rp.InventoryItem.Name)

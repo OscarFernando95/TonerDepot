@@ -5,9 +5,10 @@ import '../../models/client.dart';
 import '../../services/api_client.dart';
 import '../../services/client_api.dart';
 import '../../services/contract_api.dart';
-import '../../theme/app_theme.dart';
 import '../../utils/date_only.dart';
 import '../../widgets/clay_date_field.dart';
+import '../../widgets/app_feedback.dart';
+import '../common/placeholder_screen.dart';
 
 /// Espejo de ContractsListView.vue (diálogo "Nuevo contrato") — el botón `+`
 /// junto al selector de cliente abre CreateClientDialog ahí; acá reusa el
@@ -113,10 +114,9 @@ class _ContractCreateScreenState extends State<ContractCreateScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              e is ApiException ? e.message : 'No se pudo crear el contrato.',
-            ),
+          appSnackBar(
+            e is ApiException ? e.message : 'No se pudo crear el contrato.',
+            type: AppMessageType.error,
           ),
         );
       }
@@ -132,12 +132,7 @@ class _ContractCreateScreenState extends State<ContractCreateScreen> {
       body: _loadingClients
           ? const Center(child: CircularProgressIndicator())
           : _loadError != null
-          ? Center(
-              child: Text(
-                _loadError!,
-                style: const TextStyle(color: AppColors.signalRed),
-              ),
-            )
+          ? PlaceholderScreen.error(_loadError!)
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [

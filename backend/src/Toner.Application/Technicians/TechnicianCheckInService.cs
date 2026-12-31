@@ -217,6 +217,8 @@ public class TechnicianCheckInService : ITechnicianCheckInService
             throw new ConflictException("Ya tienes una visita en curso. Haz check-out antes de iniciar otra.");
         }
 
+        // Un ticket reabierto ya tiene las fotos de la primera visita: esta no pide la de "antes".
+        var isRevisit = false;
         if (request.ServiceTicketId.HasValue)
         {
             var ticket = await _db.ServiceTickets.FirstOrDefaultAsync(t => t.Id == request.ServiceTicketId, cancellationToken)
@@ -233,6 +235,7 @@ public class TechnicianCheckInService : ITechnicianCheckInService
             }
 
             ticket.Status = ServiceTicketStatus.EnProceso;
+            isRevisit = ticket.ReopenedAt.HasValue;
         }
         else if (request.MaintenanceOrderId.HasValue)
         {
@@ -285,7 +288,7 @@ public class TechnicianCheckInService : ITechnicianCheckInService
         // Foto "antes" y ubicación. Se validan ANTES de mutar nada (misma regla que el resto del servicio).
         var isVisit = request.ServiceTicketId.HasValue || request.MaintenanceOrderId.HasValue;
         Evidence? beforePhoto = null;
-        if (isVisit && (request.BeforeEvidenceId.HasValue || _evidence.RequirePhotos))
+        if (isVisit && (request.BeforeEvidenceId.HasValue || (_evidence.RequirePhotos && !isRevisit)))
         {
             beforePhoto = await RequireEvidenceAsync(
                 request.BeforeEvidenceId, EvidenceKind.Antes, request.ServiceTicketId, request.MaintenanceOrderId,
@@ -442,6 +445,16 @@ public class TechnicianCheckInService : ITechnicianCheckInService
             }
         }
 
+        // Visita de un ticket reabierto: no repite fotos ni firma; la prueba es el contador y su foto. Los equipos sin
+        // contador (cómputo) y los no catalogados no tienen lectura que pedir.
+        var isRevisit = openTicket?.ReopenedAt != null;
+        var revisitNeedsCounter = isRevisit && request.Resolved && ticketAssetId.HasValue
+            && await _db.Assets.AnyAsync(a => a.Id == ticketAssetId.Value && a.Type == AssetType.Impresora, cancellationToken);
+        if (revisitNeedsCounter && !request.InitialCounterValue.HasValue)
+        {
+            throw InvalidInput(nameof(CheckOutRequest.InitialCounterValue), "Debes ingresar el contador para cerrar un ticket reabierto.");
+        }
+
         // Piezas obligatorias que el personal fijó en el ticket: no se puede resolver sin registrarlas. Una pausa no las exige.
         if (request.Resolved && openTicket is not null)
         {
@@ -483,7 +496,7 @@ public class TechnicianCheckInService : ITechnicianCheckInService
         // Foto "después": obligatoria al resolver un ticket u orden. Se valida antes de mutar nada.
         var isVisitCheckout = openLog.ServiceTicketId.HasValue || openLog.MaintenanceOrderId.HasValue;
         Evidence? afterPhoto = null;
-        if (isVisitCheckout && ((request.Resolved && _evidence.RequirePhotos) || request.AfterEvidenceId.HasValue))
+        if (isVisitCheckout && ((request.Resolved && _evidence.RequirePhotos && !isRevisit) || request.AfterEvidenceId.HasValue))
         {
             afterPhoto = await RequireEvidenceAsync(
                 request.AfterEvidenceId, EvidenceKind.Despues, openLog.ServiceTicketId, openLog.MaintenanceOrderId,
@@ -494,7 +507,7 @@ public class TechnicianCheckInService : ITechnicianCheckInService
         // igual se ata. En una instalación la evidencia cuelga del activo. Se valida antes de mutar nada.
         Evidence? signature = null;
         var signatureAssetId = isVisitCheckout ? null : openLog.AssetId;
-        if ((isVisitCheckout || openLog.AssetId.HasValue) && ((request.Resolved && _evidence.RequireSignature) || request.SignatureEvidenceId.HasValue))
+        if ((isVisitCheckout || openLog.AssetId.HasValue) && ((request.Resolved && _evidence.RequireSignature && !isRevisit) || request.SignatureEvidenceId.HasValue))
         {
             signature = await RequireEvidenceAsync(
                 request.SignatureEvidenceId, EvidenceKind.Firma, openLog.ServiceTicketId, openLog.MaintenanceOrderId,
@@ -508,7 +521,7 @@ public class TechnicianCheckInService : ITechnicianCheckInService
         // En un ticket de cliente sin contrato —con o sin activo catalogado— es opcional: si llega, se ata igual.
         // La instalación también la exige: su foto del contador cuelga del activo, como la firma.
         var counterPhotoRequired = request.InitialCounterValue.HasValue
-            && (isInstallationCheckout || isOrderCheckout || (ticketAssetId.HasValue && await IsUnderActiveContractAsync(ticketAssetId.Value, cancellationToken)));
+            && (isInstallationCheckout || isOrderCheckout || revisitNeedsCounter || (ticketAssetId.HasValue && await IsUnderActiveContractAsync(ticketAssetId.Value, cancellationToken)));
         Evidence? counterPhoto = null;
         if ((isVisitCheckout || openLog.AssetId.HasValue) && ((counterPhotoRequired && _evidence.RequirePhotos) || request.CounterEvidenceId.HasValue))
         {

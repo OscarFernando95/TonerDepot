@@ -3,24 +3,39 @@ import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/clay_surface.dart';
 
-/// Contenido genérico para una ruta ya registrada (aparece en el Drawer,
-/// tiene guard de rol) pero sin pantalla real todavía — evita que un rol
-/// nuevo (Cliente, Coordinador, Administrador, Ventas) vea la app rota
-/// mientras se van portando sus funciones en las fases siguientes. Usa el
-/// mismo lenguaje clay que el resto de la app (insignia + tarjeta) en vez de
-/// un texto suelto sobre fondo vacío, para que no se sienta como un error.
+/// Estado vacío o de error de una pantalla: icono en insignia + título + explicación, en vez de un texto suelto.
+/// Sin [message] es el aviso de "todavía no disponible en la app".
 class PlaceholderScreen extends StatelessWidget {
   const PlaceholderScreen({
     super.key,
     required this.title,
-    this.message = 'Esta función todavía no está disponible en la app móvil.',
-  });
+    this.message = _unavailable,
+    this.icon,
+  }) : isError = false;
+
+  /// No se pudo cargar: se muestra el motivo que dio el servidor.
+  const PlaceholderScreen.error(this.message, {super.key})
+    : title = 'No se pudo cargar',
+      icon = Icons.cloud_off_outlined,
+      isError = true;
+
+  static const _unavailable =
+      'Esta función todavía no está disponible en la app móvil.';
 
   final String title;
   final String message;
+  final IconData? icon;
+  final bool isError;
 
   @override
   Widget build(BuildContext context) {
+    final pending = message == _unavailable;
+    final color = isError
+        ? AppColors.signalRed
+        : (pending ? AppColors.signalAmber : AppColors.signalBlue);
+    final wash = isError
+        ? AppColors.signalRedWash
+        : (pending ? AppColors.signalAmberWash : AppColors.signalBlueWash);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -37,12 +52,15 @@ class PlaceholderScreen extends StatelessWidget {
                   height: 64,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: AppColors.signalAmberWash,
+                    color: wash,
                   ),
-                  child: const Icon(
-                    Icons.hourglass_top_outlined,
+                  child: Icon(
+                    icon ??
+                        (pending
+                            ? Icons.hourglass_top_outlined
+                            : Icons.inbox_outlined),
                     size: 30,
-                    color: AppColors.signalAmber,
+                    color: color,
                   ),
                 ),
                 const SizedBox(height: 20),

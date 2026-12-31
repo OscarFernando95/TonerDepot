@@ -32,8 +32,8 @@ export function assignTicket(id: string, request: AssignTicketRequest) {
   return http.post<ServiceTicketDto>(`/tickets/${id}/assign`, request)
 }
 
-export function setTicketStatus(id: string, status: string) {
-  return http.patch<ServiceTicketDto>(`/tickets/${id}/status`, { status })
+export function setTicketStatus(id: string, status: string, reason?: string) {
+  return http.patch<ServiceTicketDto>(`/tickets/${id}/status`, { status, reason })
 }
 
 export function getTicketAssignmentHistory(id: string) {

@@ -4,6 +4,7 @@ import '../models/inventory.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_only.dart';
 import 'clay_surface.dart';
+import 'app_feedback.dart';
 
 /// Pedido abierto de un técnico, con la acción para cerrarlo.
 class PartRequestCard extends StatefulWidget {
@@ -31,7 +32,7 @@ class _PartRequestCardState extends State<PartRequestCard> {
     setState(() => _attending = true);
     final error = await widget.onAttend();
     if (error != null) {
-      messenger.showSnackBar(SnackBar(content: Text(error)));
+      messenger.showSnackBar(appSnackBar(error, type: AppMessageType.error));
     }
     if (mounted) setState(() => _attending = false);
   }

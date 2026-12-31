@@ -7,6 +7,8 @@ import '../models/base_kit.dart';
 import '../services/api_client.dart';
 import '../theme/app_theme.dart';
 import 'kit_quantity_input.dart';
+import 'app_feedback.dart';
+import '../screens/common/placeholder_screen.dart';
 
 /// Campo de unidad/grupo con sugerencias (los grupos ya usados en el kit) — equivalente al `el-autocomplete` de la
 /// web. Las sugerencias aparecen como chips mientras el campo tiene el foco.
@@ -213,16 +215,7 @@ class _BaseKitItemPickerSheetState extends State<BaseKitItemPickerSheet> {
               child: _loading && _results.isEmpty
                   ? const Center(child: CircularProgressIndicator())
                   : _error != null
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          _error!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: AppColors.signalRed),
-                        ),
-                      ),
-                    )
+                  ? PlaceholderScreen.error(_error!)
                   : _results.isEmpty
                   ? const Center(
                       child: Text(
@@ -305,7 +298,7 @@ class _BaseKitAddFormState extends State<BaseKitAddForm> {
     final error = widget.onAdd(item, _groupController.text, _quantity);
     if (error != null) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
+          .showSnackBar(appSnackBar(error, type: AppMessageType.error));
       return;
     }
     setState(() {

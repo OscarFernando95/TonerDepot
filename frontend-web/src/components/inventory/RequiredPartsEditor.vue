@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmptyState from '../../components/EmptyState.vue'
 import { reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as inventoryApi from '../../api/inventory'
@@ -64,7 +65,7 @@ void search('')
       <el-input-number :model-value="p.quantity" :min="1" :max="1000" size="small" :disabled="disabled" @update:model-value="setQuantity(p.itemId, $event)" />
       <el-button link type="danger" size="small" :disabled="disabled" @click="remove(p.itemId)">Quitar</el-button>
     </div>
-    <p v-if="!parts.length" class="muted">Sin piezas obligatorias: el técnico decide qué registra.</p>
+    <EmptyState v-if="!parts.length" compact>Sin piezas obligatorias: el técnico decide qué registra.</EmptyState>
     <div class="add-row">
       <el-select v-model="picked.itemId" filterable remote :remote-method="search" :loading="searching" :disabled="disabled" placeholder="Elige una pieza con stock en la zona para exigirla" style="flex: 1">
         <el-option v-for="o in options" :key="o.itemId" :label="o.name" :value="o.itemId" :disabled="o.stock <= 0 || parts.some((p) => p.itemId === o.itemId)">

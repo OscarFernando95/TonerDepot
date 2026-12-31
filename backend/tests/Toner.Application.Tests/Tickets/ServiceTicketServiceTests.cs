@@ -77,9 +77,37 @@ public class ServiceTicketServiceTests
         using var actDb = TonerTestDb.CreateContext(dbName);
         var service = BuildService(actDb);
 
-        var result = await service.SetStatusAsync(ticket.Id, nameof(ServiceTicketStatus.EnProceso));
+        var result = await service.SetStatusAsync(ticket.Id, nameof(ServiceTicketStatus.EnProceso), reason: "  Sigue manchando las hojas  ");
 
         Assert.Equal(nameof(ServiceTicketStatus.EnProceso), result.Status);
+        Assert.Equal("Sigue manchando las hojas", result.ReopenReason);
+        Assert.NotNull(result.ReopenedAt);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    public async Task SetStatusAsync_ReopenWithoutReason_IsRejectedAndKeepsResolved(string? reason)
+    {
+        var dbName = Guid.NewGuid().ToString();
+        using var arrangeDb = TonerTestDb.CreateContext(dbName);
+        var role = TestEntities.Role(RoleNames.Cliente);
+        var user = TestEntities.User(role);
+        var city = TestEntities.City();
+        var client = TestEntities.Client();
+        var location = TestEntities.ClientLocation(client, city);
+        var ticket = TestEntities.ServiceTicket(location, user, ServiceTicketStatus.Resuelto);
+        arrangeDb.AddRange(role, user, city, client, location, ticket);
+        await arrangeDb.SaveChangesAsync();
+
+        using var actDb = TonerTestDb.CreateContext(dbName);
+        var service = BuildService(actDb);
+
+        await Assert.ThrowsAsync<FluentValidation.ValidationException>(() =>
+            service.SetStatusAsync(ticket.Id, nameof(ServiceTicketStatus.EnProceso), reason: reason));
+
+        using var assertDb = TonerTestDb.CreateContext(dbName);
+        Assert.Equal(ServiceTicketStatus.Resuelto, (await assertDb.ServiceTickets.FindAsync(ticket.Id))!.Status);
     }
 
     [Fact]
@@ -255,6 +283,38 @@ public class ServiceTicketServiceTests
 
         var item = Assert.Single(result);
         Assert.Equal(ticketInCoverage.Id, item.Id);
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_ConsumedParts_OnlyForStaff()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        using var arrangeDb = TonerTestDb.CreateContext(dbName);
+        var role = TestEntities.Role(RoleNames.Cliente);
+        var user = TestEntities.User(role);
+        var city = TestEntities.City();
+        var client = TestEntities.Client();
+        var location = TestEntities.ClientLocation(client, city);
+        var ticket = TestEntities.ServiceTicket(location, user, ServiceTicketStatus.Resuelto);
+        var item = new Domain.Entities.InventoryItem { Name = "Tóner 310", Category = InventoryCategory.Toner };
+        var warehouse = new Domain.Entities.InventoryLocation { Kind = InventoryLocationKind.Principal, Name = "Bodega" };
+        var movement = new Domain.Entities.InventoryMovement
+        {
+            InventoryItemId = item.Id, InventoryLocationId = warehouse.Id, Type = InventoryMovementType.Consumo,
+            Delta = -2, ClientId = client.Id, ServiceTicketId = ticket.Id, CreatedByUserId = user.Id
+        };
+        arrangeDb.AddRange(role, user, city, client, location, ticket, item, warehouse, movement);
+        await arrangeDb.SaveChangesAsync();
+
+        using var actDb = TonerTestDb.CreateContext(dbName);
+        var service = BuildService(actDb);
+
+        var forStaff = await service.GetByIdAsync(new RequestingUser(Guid.NewGuid(), RoleNames.Coordinador, null, null), ticket.Id);
+        var forClient = await service.GetByIdAsync(new RequestingUser(user.Id, RoleNames.Cliente, client.Id, null), ticket.Id);
+
+        var part = Assert.Single(forStaff.ConsumedParts);
+        Assert.Equal(("Tóner 310", 2, "Bodega"), (part.ItemName, part.Quantity, part.SourceName));
+        Assert.Empty(forClient.ConsumedParts);
     }
 
     [Fact]

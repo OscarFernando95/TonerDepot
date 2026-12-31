@@ -1,13 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toner_tecnico/models/meter_reading_asset.dart';
 
-MeterReadingAsset _asset(Map<String, dynamic> extra) => MeterReadingAsset.fromJson({
-  'assetId': 'a1',
-  'assetBrandName': 'Ricoh',
-  'model': 'MP2554',
-  'serialNumber': 'S1',
-  ...extra,
-});
+MeterReadingAsset _asset(Map<String, dynamic> extra) =>
+    MeterReadingAsset.fromJson({
+      'assetId': 'a1',
+      'assetBrandName': 'Ricoh',
+      'model': 'MP2554',
+      'serialNumber': 'S1',
+      ...extra,
+    });
 
 void main() {
   test('sin tóner registrado no hay fecha', () {
@@ -29,7 +30,10 @@ void main() {
       'lastTonerDeliveredToUser': true,
     });
     expect(left.lastTonerDateLabel, '3 ene 2026');
-    expect(left.lastTonerDeliveryLabel, 'Se dejó al usuario para que lo cambie');
+    expect(
+      left.lastTonerDeliveryLabel,
+      'Se dejó al usuario para que lo cambie',
+    );
   });
 
   test('un registro viejo sin dato se toma como cambiado por el técnico', () {

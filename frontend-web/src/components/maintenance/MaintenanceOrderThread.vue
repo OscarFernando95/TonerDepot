@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmptyState from '../../components/EmptyState.vue'
 import { computed, nextTick, ref, toRef, watch } from 'vue'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import {
@@ -85,7 +86,7 @@ useRealtimeUpdates(['MaintenanceOrder'], (event) => {
   <div class="thread">
     <div ref="listEl" v-loading="loading" class="thread-list" :style="{ maxHeight }" aria-live="polite">
       <p v-if="loadFailed" class="thread-empty">No se pudo cargar la conversación. Intenta de nuevo en unos segundos.</p>
-      <p v-else-if="!loading && rows.length === 0" class="thread-empty">Aún no hay mensajes.</p>
+      <EmptyState v-else-if="!loading && rows.length === 0" compact>Aún no hay mensajes.</EmptyState>
       <template v-for="row in rows" :key="row.entry.id">
         <div v-if="row.isEvent" class="thread-event" :title="row.whenFull">
           <span>{{ row.eventText }}</span>

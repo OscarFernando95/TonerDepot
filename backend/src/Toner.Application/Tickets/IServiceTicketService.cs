@@ -24,7 +24,7 @@ public interface IServiceTicketService
 
     // El propio técnico se autoasigna un ticket libre o asignado a otro técnico que aún no lo inició.
     Task<ServiceTicketDto> ClaimAsync(Guid id, Guid technicianId, CancellationToken cancellationToken = default);
-    Task<ServiceTicketDto> SetStatusAsync(Guid id, string status, CancellationToken cancellationToken = default);
+    Task<ServiceTicketDto> SetStatusAsync(Guid id, string status, CancellationToken cancellationToken = default, string? reason = null);
 
     // Igual que SetStatusAsync pero SIN guardar: deja el ticket trackeado para que el caller lo
     // persista en su propio SaveChangesAsync (mismo patrón que AssetService.PrepareStatusChangeAsync).

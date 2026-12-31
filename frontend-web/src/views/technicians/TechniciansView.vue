@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmptyState from '../../components/EmptyState.vue'
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as techniciansApi from '../../api/technicians'
@@ -280,7 +281,7 @@ useRealtimeUpdates(['Technician', 'Zone', 'User'], () => loadData())
             <span class="option-detail">{{ z.cities.length }} municipio(s)</span>
           </el-option>
         </el-select>
-        <p v-if="zones.length === 0" class="muted">Todavía no hay zonas. Créalas en la sección Zonas.</p>
+        <EmptyState v-if="zones.length === 0" compact>Todavía no hay zonas. Créalas en la sección Zonas.</EmptyState>
       </div>
       <template #footer>
         <el-button @click="zonesDialogVisible = false">Cancelar</el-button>

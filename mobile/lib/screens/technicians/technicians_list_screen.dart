@@ -33,16 +33,7 @@ class TechniciansListScreen extends StatelessWidget {
               return const Center(child: CircularProgressIndicator());
             }
             if (state.error != null && state.technicians.isEmpty) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    state.error!,
-                    style: const TextStyle(color: AppColors.signalRed),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              );
+              return PlaceholderScreen.error(state.error!);
             }
             if (state.technicians.isEmpty) {
               return const PlaceholderScreen(

@@ -8,6 +8,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/date_only.dart';
 import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
+import '../common/placeholder_screen.dart';
 
 /// Visitas de un técnico con la ubicación registrada al llegar y al cerrar frente a la sede. Solo se registra
 /// y se alerta: el check-in nunca se bloquea por estar lejos.
@@ -118,12 +119,7 @@ class _TechnicianVisitsScreenState extends State<TechnicianVisitsScreen> {
         builder: (context) {
           if (_loading) return const Center(child: CircularProgressIndicator());
           if (_error != null) {
-            return Center(
-              child: Text(
-                _error!,
-                style: const TextStyle(color: AppColors.signalRed),
-              ),
-            );
+            return PlaceholderScreen.error(_error!);
           }
           if (_visits.isEmpty) {
             return const Center(

@@ -51,6 +51,19 @@ class HomeJob {
 
   bool get isInstallation => kind == 'Instalación';
 
+  /// "Sede · Ciudad — Dirección", omitiendo lo que falte.
+  String get whereLabel {
+    final place = [
+      locationName,
+      cityName,
+    ].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+    return [place, address ?? ''].where((s) => s.isNotEmpty).join(' — ');
+  }
+
+  /// Desde qué cuenta [since]: la apertura del ticket, o desde cuándo espera lo demás.
+  String get sinceTitle =>
+      kind == 'Ticket' ? 'Ticket abierto' : '$kind pendiente';
+
   /// "Cliente — Sede · Ciudad", omitiendo lo que falte.
   String get placeLabel {
     final parts = <String>[

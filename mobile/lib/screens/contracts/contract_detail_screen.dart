@@ -16,6 +16,8 @@ import '../../widgets/clay_date_field.dart';
 import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
 import '../../widgets/status_chip.dart';
+import '../../widgets/app_feedback.dart';
+import '../common/placeholder_screen.dart';
 
 class ContractDetailScreen extends StatelessWidget {
   const ContractDetailScreen({super.key, required this.contractId});
@@ -155,9 +157,8 @@ class _ContractDetailBody extends StatelessWidget {
             : notesController.text.trim(),
       );
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error ?? 'Contrato actualizado.')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(appResultSnackBar(error, 'Contrato actualizado.'));
       }
     }
   }
@@ -200,9 +201,8 @@ class _ContractDetailBody extends StatelessWidget {
     if (result != null && context.mounted) {
       final error = await state.setStatus(result);
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error ?? 'Estado actualizado.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(appResultSnackBar(error, 'Estado actualizado.'));
       }
     }
   }
@@ -340,9 +340,7 @@ class _ContractDetailBody extends StatelessWidget {
                         );
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(error ?? 'Activo agregado.'),
-                            ),
+                            appResultSnackBar(error, 'Activo agregado.'),
                           );
                         }
                       },
@@ -443,9 +441,8 @@ class _ContractDetailBody extends StatelessWidget {
       newAssetStatus: newStatus,
     );
     if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error ?? 'Vínculo finalizado.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(appResultSnackBar(error, 'Vínculo finalizado.'));
     }
   }
 
@@ -457,16 +454,7 @@ class _ContractDetailBody extends StatelessWidget {
           return const Center(child: CircularProgressIndicator());
         }
         if (state.error != null && state.contract == null) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                state.error!,
-                style: const TextStyle(color: AppColors.signalRed),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          );
+          return PlaceholderScreen.error(state.error!);
         }
         final contract = state.contract!;
         return RefreshIndicator(

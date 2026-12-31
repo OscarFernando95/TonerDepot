@@ -7,6 +7,7 @@ import '../state/base_kit_model_state.dart';
 import '../theme/app_theme.dart';
 import 'base_kit_add_form.dart';
 import 'kit_quantity_input.dart';
+import 'app_feedback.dart';
 
 /// Hoja "Kit — {modelo}": kit efectivo del modelo (heredado de la marca + ajustes). Se puede excluir/incluir cada
 /// ítem, ajustar unidad y cantidad, y agregar piezas solo para este modelo. Al guardar solo se mandan los ajustes.
@@ -63,9 +64,8 @@ class _SheetBody extends StatelessWidget {
   Future<void> _save(BuildContext context, BaseKitModelState state) async {
     final error = await state.save();
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(error ?? 'Kit del modelo guardado.')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(appResultSnackBar(error, 'Kit del modelo guardado.'));
     if (error == null) Navigator.of(context).pop(true);
   }
 

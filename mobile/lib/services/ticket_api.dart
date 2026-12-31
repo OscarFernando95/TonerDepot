@@ -130,11 +130,15 @@ class TicketApi {
 
   /// Staff únicamente. `status` debe ser una transición válida desde el
   /// estado actual (ver TicketAllowedTransitions en status_labels.dart).
-  Future<ServiceTicket> setStatus(String id, String status) async {
+  Future<ServiceTicket> setStatus(
+    String id,
+    String status, {
+    String? reason,
+  }) async {
     try {
       final response = await _client.dio.patch(
         '/tickets/$id/status',
-        data: {'status': status},
+        data: {'status': status, 'reason': ?reason},
       );
       return ServiceTicket.fromJson(response.data as Map<String, dynamic>);
     } catch (e, st) {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Clock, Location, OfficeBuilding } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -89,8 +90,12 @@ function openDirections(job: HomeJobDto) {
   window.open(url, '_blank', 'noopener')
 }
 
+function whereLabel(job: { locationName?: string | null; cityName?: string | null; address?: string | null }) {
+  return [[job.locationName, job.cityName].filter(Boolean).join(' · '), job.address].filter(Boolean).join(' — ')
+}
 const dayTime = new Intl.DateTimeFormat('es-CO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 const goToWork = () => router.push({ name: 'my-work' })
+const startJob = (job: { id: string }) => router.push({ name: 'my-work', query: { job: job.id } })
 
 onMounted(() => {
   void load()
@@ -145,11 +150,16 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Zone',
           </div>
           <h2>{{ nextJob.title }}</h2>
           <p v-if="nextJob.summary">{{ nextJob.summary }}</p>
-          <p class="muted">{{ placeLabel(nextJob) }}</p>
-          <p v-if="nextJob.address" class="muted small">{{ nextJob.address }}</p>
-          <p class="muted small">{{ nextJob.kind }} · {{ ageLabel(nextJob.since) }}</p>
+          <ul class="job-facts">
+            <li v-if="nextJob.clientName"><el-icon><OfficeBuilding /></el-icon><span>{{ nextJob.clientName }}</span></li>
+            <li v-if="whereLabel(nextJob)"><el-icon><Location /></el-icon><span>{{ whereLabel(nextJob) }}</span></li>
+            <li>
+              <el-icon><Clock /></el-icon>
+              <span>{{ nextJob.kind === 'Ticket' ? 'Ticket abierto' : `${nextJob.kind} pendiente` }} {{ ageLabel(nextJob.since) }} · {{ dayTime.format(new Date(nextJob.since)) }}</span>
+            </li>
+          </ul>
           <div class="actions">
-            <el-button type="primary" @click="goToWork">Iniciar</el-button>
+            <el-button type="primary" @click="startJob(nextJob)">Iniciar</el-button>
             <el-button @click="openDirections(nextJob)">Cómo llegar</el-button>
           </div>
         </section>
@@ -199,6 +209,9 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Zone',
 </template>
 
 <style scoped>
+.job-facts { list-style: none; margin: 0.5rem 0; padding: 0; display: grid; gap: 0.35rem; color: var(--el-text-color-secondary); font-size: var(--text-md); }
+.job-facts li { display: flex; align-items: flex-start; gap: 0.5rem; }
+.job-facts .el-icon { flex: none; margin-top: 0.15rem; }
 .home { max-width: 62rem; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem; }
 .hello h1 { margin: 0; }
 .eyebrow { font-size: 0.85rem; color: var(--flap-ink-dim); }

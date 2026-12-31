@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import ViewToggle from '../../components/ViewToggle.vue'
+import { useViewMode } from '../../composables/useViewMode'
+import EmptyState from '../../components/EmptyState.vue'
 import { dateInputToIso } from '../../utils/dates'
 import { counterError, isCounterBelowLast, lastCounterText } from '../../composables/useCounterLimit'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Calendar, Printer, Tickets, Tools } from '@element-plus/icons-vue'
+import { Calendar, Printer, Tickets, Tools, Box, Camera, EditPen, Finished, Location, Monitor, Odometer, SetUp, Stamp } from '@element-plus/icons-vue'
 import * as selfApi from '../../api/technicianSelf'
 import * as ticketsApi from '../../api/tickets'
 import * as ordersApi from '../../api/maintenanceOrders'
@@ -16,6 +20,9 @@ import { canScheduleOrder, formatPlannedAt } from '../../composables/useMaintena
 import { orderHasNewComments } from '../../composables/useMaintenanceThread'
 import MachineInfoPanel from '../../components/MachineInfoPanel.vue'
 import PhotoPicker from '../../components/technicians/PhotoPicker.vue'
+import CheckoutSection from '../../components/technicians/CheckoutSection.vue'
+import CheckInDialog from '../../components/technicians/CheckInDialog.vue'
+import type { CheckInTarget } from '../../components/technicians/checkInTarget'
 import WorkCard, { type WorkLine } from '../../components/technicians/WorkCard.vue'
 import SignaturePad from '../../components/technicians/SignaturePad.vue'
 import { SIGNER_NAME_MAX, SIGNER_ROLE_MAX, isSignerValid, signatureRequired } from '../../composables/useSignature'
@@ -26,23 +33,7 @@ import { apiErrorMessage } from '../../utils/apiError'
 import { createUploadCache, useCheckoutLeaveGuard } from '../../composables/useCheckoutGuard'
 
 // Foto "antes" del check-in: se pide en un diálogo y el flujo espera a que el técnico la confirme o cancele.
-const photoDialogVisible = ref(false)
-const photoDialogFile = ref<File | null>(null)
-let resolvePhotoDialog: ((file: File | null) => void) | null = null
-
-function askForBeforePhoto(): Promise<File | null> {
-  photoDialogFile.value = null
-  photoDialogVisible.value = true
-  return new Promise((resolve) => {
-    resolvePhotoDialog = resolve
-  })
-}
-
-function closePhotoDialog(file: File | null) {
-  photoDialogVisible.value = false
-  resolvePhotoDialog?.(file)
-  resolvePhotoDialog = null
-}
+const checkInTarget = ref<CheckInTarget | null>(null)
 
 // Foto "después" del check-out (obligatoria al resolver un ticket u orden).
 const afterPhoto = ref<File | null>(null)
@@ -76,7 +67,6 @@ const coverageOrders = ref<MaintenanceOrderDto[]>([])
 const pendingInstallations = ref<selfApi.PendingInstallationDto[]>([])
 const coverageSchedules = ref<MaintenanceScheduleDto[]>([])
 const loading = ref(false)
-const checkingIn = ref<string | null>(null)
 const claiming = ref<string | null>(null)
 const checkingOut = ref(false)
 
@@ -246,7 +236,10 @@ function isCounterDateDisabled(date: Date) {
 
 // Contador obligatorio al resolver: instalaciones y órdenes siempre; tickets solo si entre las piezas hay tóner
 // (cambio/entrega de tóner). Pausar no pide nada. El servidor aplica la misma regla.
+const revisitCounter = computed(() => checkoutForm.resolved && isRevisit.value && !!activeTicket.value?.assetHasCounter)
+
 const counterNeeded = computed(() =>
+  revisitCounter.value ||
   counterValueRequired(checkoutForm.resolved, !!activeInstallation.value, !!activeOrder.value, !!activeTicket.value && partsHaveToner.value)
 )
 
@@ -258,6 +251,7 @@ const installationCounterPhotoNeeded = computed(() => installationCounterPhotoRe
 const counterPhotoRequired = computed(
   () =>
     installationCounterPhotoNeeded.value ||
+    revisitCounter.value ||
     ((!!activeOrder.value || !!activeTicket.value?.assetUnderContract) &&
       (checkoutForm.resolved || !!activeTicket.value) &&
       checkoutForm.initialCounterValue != null)
@@ -266,29 +260,35 @@ const counterPhotoRequired = computed(
 // Ticket de cliente sin contrato (equipo sin catalogar, o catalogado sin contrato vigente): la foto es opcional.
 const counterPhotoOptional = computed(() => !!activeTicket.value && !activeTicket.value.assetUnderContract)
 
-const signatureNeeded = computed(() => signatureRequired(checkoutForm.resolved, !!activeTicket.value || !!activeOrder.value, !!activeInstallation.value))
+// Ticket reabierto: no repite fotos ni firma; solo el contador y su foto si el equipo lleva contador (igual que el servidor).
+const isRevisit = computed(() => !!activeTicket.value?.reopenedAt)
 
-const checkoutFormValid = computed(
-  () => baseCheckoutValid.value && !(checkoutForm.resolved && isCounterBelowLast(checkoutForm.initialCounterValue, lastCounter.value)) && (!(activeTicket.value || activeOrder.value) || !partsShortage.value) && (!counterNeeded.value || checkoutForm.initialCounterValue != null) && (!counterPhotoRequired.value || !!counterPhoto.value) && (!signatureNeeded.value || (signatureSigned.value && isSignerValid(signerName.value, signerRole.value)))
+const signatureNeeded = computed(
+  () => !isRevisit.value && signatureRequired(checkoutForm.resolved, !!activeTicket.value || !!activeOrder.value, !!activeInstallation.value)
 )
 
-const baseCheckoutValid = computed(() => {
-  if (!checkoutForm.resolved) {
-    return true
+const resultPhotoNeeded = computed(() => checkoutForm.resolved && !isRevisit.value && (!!activeTicket.value || !!activeOrder.value))
+
+// Lo que todavía falta para cerrar; vacío = listo. Se muestra junto al botón.
+const missingItems = computed(() => {
+  const noCounterPhoto = counterPhotoRequired.value && !counterPhoto.value
+  const missing: string[] = []
+  // La foto del contador se exige también en un cierre parcial (equipo con contrato y lectura).
+  if (!checkoutForm.resolved) return noCounterPhoto ? ['foto del contador'] : missing
+  if (activeInstallation.value && !checkoutForm.area.trim()) missing.push('área')
+  if (counterNeeded.value && checkoutForm.initialCounterValue == null) missing.push('lectura del contador')
+  if (isCounterBelowLast(checkoutForm.initialCounterValue, lastCounter.value)) missing.push('una lectura válida')
+  if (noCounterPhoto) missing.push('foto del contador')
+  if (resultPhotoNeeded.value && !afterPhoto.value) missing.push('foto del resultado')
+  if (activeInstallation.value && checkoutForm.unitsMaintenanceDone === undefined) missing.push('unidades o insumos')
+  if (signatureNeeded.value && !(signatureSigned.value && isSignerValid(signerName.value, signerRole.value))) {
+    missing.push('firma, nombre y cargo de quien firma')
   }
-  if (activeInstallation.value) {
-    return (
-      !!checkoutForm.area.trim() &&
-      checkoutForm.initialCounterValue !== undefined &&
-      checkoutForm.unitsMaintenanceDone !== undefined
-    )
-  }
-  if (activeOrder.value) {
-    return checkoutForm.initialCounterValue !== undefined && !!afterPhoto.value
-  }
-  // Ticket: la foto "después" es obligatoria al resolver.
-  return !!afterPhoto.value
+  return missing
 })
+
+const checkoutShortage = computed(() => !!(activeTicket.value || activeOrder.value) && partsShortage.value)
+const checkoutFormValid = computed(() => !checkoutShortage.value && missingItems.value.length === 0)
 
 async function loadAll(silent = false) {
   if (!silent) loading.value = true
@@ -322,58 +322,67 @@ async function loadAll(silent = false) {
   }
 }
 
-// Check-in de un ticket u orden: foto "antes" (obligatoria) + ubicación (se registra y se alerta si falta o
-// está lejos de la sede, pero no bloquea).
-async function checkInVisit(target: { ticketId?: string; orderId?: string }) {
-  const photo = await askForBeforePhoto()
-  if (!photo) return
-  checkingIn.value = target.ticketId ?? target.orderId ?? null
-  try {
-    const [evidence, position] = await Promise.all([selfApi.uploadEvidence(photo, 'Antes', target), getCurrentPosition()])
-    await selfApi.checkIn({
-      serviceTicketId: target.ticketId ?? null,
-      maintenanceOrderId: target.orderId ?? null,
-      beforeEvidenceId: evidence.data.id,
-      latitude: position?.latitude ?? null,
-      longitude: position?.longitude ?? null,
-      accuracyMeters: position?.accuracyMeters ?? null
-    })
-    ElMessage.success(position ? 'Check-in registrado.' : 'Check-in registrado sin ubicación (permiso o GPS no disponible).')
-    await loadAll()
-  } catch (err: any) {
-    console.error('Check-in fallido:', err)
-    ElMessage.error(apiErrorMessage(err, 'No se pudo hacer check-in.'))
-  } finally {
-    checkingIn.value = null
+// Todo check-in pasa por la misma ventana de confirmación. Registra foto "antes" (cuando aplica) y ubicación, que
+// se guarda y se alerta si falta o está lejos de la sede, pero no bloquea.
+async function registerCheckIn(target: { ticketId?: string; orderId?: string; assetId?: string }, photo: File | null) {
+  const { assetId, ...visit } = target
+  const [evidence, position] = await Promise.all([photo ? selfApi.uploadEvidence(photo, 'Antes', visit) : null, getCurrentPosition()])
+  await selfApi.checkIn({
+    serviceTicketId: target.ticketId ?? null,
+    maintenanceOrderId: target.orderId ?? null,
+    assetId: assetId ?? null,
+    beforeEvidenceId: evidence?.data.id ?? null,
+    latitude: position?.latitude ?? null,
+    longitude: position?.longitude ?? null,
+    accuracyMeters: position?.accuracyMeters ?? null
+  })
+  ElMessage.success(position ? 'Check-in registrado.' : 'Check-in registrado sin ubicación (permiso o GPS no disponible).')
+  await loadAll()
+}
+
+function checkInTicket(ticket: ServiceTicketDto) {
+  checkInTarget.value = {
+    kind: 'Ticket',
+    title: ticket.assetModel ? `${ticket.assetBrandName} ${ticket.assetModel}` : 'Equipo del cliente',
+    serialNumber: ticket.assetSerialNumber,
+    clientName: ticket.clientName,
+    locationName: ticket.clientLocationName,
+    cityName: ticket.cityName,
+    area: ticket.assetArea,
+    detail: ticket.description,
+    reopenReason: ticket.reopenedAt ? ticket.reopenReason : null,
+    // Un ticket reabierto ya tiene las fotos de la primera visita.
+    requiresPhoto: !ticket.reopenedAt,
+    submit: (photo) => registerCheckIn({ ticketId: ticket.id }, photo)
   }
 }
 
-async function checkInTicket(ticket: ServiceTicketDto) {
-  await checkInVisit({ ticketId: ticket.id })
+function checkInOrder(order: MaintenanceOrderDto) {
+  checkInTarget.value = {
+    kind: 'Mantenimiento',
+    title: `${order.assetBrandName} ${order.assetModel}`,
+    serialNumber: order.assetSerialNumber,
+    clientName: order.clientName ?? 'Sin cliente',
+    locationName: order.clientLocationName,
+    cityName: order.cityName,
+    area: order.assetArea,
+    detail: order.description,
+    requiresPhoto: true,
+    submit: (photo) => registerCheckIn({ orderId: order.id }, photo)
+  }
 }
 
-async function checkInOrder(order: MaintenanceOrderDto) {
-  await checkInVisit({ orderId: order.id })
-}
-
-// Instalaciones: sin foto (no hay ticket/orden al que atarla), pero sí se registra la ubicación.
-async function checkInInstallation(installation: selfApi.PendingInstallationDto) {
-  checkingIn.value = installation.assetId
-  try {
-    const position = await getCurrentPosition()
-    await selfApi.checkIn({
-      assetId: installation.assetId,
-      latitude: position?.latitude ?? null,
-      longitude: position?.longitude ?? null,
-      accuracyMeters: position?.accuracyMeters ?? null
-    })
-    ElMessage.success('Check-in registrado.')
-    await loadAll()
-  } catch (err: any) {
-    console.error('Check-in de instalación fallido:', err)
-    ElMessage.error(apiErrorMessage(err, 'No se pudo hacer check-in.'))
-  } finally {
-    checkingIn.value = null
+function checkInInstallation(installation: selfApi.PendingInstallationDto) {
+  checkInTarget.value = {
+    kind: 'Instalación',
+    title: `${installation.assetBrandName} ${installation.model}`,
+    serialNumber: installation.serialNumber,
+    clientName: installation.clientName,
+    locationName: installation.clientLocationName,
+    cityName: installation.cityName,
+    area: installation.area,
+    requiresPhoto: false,
+    submit: () => registerCheckIn({ assetId: installation.assetId }, null)
   }
 }
 
@@ -568,13 +577,31 @@ async function doCheckOut() {
   }
 }
 
-onMounted(loadAll)
+// "Iniciar" en el Inicio llega con ?job=<id>: se baja hasta esa tarjeta y se resalta.
+const route = useRoute()
+async function focusRequestedJob() {
+  const id = route.query.job
+  if (typeof id !== 'string') return
+  await nextTick()
+  const card = document.querySelector<HTMLElement>(`[data-job="${CSS.escape(id)}"]`)
+  card?.classList.add('is-focused')
+  card?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+}
+
+onMounted(async () => {
+  await loadAll()
+  await focusRequestedJob()
+})
 useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'TechnicianAsset', 'Asset', 'Zone', 'MeterReading'], () => loadAll(true))
+
+const viewMode = useViewMode('my-work')
+
 </script>
 
 <template>
-  <div class="my-work-page" v-loading="loading">
+  <div :class="{ 'view-list': viewMode === 'list' }" class="my-work-page" v-loading="loading">
     <h1>Mi trabajo</h1>
+    <div class="view-bar"><ViewToggle v-model="viewMode" /></div>
 
     <el-card v-if="isBusy" class="section-card status-card busy">
       <template #header>Visita en curso</template>
@@ -627,28 +654,39 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
       </p>
 
       <el-form label-position="top" class="checkout-form">
-        <el-form-item label="¿Quedó terminado?">
-          <el-switch
-            v-model="checkoutForm.resolved"
-            active-text="Sí, marcar como resuelto"
-            inactive-text="No, solo pausar"
-          />
-        </el-form-item>
+        <el-alert v-if="isRevisit" type="warning" :closable="false" show-icon title="Ticket reabierto" class="co-alert">
+          Faltó: {{ activeTicket?.reopenReason }}<br />Esta visita no pide foto del resultado ni firma.
+        </el-alert>
 
-        <template v-if="checkoutForm.resolved">
-          <el-form-item v-if="activeInstallation" label="Área donde quedó instalado">
-            <el-input v-model="checkoutForm.area" maxlength="150" placeholder="Ej: Recepción" />
-          </el-form-item>
+        <CheckoutSection :icon="Finished" title="¿Quedó terminado?">
+          <el-radio-group v-model="checkoutForm.resolved" class="co-choice">
+            <el-radio-button :value="true">Sí, terminado</el-radio-button>
+            <el-radio-button :value="false">No, solo pausar</el-radio-button>
+          </el-radio-group>
+          <p class="co-note">{{ checkoutForm.resolved ? 'Se marcará como resuelto/completado.' : 'Cierre parcial: puedes retomarlo más tarde.' }}</p>
+        </CheckoutSection>
 
-          <template v-if="activeInstallation || activeOrder || activeTicket">
-            <el-form-item :label="counterNeeded ? 'Contador *' : 'Contador (opcional)'" :error="counterError(checkoutForm.initialCounterValue, lastCounter)">
+        <CheckoutSection v-if="activeInstallation && checkoutForm.resolved" :icon="Location" title="Área donde quedó instalado" required :done="!!checkoutForm.area.trim()">
+          <el-input v-model="checkoutForm.area" maxlength="150" placeholder="Ej: Recepción" />
+        </CheckoutSection>
+
+        <CheckoutSection
+          v-if="checkoutForm.resolved || counterPhotoRequired"
+          :icon="Odometer"
+          title="Contador"
+          :required="counterNeeded || counterPhotoRequired"
+          :done="checkoutForm.initialCounterValue != null && !isCounterBelowLast(checkoutForm.initialCounterValue, lastCounter) && (!counterPhotoRequired || !!counterPhoto)"
+        >
+          <template v-if="checkoutForm.resolved">
+            <el-form-item :label="counterNeeded ? 'Lectura *' : 'Lectura (opcional)'" :error="counterError(checkoutForm.initialCounterValue, lastCounter)">
               <el-input-number
                 v-model="checkoutForm.initialCounterValue"
                 :min="0"
                 :controls="false"
-                :placeholder="lastCounterHint"
+                size="large"
                 style="width: 100%"
               />
+              <p class="co-note">{{ lastCounterHint }}</p>
             </el-form-item>
             <el-form-item label="Fecha de la lectura (opcional, hoy por defecto)">
               <el-date-picker
@@ -669,70 +707,55 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
               </div>
             </el-form-item>
           </template>
-
-          <template v-if="activeInstallation">
-            <el-form-item label="Mantenimiento general">
-              <el-checkbox v-model="checkoutForm.generalMaintenanceDone">Realizado</el-checkbox>
-            </el-form-item>
-
-            <el-form-item label="Unidades / insumos">
-              <el-radio-group v-model="checkoutForm.unitsMaintenanceDone">
-                <el-radio :value="false">Insumos nuevos</el-radio>
-                <el-radio :value="true">Mantenimiento de unidades realizado</el-radio>
-              </el-radio-group>
-            </el-form-item>
-
-            <el-form-item v-if="checkoutForm.unitsMaintenanceDone" label="Impresiones actuales de los insumos instalados">
-              <el-input-number v-model="checkoutForm.existingConsumablesPrints" :min="0" style="width: 100%" />
-            </el-form-item>
-          </template>
-
-          <template v-if="isExternalTicket">
-            <p class="hint">
-              Cliente sin contrato — el equipo no está catalogado. Puedes dejar constancia de lo que
-              identificaste (todo opcional).
-            </p>
-            <el-form-item label="Marca del equipo (opcional)">
-              <el-input v-model="checkoutForm.externalAssetBrand" maxlength="100" placeholder="Ej: Epson" />
-            </el-form-item>
-            <el-form-item label="Modelo del equipo (opcional)">
-              <el-input v-model="checkoutForm.externalAssetModel" maxlength="150" placeholder="Ej: L3250" />
-            </el-form-item>
-            <el-form-item label="Contador del equipo (opcional)">
-              <el-input-number v-model="checkoutForm.externalAssetCounter" :min="0" style="width: 100%" />
-            </el-form-item>
-          </template>
-        </template>
-
-        <el-form-item v-if="checkoutForm.resolved && (activeTicket || activeOrder)" label="Foto del resultado (obligatoria)">
-          <PhotoPicker v-model="afterPhoto" />
-        </el-form-item>
-
-        <el-form-item v-if="signatureNeeded" label="Firma del cliente (obligatoria)">
-          <SignaturePad ref="signaturePad" @update:signed="signatureSigned = $event" />
-        </el-form-item>
-        <template v-if="signatureNeeded">
-          <el-form-item label="Nombre de quien firma (obligatorio)">
-            <el-input v-model="signerName" :maxlength="SIGNER_NAME_MAX" />
+          <el-form-item v-if="counterPhotoRequired" label="Foto del contador *">
+            <PhotoPicker v-model="counterPhoto" />
           </el-form-item>
-          <el-form-item label="Cargo (obligatorio)">
-            <el-input v-model="signerRole" :maxlength="SIGNER_ROLE_MAX" />
+          <el-form-item v-else-if="counterPhotoOptional" label="Foto del contador (opcional)">
+            <PhotoPicker v-model="counterPhoto" />
           </el-form-item>
-        </template>
+        </CheckoutSection>
 
-        <el-alert
-          v-if="checkoutForm.resolved && activeTicket?.requiredParts?.length"
-          type="warning"
-          :closable="false"
-          show-icon
-          title="Piezas obligatorias de este ticket"
-          style="margin-bottom: 0.75rem"
-        >
-          <ul class="required-list">
-            <li v-for="item in requiredPartsList(activeTicket.requiredParts)" :key="item">{{ item }}</li>
-          </ul>
-        </el-alert>
-        <el-form-item v-if="activeTicket || activeOrder" label="Piezas cambiadas">
+        <CheckoutSection v-if="activeInstallation && checkoutForm.resolved" :icon="SetUp" title="Estado del equipo" required :done="checkoutForm.unitsMaintenanceDone !== undefined">
+          <el-form-item label="Mantenimiento general">
+            <el-checkbox v-model="checkoutForm.generalMaintenanceDone">Realizado</el-checkbox>
+          </el-form-item>
+          <el-form-item label="Unidades / insumos *">
+            <el-radio-group v-model="checkoutForm.unitsMaintenanceDone">
+              <el-radio :value="false">Insumos nuevos</el-radio>
+              <el-radio :value="true">Mantenimiento de unidades realizado</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item v-if="checkoutForm.unitsMaintenanceDone" label="Impresiones actuales de los insumos instalados">
+            <el-input-number v-model="checkoutForm.existingConsumablesPrints" :min="0" style="width: 100%" />
+          </el-form-item>
+        </CheckoutSection>
+
+        <CheckoutSection v-if="isExternalTicket && checkoutForm.resolved" :icon="Monitor" title="Equipo del cliente (opcional)">
+          <p class="hint">Cliente sin contrato: el equipo no está catalogado. Anota lo que identificaste.</p>
+          <el-form-item label="Marca">
+            <el-input v-model="checkoutForm.externalAssetBrand" maxlength="100" placeholder="Ej: Epson" />
+          </el-form-item>
+          <el-form-item label="Modelo">
+            <el-input v-model="checkoutForm.externalAssetModel" maxlength="150" placeholder="Ej: L3250" />
+          </el-form-item>
+          <el-form-item label="Contador">
+            <el-input-number v-model="checkoutForm.externalAssetCounter" :min="0" style="width: 100%" />
+          </el-form-item>
+        </CheckoutSection>
+
+        <CheckoutSection v-if="activeTicket || activeOrder" :icon="Box" title="Piezas cambiadas">
+          <el-alert
+            v-if="checkoutForm.resolved && activeTicket?.requiredParts?.length"
+            type="warning"
+            :closable="false"
+            show-icon
+            title="Piezas obligatorias de este ticket"
+            class="co-alert"
+          >
+            <ul class="required-list">
+              <li v-for="item in requiredPartsList(activeTicket.requiredParts)" :key="item">{{ item }}</li>
+            </ul>
+          </el-alert>
           <VisitPartsPicker
             ref="partsPicker"
             v-model="usedParts"
@@ -743,21 +766,33 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
             :include-kit="!!activeOrder?.includesConsumables"
             :required="checkoutForm.resolved ? (activeTicket?.requiredParts ?? []) : []"
           />
-        </el-form-item>
+        </CheckoutSection>
 
-        <el-form-item v-if="counterPhotoRequired" label="Foto del contador *">
-          <PhotoPicker v-model="counterPhoto" />
-        </el-form-item>
-        <el-form-item v-else-if="counterPhotoOptional" label="Foto del contador (opcional)">
-          <PhotoPicker v-model="counterPhoto" />
-        </el-form-item>
+        <CheckoutSection v-if="resultPhotoNeeded" :icon="Camera" title="Foto del resultado" required :done="!!afterPhoto">
+          <PhotoPicker v-model="afterPhoto" />
+        </CheckoutSection>
 
-        <el-form-item label="Notas (opcional)">
-          <el-input v-model="checkoutForm.notes" type="textarea" :rows="2" maxlength="1000" show-word-limit />
-        </el-form-item>
-        <el-button type="primary" class="tap-btn" :loading="checkingOut" :disabled="!checkoutFormValid" @click="doCheckOut">
-          Check-out
-        </el-button>
+        <CheckoutSection :icon="EditPen" title="Notas (opcional)">
+          <el-input v-model="checkoutForm.notes" type="textarea" :rows="3" maxlength="1000" show-word-limit placeholder="¿Qué hiciste en la visita?" />
+        </CheckoutSection>
+
+        <CheckoutSection v-if="signatureNeeded" :icon="Stamp" title="Firma del cliente" required :done="signatureSigned && isSignerValid(signerName, signerRole)">
+          <SignaturePad ref="signaturePad" @update:signed="signatureSigned = $event" />
+          <el-form-item label="Nombre de quien firma *" class="co-signer">
+            <el-input v-model="signerName" :maxlength="SIGNER_NAME_MAX" />
+          </el-form-item>
+          <el-form-item label="Cargo *">
+            <el-input v-model="signerRole" :maxlength="SIGNER_ROLE_MAX" />
+          </el-form-item>
+        </CheckoutSection>
+
+        <div class="co-footer" aria-live="polite">
+          <p v-if="checkoutShortage" class="co-missing is-error">Sin stock suficiente de alguna pieza: quítala, baja la cantidad o espera a que repongan.</p>
+          <p v-else-if="missingItems.length" class="co-missing">Falta: {{ missingItems.join(', ') }}.</p>
+          <el-button type="primary" class="tap-btn co-submit" :loading="checkingOut" :disabled="!checkoutFormValid" @click="doCheckOut">
+            Confirmar check-out
+          </el-button>
+        </div>
       </el-form>
     </el-card>
 
@@ -777,6 +812,8 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
               <WorkCard
                 v-for="row in checkInableTickets"
                 :key="row.id"
+                :data-job="row.id"
+                :reopen-reason="row.status === 'EnProceso' || row.status === 'Asignado' ? row.reopenReason : null"
                 kind="ticket"
                 :title="ticketTitle(row)"
                 :subtitle="row.clientName"
@@ -787,13 +824,13 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
                 :required-items="requiredPartsList(row.requiredParts)"
               >
                 <template #actions>
-                  <el-button type="primary" class="tap-btn" :loading="checkingIn === row.id" @click="checkInTicket(row)">
+                  <el-button type="primary" class="tap-btn" @click="checkInTicket(row)">
                     Check-in
                   </el-button>
                 </template>
               </WorkCard>
             </div>
-            <p v-else class="muted">No tienes tickets asignados pendientes.</p>
+            <EmptyState v-else compact>No tienes tickets asignados pendientes.</EmptyState>
           </el-tab-pane>
 
           <el-tab-pane :label="`De mis máquinas (${machineTickets.length})`" name="machines">
@@ -802,6 +839,8 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
               <WorkCard
                 v-for="row in machineTickets"
                 :key="row.id"
+                :data-job="row.id"
+                :reopen-reason="row.status === 'EnProceso' || row.status === 'Asignado' ? row.reopenReason : null"
                 kind="ticket"
                 :title="ticketTitle(row)"
                 :subtitle="row.clientName"
@@ -812,7 +851,7 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
                 :required-items="requiredPartsList(row.requiredParts)"
               />
             </div>
-            <p v-else class="muted">Tus máquinas no tienen tickets pendientes.</p>
+            <EmptyState v-else compact>Tus máquinas no tienen tickets pendientes.</EmptyState>
           </el-tab-pane>
 
           <el-tab-pane :label="`En mi zona (${coverageTickets.length})`" name="coverage">
@@ -838,7 +877,7 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
                 </template>
               </WorkCard>
             </div>
-            <p v-else class="muted">No hay tickets de otros técnicos en tu zona.</p>
+            <EmptyState v-else compact>No hay tickets de otros técnicos en tu zona.</EmptyState>
           </el-tab-pane>
         </el-tabs>
       </el-card>
@@ -856,6 +895,7 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
               <WorkCard
                 v-for="row in checkInableOrders"
                 :key="row.id"
+                :data-job="row.id"
                 kind="order"
                 :title="`${row.assetBrandName} ${row.assetModel}`"
                 :subtitle="`Serie ${row.assetSerialNumber}`"
@@ -874,13 +914,13 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
                   <el-button v-if="canCancelStarted(row)" class="tap-btn" :loading="cancelingOrder === row.id" @click="cancelStartedOrder(row)">
                     Cancelar
                   </el-button>
-                  <el-button type="primary" class="tap-btn" :loading="checkingIn === row.id" @click="checkInOrder(row)">
+                  <el-button type="primary" class="tap-btn" @click="checkInOrder(row)">
                     Check-in
                   </el-button>
                 </template>
               </WorkCard>
             </div>
-            <p v-else class="muted">No tienes órdenes de mantenimiento pendientes.</p>
+            <EmptyState v-else compact>No tienes órdenes de mantenimiento pendientes.</EmptyState>
           </el-tab-pane>
 
           <el-tab-pane :label="`En mi zona (${coverageOrders.length})`" name="coverage">
@@ -903,7 +943,7 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
                 </template>
               </WorkCard>
             </div>
-            <p v-else class="muted">No hay mantenimientos de otros técnicos en tu zona.</p>
+            <EmptyState v-else compact>No hay mantenimientos de otros técnicos en tu zona.</EmptyState>
           </el-tab-pane>
         </el-tabs>
       </el-card>
@@ -930,6 +970,7 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
           <WorkCard
             v-for="row in filteredInstallations"
             :key="row.assetId"
+                :data-job="row.assetId"
             kind="install"
             :title="`${row.assetBrandName} ${row.model}`"
             :subtitle="`Serie ${row.serialNumber}`"
@@ -944,7 +985,7 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
                 v-else
                 type="primary"
                 class="tap-btn"
-                :loading="checkingIn === row.assetId"
+               
                 @click="checkInInstallation(row)"
               >
                 Check-in
@@ -974,18 +1015,11 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
             :lines="scheduleLines(row)"
           />
         </div>
-        <p v-else class="muted">No hay cronogramas de activos en tu zona.</p>
+        <EmptyState v-else compact>No hay cronogramas de activos en tu zona.</EmptyState>
       </el-card>
     </template>
 
-    <el-dialog v-model="photoDialogVisible" title="Foto antes de empezar" width="440px" :close-on-click-modal="false" @close="closePhotoDialog(null)">
-      <p class="hint">Toma una foto de la falla o del estado del equipo al llegar. Es obligatoria para hacer check-in.</p>
-      <PhotoPicker v-model="photoDialogFile" />
-      <template #footer>
-        <el-button @click="closePhotoDialog(null)">Cancelar</el-button>
-        <el-button type="primary" :disabled="!photoDialogFile" @click="closePhotoDialog(photoDialogFile)">Hacer check-in</el-button>
-      </template>
-    </el-dialog>
+    <CheckInDialog :target="checkInTarget" @close="checkInTarget = null" />
 
     <MaintenanceScheduleDialog v-model="scheduleVisible" :order="scheduleOrder" @scheduled="loadAll(true)" />
     <MaintenanceOrderThreadDialog
@@ -1000,6 +1034,12 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
 </template>
 
 <style scoped>
+.view-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.75rem;
+}
+
 .required-list { margin: 0.25rem 0 0; padding-left: 1.2rem; list-style: disc; }
 .work-grid {
   display: grid;
@@ -1080,6 +1120,58 @@ useRealtimeUpdates(['Ticket', 'MaintenanceOrder', 'Visit', 'Technician', 'Techni
 
 .checkout-form {
   margin-top: 1rem;
+  max-width: 640px;
+}
+
+.co-alert {
+  margin-bottom: 0.9rem;
+}
+
+.co-choice {
+  display: flex;
+}
+
+.co-choice :deep(.el-radio-button) {
+  flex: 1;
+}
+
+.co-choice :deep(.el-radio-button__inner) {
+  width: 100%;
+  padding: 0.95rem 0.5rem;
+}
+
+.co-note {
+  margin: 0.5rem 0 0;
+  color: var(--el-text-color-secondary);
+  font-size: 0.8rem;
+}
+
+.co-signer {
+  margin-top: 0.75rem;
+}
+
+.co-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: 0.75rem 0;
+  background: var(--el-bg-color);
+}
+
+.co-missing {
+  margin: 0 0 0.5rem;
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--el-text-color-secondary);
+}
+
+.co-missing.is-error {
+  color: var(--el-color-danger);
+}
+
+.co-submit {
+  width: 100%;
 }
 
 /* This screen is used almost exclusively on a phone, in the field — every primary

@@ -1,29 +1,36 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Calendar, Clock, Location, Odometer, OfficeBuilding, Printer, Tickets, Tools, User } from '@element-plus/icons-vue'
+import { Calendar, Document, Clock, Location, Odometer, OfficeBuilding, Printer, Tickets, Tools, User } from '@element-plus/icons-vue'
 
-// Tarjeta de un trabajo del técnico (ticket, mantenimiento, instalación o cronograma): qué es, dónde, qué tan urgente
-// es y qué puede hacer con él. El contenido de los botones lo pone quien la usa.
+// Tarjeta común (ticket, mantenimiento, instalación, cronograma o activo): qué es, dónde, qué tan urgente
+// es y qué se puede hacer con él. El contenido de los botones lo pone quien la usa.
 export type WorkLine = { icon: 'client' | 'place' | 'person' | 'calendar' | 'counter' | 'machine' | 'clock'; text: string }
 
 const props = defineProps<{
-  kind: 'ticket' | 'order' | 'install' | 'schedule'
+  kind: 'ticket' | 'order' | 'install' | 'schedule' | 'asset' | 'contract' | 'client'
   title: string
   subtitle?: string
   statusLabel?: string
   statusType?: 'primary' | 'success' | 'warning' | 'info' | 'danger'
   priority?: string
+  // Para lo que no tiene prioridad pero sí un estado que distinguir (activos).
+  accentColor?: string
   lines?: WorkLine[]
   description?: string
   // Piezas que el personal exige cambiar (tickets): se muestra aparte de la descripción, sin recortarse.
   requiredItems?: string[]
+  // Ticket reabierto por el personal: qué faltó.
+  reopenReason?: string | null
+  // Dato destacado en una franja al pie (p. ej. el último contador).
+  metric?: { label: string; value: string }
 }>()
 
-const kindIcon = computed(() => ({ ticket: Tickets, order: Tools, install: Printer, schedule: Calendar })[props.kind])
+const kindIcon = computed(() => ({ ticket: Tickets, order: Tools, install: Printer, schedule: Calendar, asset: Printer, contract: Document, client: OfficeBuilding })[props.kind])
 const lineIcons = { client: OfficeBuilding, place: Location, person: User, calendar: Calendar, counter: Odometer, machine: Printer, clock: Clock }
 
 // El color de la franja dice la urgencia: prioridad en tickets; el resto, azul.
 const accent = computed(() => {
+  if (props.accentColor) return props.accentColor
   switch (props.priority) {
     case 'Critica': return 'var(--signal-red)'
     case 'Alta': return 'var(--signal-amber)'
@@ -56,13 +63,21 @@ const accent = computed(() => {
       </li>
     </ul>
 
-    <p v-if="description" class="work-description">{{ description }}</p>
+    <p v-if="reopenReason" class="work-required"><strong>Reabierto. Falta:</strong> {{ reopenReason }}</p>
+
+    <div v-if="description" class="work-description"><p>{{ description }}</p></div>
     <div v-if="requiredItems?.length" class="work-required">
       <strong>Piezas obligatorias:</strong>
       <ul><li v-for="item in requiredItems" :key="item">{{ item }}</li></ul>
     </div>
 
     <slot />
+
+    <div v-if="metric" class="work-metric">
+      <el-icon><Odometer /></el-icon>
+      <span>{{ metric.label }}</span>
+      <strong>{{ metric.value }}</strong>
+    </div>
 
     <footer v-if="$slots.actions" class="work-actions"><slot name="actions" /></footer>
   </article>
@@ -98,10 +113,18 @@ const accent = computed(() => {
 .work-lines li { display: flex; align-items: flex-start; gap: 0.5rem; }
 .work-lines .el-icon { margin-top: 0.15rem; flex: none; }
 
-.work-description {
-  margin: 0; padding: 0.6rem 0.75rem; border-radius: 8px; background: var(--board-panel-raised);
-  font-size: 0.88rem; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+/* El relleno va en el contenedor: si fuera en el párrafo recortado, asomaría media línea por debajo de los puntos. */
+.work-description { padding: 0.6rem 0.75rem; border-radius: 8px; background: var(--board-panel-raised); font-size: 0.88rem; line-height: 1.45; }
+.work-description p {
+  margin: 0; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
+
+.work-metric {
+  display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 0.8rem; border-radius: 10px;
+  background: var(--board-panel-raised); font-variant-numeric: tabular-nums;
+}
+.work-metric span { flex: 1; font-size: 0.8rem; color: var(--el-text-color-secondary); }
+.work-metric strong { font-size: 1.1rem; }
 
 .work-required ul { margin: 0.25rem 0 0; padding-left: 1.2rem; list-style: disc; }
 .work-required {

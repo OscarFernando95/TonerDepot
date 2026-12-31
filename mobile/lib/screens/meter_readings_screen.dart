@@ -20,6 +20,9 @@ import '../widgets/machine_bits.dart';
 import '../widgets/rental_retirement_badge.dart';
 import '../widgets/maintenance_choice_dialog.dart';
 import '../widgets/toner_sheet.dart';
+import '../widgets/app_feedback.dart';
+import 'common/placeholder_screen.dart';
+import '../widgets/view_mode_toggle.dart';
 
 /// Técnico ve dos pestañas propias de la app, sin equivalente en la web:
 /// "Por cobertura" (todos los activos instalados en las ciudades de su zona
@@ -120,7 +123,8 @@ class _MeterReadingsScreenState extends State<MeterReadingsScreen> {
                         autovalidateMode: AutovalidateMode.onUserInteraction,
                         decoration: InputDecoration(
                           labelText: 'Nuevo valor del contador',
-                          hintText: lastCounterText(asset.lastMeterReading),
+                          helperText: lastCounterText(asset.lastMeterReading),
+                          helperMaxLines: 2,
                         ),
                         validator: (v) {
                           final value = int.tryParse(v ?? '');
@@ -188,9 +192,8 @@ class _MeterReadingsScreenState extends State<MeterReadingsScreen> {
         selectedDate,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error ?? 'Contador registrado.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(appResultSnackBar(error, 'Contador registrado.'));
     }
   }
 
@@ -222,9 +225,9 @@ class _MeterReadingsScreenState extends State<MeterReadingsScreen> {
     );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(error ?? startMaintenanceDoneMessage(choice.plannedAt)),
-        duration: const Duration(seconds: 6),
+      appSnackBar(
+        error ?? startMaintenanceDoneMessage(choice.plannedAt),
+        type: error == null ? AppMessageType.success : AppMessageType.error,
         action: error != null
             ? null
             : SnackBarAction(
@@ -247,17 +250,20 @@ class _MeterReadingsScreenState extends State<MeterReadingsScreen> {
     unawaited(context.read<MeterReadingState>().refreshSilently());
     final warning = entry.stockWarning;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          warning == null || warning.isEmpty
-              ? 'Tóner registrado.'
-              : 'Tóner registrado. $warning',
-        ),
+      appSnackBar(
+        warning == null || warning.isEmpty
+            ? 'Tóner registrado.'
+            : 'Tóner registrado. $warning',
+        type: AppMessageType.success,
       ),
     );
   }
 
-  Widget _buildList(MeterReadingState state, {required bool coverage}) {
+  Widget _buildList(
+    MeterReadingState state, {
+    required bool coverage,
+    required bool compact,
+  }) {
     final loading = coverage ? state.loadingCoverage : state.loading;
     final error = coverage ? state.coverageError : state.error;
     final groups = coverage ? state.coverageGroupedByCity : state.groupedByCity;
@@ -272,16 +278,7 @@ class _MeterReadingsScreenState extends State<MeterReadingsScreen> {
       return const Center(child: CircularProgressIndicator());
     }
     if (error != null && groups.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            error,
-            style: const TextStyle(color: AppColors.signalRed),
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
+      return PlaceholderScreen.error(error);
     }
     if (groups.isEmpty) {
       return RefreshIndicator(
@@ -339,8 +336,9 @@ class _MeterReadingsScreenState extends State<MeterReadingsScreen> {
                 ),
                 children: [
                   for (final asset in group.assets)
-                    _assetCard(
+                    _assetEntry(
                       asset,
+                      compact,
                       // Las máquinas de su zona quedan vinculadas al técnico solas (servidor), así que
                       // puede registrar tóner también desde "Por cobertura"; las demás las rechaza el servidor.
                       showToner: true,
@@ -351,6 +349,41 @@ class _MeterReadingsScreenState extends State<MeterReadingsScreen> {
             ),
         ],
       ),
+    );
+  }
+
+  /// En vista de lista la tarjeta queda plegada en una fila; al tocarla muestra lo mismo que en tarjetas.
+  Widget _assetEntry(
+    MeterReadingAsset asset,
+    bool compact, {
+    bool showToner = false,
+    bool showLastToner = false,
+  }) {
+    final card = _assetCard(
+      asset,
+      showToner: showToner,
+      showLastToner: showLastToner,
+    );
+    if (!compact) return card;
+    return ExpandableCompactRow(
+      key: ValueKey(asset.assetId),
+      accent: AppColors.signalBlue,
+      title: '${asset.assetBrandName} ${asset.model}',
+      subtitle: [
+        asset.clientName ?? 'Sin cliente',
+        asset.clientLocationName,
+        'Serie ${asset.serialNumber}',
+      ].whereType<String>().join(' · '),
+      trailing: Text(
+        asset.lastMeterReading == null
+            ? 'Sin contador'
+            : 'Contador ${asset.lastMeterReading!.toStringAsFixed(0)}',
+        style: const TextStyle(
+          fontWeight: FontWeight.w600,
+          fontSize: 12,
+        ).merge(AppTextStyles.tabularNumber),
+      ),
+      card: card,
     );
   }
 
@@ -473,7 +506,11 @@ class _MeterReadingsScreenState extends State<MeterReadingsScreen> {
   /// cliente) o ver como lista plana. Sin pestañas Vinculados/Por cobertura
   /// (esas son un concepto exclusivo del flujo de Técnico, sin equivalente
   /// en la web).
-  Widget _buildStaffBody(MeterReadingState state) {
+  Widget _buildStaffBody(
+    MeterReadingState state,
+    bool compact,
+    Widget viewModeBar,
+  ) {
     return Column(
       children: [
         Padding(
@@ -504,30 +541,22 @@ class _MeterReadingsScreenState extends State<MeterReadingsScreen> {
             onChanged: state.setViewMode,
             segments: const [
               ClaySegment(value: 'grouped', label: 'Agrupar por ciudad'),
-              ClaySegment(value: 'flat', label: 'Ver como lista'),
+              ClaySegment(value: 'flat', label: 'Sin agrupar'),
             ],
           ),
         ),
-        Expanded(child: _buildStaffList(state)),
+        viewModeBar,
+        Expanded(child: _buildStaffList(state, compact)),
       ],
     );
   }
 
-  Widget _buildStaffList(MeterReadingState state) {
+  Widget _buildStaffList(MeterReadingState state, bool compact) {
     if (state.loading && state.assets.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
     if (state.error != null && state.assets.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            state.error!,
-            style: const TextStyle(color: AppColors.signalRed),
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
+      return PlaceholderScreen.error(state.error!);
     }
     final filtered = state.filtered;
     if (filtered.isEmpty) {
@@ -544,7 +573,7 @@ class _MeterReadingsScreenState extends State<MeterReadingsScreen> {
         onRefresh: state.load,
         child: ListView(
           padding: const EdgeInsets.all(12),
-          children: [for (final asset in filtered) _assetCard(asset)],
+          children: [for (final asset in filtered) _assetEntry(asset, compact)],
         ),
       );
     }
@@ -593,7 +622,7 @@ class _MeterReadingsScreenState extends State<MeterReadingsScreen> {
                           ),
                           children: [
                             for (final asset in clientGroup.assets)
-                              _assetCard(asset),
+                              _assetEntry(asset, compact),
                           ],
                         ),
                       ),
@@ -609,25 +638,36 @@ class _MeterReadingsScreenState extends State<MeterReadingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Consumer<MeterReadingState>(
-      builder: (context, state, _) {
-        if (_isStaff) return _buildStaffBody(state);
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: ClaySegmentedControl<String>(
-                selected: _tab,
-                onChanged: (value) => setState(() => _tab = value),
-                segments: const [
-                  ClaySegment(value: 'coverage', label: 'Por cobertura'),
-                  ClaySegment(value: 'linked', label: 'Otras máquinas'),
-                ],
+      builder: (context, state, _) => ViewModeBuilder(
+        screen: 'meter-readings',
+        builder: (context, compact, toggle) {
+          final bar = ViewModeBar(compact: compact, onPressed: toggle);
+          if (_isStaff) return _buildStaffBody(state, compact, bar);
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: ClaySegmentedControl<String>(
+                  selected: _tab,
+                  onChanged: (value) => setState(() => _tab = value),
+                  segments: const [
+                    ClaySegment(value: 'coverage', label: 'Por cobertura'),
+                    ClaySegment(value: 'linked', label: 'Otras máquinas'),
+                  ],
+                ),
               ),
-            ),
-            Expanded(child: _buildList(state, coverage: _tab == 'coverage')),
-          ],
-        );
-      },
+              bar,
+              Expanded(
+                child: _buildList(
+                  state,
+                  coverage: _tab == 'coverage',
+                  compact: compact,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

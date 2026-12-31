@@ -9,6 +9,8 @@ import '../../utils/date_only.dart';
 import '../../widgets/clay_date_field.dart';
 import '../../widgets/clay_icon_badge.dart';
 import '../../widgets/clay_surface.dart';
+import '../../widgets/app_feedback.dart';
+import '../common/placeholder_screen.dart';
 
 // Color por estado del período "fuera de la oficina" — espejo del criterio
 // de TimeOff.statusLabel (models/technician_schedule.dart): anulado en rojo,
@@ -154,7 +156,7 @@ Future<void> _showAddDialog(
   );
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(error ?? 'Técnico marcado fuera de la oficina.')),
+      appResultSnackBar(error, 'Técnico marcado fuera de la oficina.'),
     );
   }
 }
@@ -192,7 +194,7 @@ class _Body extends StatelessWidget {
     final error = await state.cancel(item.id);
     if (context.mounted) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error ?? 'Listo.')));
+          .showSnackBar(appResultSnackBar(error, 'Listo.'));
     }
   }
 
@@ -203,16 +205,7 @@ class _Body extends StatelessWidget {
       return const Center(child: CircularProgressIndicator());
     }
     if (state.error != null && state.items.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            state.error!,
-            style: const TextStyle(color: AppColors.signalRed),
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
+      return PlaceholderScreen.error(state.error!);
     }
     if (state.items.isEmpty) {
       return const Center(

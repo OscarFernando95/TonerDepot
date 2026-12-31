@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import ViewToggle from '../../components/ViewToggle.vue'
+import { useViewMode } from '../../composables/useViewMode'
+import WorkCard, { type WorkLine } from '../../components/technicians/WorkCard.vue'
+import EmptyState from '../../components/EmptyState.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import { useRouter } from 'vue-router'
@@ -111,10 +115,22 @@ function goToDetail(contract: ContractDto) {
 
 onMounted(loadData)
 useRealtimeUpdates(['Contract'], () => loadData(true))
+
+const viewMode = useViewMode('contracts')
+
+
+function contractLines(c: ContractDto): WorkLine[] {
+  const lines: WorkLine[] = [
+    { icon: 'calendar', text: `${formatDateUTC(c.startDate)} — ${c.endDate ? formatDateUTC(c.endDate) : 'indefinida'}` },
+    { icon: 'machine', text: `${c.assetCount} ${c.assetCount === 1 ? 'activo' : 'activos'}` }
+  ]
+  if (c.includedPrintsPerMonth != null) lines.push({ icon: 'counter', text: `${c.includedPrintsPerMonth} impresiones incluidas al mes` })
+  return lines
+}
 </script>
 
 <template>
-  <div>
+  <div :class="{ 'view-list': viewMode === 'list' }">
     <div class="page-header">
       <h1>Contratos</h1>
       <el-button type="primary" @click="openCreateDialog">Nuevo contrato</el-button>
@@ -127,35 +143,27 @@ useRealtimeUpdates(['Contract'], () => loadData(true))
       <el-select v-model="filters.clientId" clearable filterable placeholder="Filtrar por cliente" style="width: 240px">
         <el-option v-for="c in clientOptions" :key="c.id" :label="c.name" :value="c.id" />
       </el-select>
+      <ViewToggle v-model="viewMode" />
     </div>
 
-    <el-table
-      :data="filteredContracts"
-      v-loading="loading"
-      stripe
-      @row-click="goToDetail"
-      class="clickable-rows"
-      :empty-text="emptyContractsText"
-    >
-      <el-table-column prop="clientName" label="Cliente" sortable />
-      <el-table-column prop="startDate" label="Vigencia" width="220" sortable>
-        <template #default="{ row }">
-          {{ formatDateUTC(row.startDate) }} —
-          {{ row.endDate ? formatDateUTC(row.endDate) : 'indefinida' }}
+    <div v-loading="loading" class="record-grid">
+      <WorkCard
+        v-for="row in filteredContracts"
+        :key="row.id"
+        class="record-card"
+        kind="contract"
+        :title="row.clientName"
+        :status-label="row.status"
+        :status-type="statusTagType(row.status)"
+        :lines="contractLines(row)"
+        @click="goToDetail(row)"
+      >
+        <template #actions>
+          <el-button class="tap-btn" @click.stop="goToDetail(row)">Ver detalle</el-button>
         </template>
-      </el-table-column>
-      <el-table-column prop="status" label="Estado" width="120" sortable>
-        <template #default="{ row }">
-          <el-tag :type="statusTagType(row.status)" size="small">{{ row.status }}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="includedPrintsPerMonth" label="Impresiones incluidas" width="160" sortable>
-        <template #default="{ row }">{{ row.includedPrintsPerMonth ?? '—' }}</template>
-      </el-table-column>
-      <el-table-column prop="assetCount" label="Activos" width="90" sortable>
-        <template #default="{ row }">{{ row.assetCount }}</template>
-      </el-table-column>
-    </el-table>
+      </WorkCard>
+      <EmptyState v-if="!loading && filteredContracts.length === 0">{{ emptyContractsText }}</EmptyState>
+    </div>
 
     <el-dialog v-model="dialogVisible" title="Nuevo contrato" width="480px">
       <el-form :model="form" label-position="top">
@@ -198,6 +206,17 @@ useRealtimeUpdates(['Contract'], () => loadData(true))
 </template>
 
 <style scoped>
+.record-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  gap: 0.9rem;
+  min-height: 3rem;
+}
+
+.record-card {
+  cursor: pointer;
+}
+
 .page-header {
   display: flex;
   align-items: center;

@@ -16,6 +16,10 @@ import '../../widgets/evidence_gallery.dart';
 import '../../widgets/machine_info_panel.dart';
 import '../../widgets/required_parts_editor.dart';
 import '../../widgets/status_chip.dart';
+import '../../widgets/app_feedback.dart';
+import '../../widgets/reopen_dialog.dart';
+import '../../widgets/work_card_frame.dart';
+import '../common/placeholder_screen.dart';
 
 /// Detalle de ticket — espejo de TicketDetailView.vue. Para
 /// Administrador/Coordinador (RoleNames.staffRoles) agrega asignar/reasignar
@@ -160,7 +164,7 @@ class _TicketDetailBody extends StatelessWidget {
       );
       if (!context.mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error ?? 'Ticket asignado.')));
+          .showSnackBar(appResultSnackBar(error, 'Ticket asignado.'));
     }
   }
 
@@ -169,10 +173,16 @@ class _TicketDetailBody extends StatelessWidget {
     TicketDetailState state,
     String status,
   ) async {
-    final error = await state.changeStatus(status);
+    // Devolver un ticket resuelto a "En proceso" es reabrirlo: el técnico necesita saber qué faltó.
+    String? reason;
+    if (state.ticket?.status == 'Resuelto' && status == 'EnProceso') {
+      reason = await showReopenDialog(context);
+      if (reason == null || !context.mounted) return;
+    }
+    final error = await state.changeStatus(status, reason: reason);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(error ?? 'Estado actualizado.')));
+        .showSnackBar(appResultSnackBar(error, 'Estado actualizado.'));
   }
 
   @override
@@ -183,16 +193,7 @@ class _TicketDetailBody extends StatelessWidget {
           return const Center(child: CircularProgressIndicator());
         }
         if (state.error != null && state.ticket == null) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                state.error!,
-                style: const TextStyle(color: AppColors.signalRed),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          );
+          return PlaceholderScreen.error(state.error!);
         }
         final ticket = state.ticket!;
         final canAssign =
@@ -248,6 +249,13 @@ class _TicketDetailBody extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(ticket.description),
+                    if (ticket.reopenReason != null) ...[
+                      const SizedBox(height: 10),
+                      WorkCallout(
+                        'Motivo de reapertura:\n${ticket.reopenReason}',
+                        highlight: true,
+                      ),
+                    ],
                     if (canAssign || transitions.isNotEmpty) ...[
                       const SizedBox(height: 16),
                       const Divider(height: 1, color: AppColors.neutralSoft),
@@ -295,10 +303,9 @@ class _TicketDetailBody extends StatelessWidget {
                     final error = await state.saveRequiredParts(parts);
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            error ?? 'Piezas obligatorias guardadas.',
-                          ),
+                        appResultSnackBar(
+                          error,
+                          'Piezas obligatorias guardadas.',
                         ),
                       );
                     }
@@ -393,6 +400,43 @@ class _TicketDetailBody extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
                       EvidenceGallery(ticketId: ticket.id),
+                      const Divider(height: 28, color: AppColors.neutralSoft),
+                      Text(
+                        'Piezas descargadas del inventario',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 4),
+                      if (ticket.consumedParts.isEmpty)
+                        const Text(
+                          'No se ha descargado ninguna pieza en este ticket.',
+                          style: TextStyle(color: AppColors.inkSecondary),
+                        )
+                      else
+                        for (final part in ticket.consumedParts)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(
+                              Icons.inventory_2_outlined,
+                              color: AppColors.signalBlue,
+                            ),
+                            title: Text(part.itemName),
+                            subtitle: Text(
+                              [
+                                'De ${part.sourceName}',
+                                if (part.registeredByName != null)
+                                  part.registeredByName!,
+                                _formatDateTime(part.occurredAt),
+                                if (part.deliveredToUser == true)
+                                  'Dejado al usuario',
+                              ].join(' · '),
+                            ),
+                            trailing: Text(
+                              part.quantityLabel,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
                     ],
                   ),
                 ),

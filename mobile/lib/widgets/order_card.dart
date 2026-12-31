@@ -90,7 +90,7 @@ class OrderCard extends StatelessWidget {
           ),
           if (order.description != null) ...[
             const SizedBox(height: 10),
-            WorkCallout(order.description!),
+            WorkCallout(order.descriptionLines!),
           ],
           const SizedBox(height: 10),
           Wrap(

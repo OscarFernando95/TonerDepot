@@ -6,6 +6,7 @@ import '../services/inventory_api.dart';
 import '../theme/app_theme.dart';
 import 'part_picker_sheet.dart';
 import 'quantity_stepper.dart';
+import 'app_feedback.dart';
 
 /// Editor de las piezas obligatorias de un ticket (solo personal): el técnico no podrá resolver el ticket sin
 /// registrarlas. Espejo de RequiredPartsEditor.vue.
@@ -38,10 +39,9 @@ class RequiredPartsEditor extends StatelessWidget {
     if (index >= 0) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '${option.name} ya está en la lista: ajusta su cantidad.',
-            ),
+          appSnackBar(
+            '${option.name} ya está en la lista: ajusta su cantidad.',
+            type: AppMessageType.warning,
           ),
         );
       }

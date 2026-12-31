@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import ViewToggle from '../../components/ViewToggle.vue'
+import { useViewMode } from '../../composables/useViewMode'
+import EmptyState from '../../components/EmptyState.vue'
 import { dateInputToIso } from '../../utils/dates'
 import MachineCard from '../../components/assets/MachineCard.vue'
-import { tonerSummaryLine } from '../../composables/useMachineToner'
 import { counterError, isCounterBelowLast, lastCounterText } from '../../composables/useCounterLimit'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
@@ -14,7 +16,6 @@ import * as meterReadingsApi from '../../api/meterReadings'
 import * as technicianSelfApi from '../../api/technicianSelf'
 import type { CityDto, ClientDto, MeterReadingAssetDto } from '../../api/types'
 import TonerDialog from '../../components/inventory/TonerDialog.vue'
-import RentalRetirementTag from '../../components/assets/RentalRetirementTag.vue'
 import MaintenanceChoiceDialog from '../../components/maintenance/MaintenanceChoiceDialog.vue'
 import { maintenanceStartedMessage, type MaintenanceChoice } from '../../composables/useMaintenanceChoice'
 import { useAuthStore } from '../../stores/auth'
@@ -33,10 +34,6 @@ const isTechnician = computed(() => auth.hasRole(RoleNames.Tecnico))
 // ya caen en cobertura, para no duplicarlos entre las dos pestañas).
 const tab = ref<'linked' | 'coverage'>('coverage')
 const activeTab = computed(() => (isTechnician.value ? tab.value : 'linked'))
-
-function lastTonerLabel(a: MeterReadingAssetDto) {
-  return tonerSummaryLine(a)
-}
 
 // Listado paginado y filtrado EN EL SERVIDOR (AUDIT.md H-11): antes se traían hasta 200 filas, se filtraban y
 // agrupaban en el cliente y, pasado ese tope, la lista quedaba incompleta sin avisar. `scope` elige la pestaña.
@@ -165,10 +162,13 @@ async function handleSave() {
 // ya tenía) se auto-vinculan sus activos ya instalados ahí — sin escuchar estos dos tópicos, "Por
 // cobertura" se quedaba mostrando el municipio nuevo pero vacío hasta recargar la página a mano.
 useRealtimeUpdates(['MeterReading', 'Asset', 'TechnicianAsset', 'Inventory', 'Technician', 'Zone'], () => loadAll())
+
+const viewMode = useViewMode('meter-readings')
+
 </script>
 
 <template>
-  <div>
+  <div :class="{ 'view-list': viewMode === 'list' }">
     <h1>{{ isTechnician ? 'Mis máquinas' : 'Lectura de contadores' }}</h1>
     <p class="hint">
       <template v-if="isTechnician">
@@ -203,58 +203,24 @@ useRealtimeUpdates(['MeterReading', 'Asset', 'TechnicianAsset', 'Inventory', 'Te
       </el-select>
       <el-button v-if="hasFilters" link @click="clearFilters">Limpiar filtros</el-button>
       <span class="results-count">{{ total }} {{ total === 1 ? 'resultado' : 'resultados' }}</span>
+      <ViewToggle v-model="viewMode" />
     </div>
 
-    <!-- Técnico: tarjetas con la información de cada máquina y sus tres acciones. -->
-    <div v-if="isTechnician" v-loading="loading" class="machine-grid">
+    <!-- Tarjetas con la información de cada máquina y sus acciones. -->
+    <div v-loading="loading" class="machine-grid">
       <MachineCard
         v-for="a in assets"
         :key="a.assetId"
         :asset="a"
         @register="openRegisterDialog(a)"
         @toner="openToner(a)"
+        :show-maintenance="isTechnician"
         @maintenance="openMaintenanceDialog(a)"
       />
-      <p v-if="!loading && assets.length === 0" class="machine-empty">
-        {{ hasFilters ? 'Ninguna máquina coincide con la búsqueda.' : 'No tienes máquinas asignadas.' }}
-      </p>
+      <EmptyState v-if="!loading && assets.length === 0">
+        {{ hasFilters ? 'Ninguna máquina coincide con la búsqueda.' : isTechnician ? 'No tienes máquinas asignadas.' : 'No hay máquinas.' }}
+      </EmptyState>
     </div>
-
-    <!-- Sin columnas ordenables: con paginación del servidor un orden por columna solo reordenaría la página visible. -->
-    <el-table v-else :data="assets" v-loading="loading" stripe :empty-text="hasFilters ? 'Ninguna máquina coincide con los filtros.' : 'No hay máquinas.'">
-      <el-table-column prop="assetBrandName" label="Marca" width="120" />
-      <el-table-column prop="model" label="Modelo" />
-      <el-table-column prop="serialNumber" label="Serie" width="140" />
-      <el-table-column prop="clientName" label="Cliente">
-        <template #default="{ row }">{{ row.clientName ?? '—' }}</template>
-      </el-table-column>
-      <el-table-column prop="clientLocationName" label="Sede">
-        <template #default="{ row }">{{ row.clientLocationName ?? '—' }}</template>
-      </el-table-column>
-      <el-table-column prop="area" label="Área" width="140">
-        <template #default="{ row }">{{ row.area ?? '—' }}</template>
-      </el-table-column>
-      <el-table-column prop="cityName" label="Ciudad" width="140">
-        <template #default="{ row }">{{ row.cityName ?? '—' }}</template>
-      </el-table-column>
-      <el-table-column prop="lastMeterReading" label="Último contador" width="210">
-        <template #default="{ row }">
-          {{ row.lastMeterReading ?? '—' }}
-          <RentalRetirementTag :subject="row" />
-        </template>
-      </el-table-column>
-      <el-table-column label="Último tóner" min-width="220">
-        <template #default="{ row }">{{ lastTonerLabel(row) }}</template>
-      </el-table-column>
-      <el-table-column label="" :width="isTechnician ? 380 : 250">
-        <template #default="{ row }">
-          <el-button type="primary" size="small" @click="openRegisterDialog(row)">Registrar contador</el-button>
-          <el-button size="small" @click="openToner(row)">Tóner</el-button>
-          <!-- Solo el técnico: el staff pide el mantenimiento desde el detalle del activo. -->
-          <el-button v-if="isTechnician" size="small" @click="openMaintenanceDialog(row)">Mantenimiento</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
 
     <el-pagination
       v-if="total > PAGE_SIZE"

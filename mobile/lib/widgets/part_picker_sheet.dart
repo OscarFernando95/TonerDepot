@@ -7,6 +7,7 @@ import '../services/api_client.dart';
 import '../services/inventory_api.dart';
 import '../theme/app_theme.dart';
 import 'part_request_button.dart';
+import '../screens/common/placeholder_screen.dart';
 
 /// Hoja con búsqueda (con debounce) sobre /inventory/parts para elegir un ítem. Devuelve la opción elegida.
 /// Con [category] = 'Toner' la usa el formulario de tóner; sin categoría, el "Agregar repuesto" del check-out.
@@ -169,13 +170,7 @@ class _PartPickerSheetState extends State<PartPickerSheet> {
       return const Center(child: CircularProgressIndicator());
     }
     if (_error != null) {
-      return Center(
-        child: Text(
-          _error!,
-          style: const TextStyle(color: AppColors.signalRed),
-          textAlign: TextAlign.center,
-        ),
-      );
+      return PlaceholderScreen.error(_error!);
     }
     if (_results.isEmpty) {
       return const Center(

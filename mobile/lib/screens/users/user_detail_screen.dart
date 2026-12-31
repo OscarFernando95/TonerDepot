@@ -17,6 +17,7 @@ import '../../widgets/client_location_access_picker.dart';
 import '../../widgets/clay_surface.dart';
 import '../../widgets/department_city_picker.dart';
 import '../../widgets/status_chip.dart';
+import '../../widgets/app_feedback.dart';
 
 // Espejo de _roleIcon en users_list_screen.dart.
 IconData _roleIcon(String roleName) {
@@ -188,9 +189,7 @@ class _UserDetailBody extends StatelessWidget {
                         );
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(error ?? 'Usuario actualizado.'),
-                            ),
+                            appResultSnackBar(error, 'Usuario actualizado.'),
                           );
                         }
                       }
@@ -273,9 +272,9 @@ class _UserDetailBody extends StatelessWidget {
     if (result == null || !context.mounted) return;
     final error = await state.setClientLocations(result.requestIds);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(error ?? 'Sedes de acceso actualizadas.')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(appResultSnackBar(error, 'Sedes de acceso actualizadas.'));
   }
 
   Future<void> _confirmResetPassword(
@@ -307,7 +306,7 @@ class _UserDetailBody extends StatelessWidget {
     if (!context.mounted) return;
     if (result.error != null) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(result.error!)));
+          .showSnackBar(appSnackBar(result.error!, type: AppMessageType.error));
       return;
     }
     await showDialog<void>(
@@ -337,7 +336,10 @@ class _UserDetailBody extends StatelessWidget {
             onPressed: () {
               Clipboard.setData(ClipboardData(text: result.password!));
               ScaffoldMessenger.of(dialogContext).showSnackBar(
-                const SnackBar(content: Text('Contraseña copiada.')),
+                appSnackBar(
+                  'Contraseña copiada.',
+                  type: AppMessageType.success,
+                ),
               );
             },
             child: const Text('Copiar'),
@@ -378,13 +380,11 @@ class _UserDetailBody extends StatelessWidget {
 
     final result = await state.revokeSessions();
     if (!context.mounted) return;
-    final message =
-        result.error ??
-        (result.revoked! > 0
-            ? 'Se cerraron ${result.revoked} sesión(es).'
-            : 'El usuario no tenía sesiones activas.');
+    final done = (result.revoked! > 0
+        ? 'Se cerraron ${result.revoked} sesión(es).'
+        : 'El usuario no tenía sesiones activas.');
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+        .showSnackBar(appResultSnackBar(result.error, done));
   }
 
   @override
@@ -507,10 +507,9 @@ class _UserDetailBody extends StatelessWidget {
                               );
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      error ?? 'Estado actualizado.',
-                                    ),
+                                  appResultSnackBar(
+                                    error,
+                                    'Estado actualizado.',
                                   ),
                                 );
                               }
