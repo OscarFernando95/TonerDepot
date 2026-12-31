@@ -160,7 +160,7 @@ async function saveManualOrder(choice: MaintenanceChoice) {
     router.push({ name: 'maintenance-order-detail', params: { id: data.id } })
   } catch (err: any) {
     console.error('No se pudo pedir el mantenimiento:', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo pedir el mantenimiento.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo pedir el mantenimiento.'))
   } finally {
     creatingManualOrder.value = false
   }

@@ -135,7 +135,7 @@ async function saveQuickModel() {
     form.assetModelId = data.id
   } catch (err: any) {
     console.error('AssetsListView.saveQuickModel failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo crear el modelo.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo crear el modelo.'))
   } finally {
     savingQuickModel.value = false
   }
@@ -156,7 +156,7 @@ const {
   filters,
   pageSize: PAGE_SIZE,
   label: 'AssetsListView',
-  onError: (err: any) => ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar los activos.')
+  onError: (err: any) => ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar los activos.'))
 })
 
 // La búsqueda por texto espera a que se deje de escribir: sin esto cada tecla sería una petición.
@@ -190,7 +190,7 @@ async function loadCatalogs() {
     brands.value = data
   } catch (err: any) {
     console.error('AssetsListView: no se pudieron cargar las marcas', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar las marcas.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar las marcas.'))
   }
   citiesApi.listCities().then(({ data }) => (cityOptions.value = data))
     .catch((err) => console.error('AssetsListView: no se pudieron cargar las ciudades', err))

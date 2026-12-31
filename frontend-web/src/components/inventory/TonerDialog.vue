@@ -8,6 +8,7 @@ import { usePartRequestSender } from '../../composables/usePartRequests'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import { capQuantity, quantityMax, shortageMessage } from '../../composables/useStockLimits'
 import PartRequestButton from './PartRequestButton.vue'
+import { apiErrorMessage } from '../../utils/apiError'
 
 // Tóner entregado o cambiado en una máquina: sirve para saber cuántos gasta cada máquina en un rango de fechas. La
 // fecha por defecto es la del momento del registro. Un técnico solo puede en las máquinas que tiene vinculadas.
@@ -84,7 +85,7 @@ async function loadHistory() {
     history.value = data.items
   } catch (err: any) {
     console.error('TonerDialog.loadHistory failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar el historial de tóner.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cargar el historial de tóner.'))
   } finally {
     loadingHistory.value = false
   }
@@ -132,7 +133,7 @@ async function save() {
     emit('saved')
   } catch (err: any) {
     console.error('TonerDialog.save failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo registrar el tóner.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo registrar el tóner.'))
     if (err.response?.status === 409) void refreshStock()
   } finally {
     saving.value = false

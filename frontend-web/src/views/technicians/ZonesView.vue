@@ -6,6 +6,7 @@ import * as citiesApi from '../../api/cities'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import type { CityDto } from '../../api/types'
 import type { ZoneDto } from '../../api/zones'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const zones = ref<ZoneDto[]>([])
 const cities = ref<CityDto[]>([])
@@ -43,7 +44,7 @@ async function loadData(silent = false) {
     cities.value = citiesRes.data
   } catch (err: any) {
     console.error('ZonesView.loadData failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar las zonas.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar las zonas.'))
   } finally {
     loading.value = false
   }
@@ -71,7 +72,7 @@ async function saveName() {
     await loadData(true)
   } catch (err: any) {
     console.error('ZonesView.saveName failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo guardar la zona.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo guardar la zona.'))
   } finally {
     savingName.value = false
   }
@@ -93,7 +94,7 @@ async function saveCities() {
     await loadData(true)
   } catch (err: any) {
     console.error('ZonesView.saveCities failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron guardar los municipios.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron guardar los municipios.'))
   } finally {
     savingCities.value = false
   }
@@ -115,7 +116,7 @@ async function removeZone(zone: ZoneDto) {
     await loadData(true)
   } catch (err: any) {
     console.error('ZonesView.removeZone failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo eliminar la zona.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo eliminar la zona.'))
   }
 }
 

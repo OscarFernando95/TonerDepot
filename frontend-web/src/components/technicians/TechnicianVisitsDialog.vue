@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as techniciansApi from '../../api/technicians'
 import type { TechnicianDto, TimeLogDto } from '../../api/technicians'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const dateTimeFormatter = new Intl.DateTimeFormat('es-CO', { dateStyle: 'short', timeStyle: 'short' })
 const formatDateTime = (iso: string) => dateTimeFormatter.format(new Date(iso))
@@ -35,7 +36,7 @@ async function open(target: TechnicianDto) {
     visits.value = data
   } catch (err: any) {
     console.error('No se pudo cargar el historial de visitas:', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar el historial de visitas.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cargar el historial de visitas.'))
   } finally {
     loading.value = false
   }

@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as techniciansApi from '../../api/technicians'
 import type { TechnicianDto, TimeOffDto } from '../../api/technicians'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const emit = defineEmits<{ (e: 'changed'): void }>()
 
@@ -25,7 +26,7 @@ async function load() {
     items.value = data
   } catch (err: any) {
     console.error('No se pudieron cargar los períodos fuera de la oficina:', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar el listado.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cargar el listado.'))
   } finally {
     loading.value = false
   }
@@ -56,8 +57,7 @@ async function add() {
     emit('changed')
   } catch (err: any) {
     console.error('No se pudo marcar fuera de la oficina:', err)
-    const errors = err.response?.data?.errors
-    ElMessage.error((errors && Object.values(errors).flat().join(' ')) || err.response?.data?.title || 'No se pudo guardar.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo guardar.'))
   } finally {
     saving.value = false
   }
@@ -77,7 +77,7 @@ async function cancel(item: TimeOffDto) {
     emit('changed')
   } catch (err: any) {
     console.error('No se pudo cancelar el período:', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cancelar.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cancelar.'))
   }
 }
 

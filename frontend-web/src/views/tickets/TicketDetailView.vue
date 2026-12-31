@@ -59,8 +59,7 @@ async function saveRequiredParts() {
     ElMessage({ type: 'success', message: 'Piezas obligatorias guardadas.', duration: 1200 })
   } catch (err: any) {
     console.error('saveRequiredParts failed', err)
-    const detail = Object.values(err.response?.data?.errors ?? {}).flat().join(' ')
-    ElMessage.error(detail || err.response?.data?.title || 'No se pudieron guardar las piezas obligatorias.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron guardar las piezas obligatorias.'))
     // La lista vuelve a lo que sí quedó guardado en el servidor.
     requiredParts.value = (ticket.value?.requiredParts ?? []).map((p) => ({ ...p }))
   } finally {

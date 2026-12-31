@@ -15,6 +15,7 @@ import TechnicianVisitsDialog from '../../components/technicians/TechnicianVisit
 import { useStatusTag } from '../../composables/useStatusTag'
 import { splitPartRequests, useOpenPartRequests } from '../../composables/usePartRequests'
 import PartRequestNotice from '../../components/technicians/PartRequestNotice.vue'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const visitsDialogRef = ref<InstanceType<typeof TechnicianVisitsDialog> | null>(null)
 
@@ -87,7 +88,7 @@ async function loadData() {
     zones.value = zonesRes.data
   } catch (err: any) {
     console.error('TechniciansView.loadData failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar los técnicos.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar los técnicos.'))
   } finally {
     loading.value = false
   }
@@ -105,7 +106,7 @@ async function openZonesDialog(technician: TechnicianDto) {
     selectedZoneIds.value = data.map((z) => z.zoneId)
   } catch (err: any) {
     console.error('TechniciansView.openZonesDialog failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar las zonas.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar las zonas.'))
   } finally {
     loadingZones.value = false
   }
@@ -121,7 +122,7 @@ async function saveZones() {
     await loadData()
   } catch (err: any) {
     console.error('TechniciansView.saveZones failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron guardar las zonas.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron guardar las zonas.'))
   } finally {
     savingZones.value = false
   }
@@ -142,7 +143,7 @@ async function openAssetsDialog(technician: TechnicianDto) {
     installedAssets.value = assetsRes
   } catch (err: any) {
     console.error('TechniciansView.openAssetsDialog failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar los activos.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar los activos.'))
   } finally {
     loadingAssets.value = false
   }
@@ -156,7 +157,7 @@ async function linkAsset(asset: AssetDto) {
     linkedAssets.value = [...linkedAssets.value, data]
   } catch (err: any) {
     console.error('TechniciansView.linkAsset failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo vincular el activo.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo vincular el activo.'))
   } finally {
     savingAsset.value = false
   }
@@ -178,7 +179,7 @@ async function linkAllVisible() {
     ElMessage.success(`${toLink.length} activo(s) vinculado(s).`)
   } catch (err: any) {
     console.error('TechniciansView.linkAllVisible failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron vincular todos los activos.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron vincular todos los activos.'))
   } finally {
     savingAsset.value = false
   }
@@ -192,7 +193,7 @@ async function unlinkAsset(item: TechnicianAssetDto) {
     ElMessage.success('Activo desvinculado.')
   } catch (err: any) {
     console.error('TechniciansView.unlinkAsset failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo desvincular el activo.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo desvincular el activo.'))
   }
 }
 

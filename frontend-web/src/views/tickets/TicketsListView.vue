@@ -98,7 +98,7 @@ const {
   filters,
   pageSize: PAGE_SIZE,
   label: 'TicketsListView',
-  onError: (err: any) => ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar los tickets.')
+  onError: (err: any) => ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar los tickets.'))
 })
 
 // La búsqueda por texto espera a que se deje de escribir: sin esto cada tecla sería una petición.

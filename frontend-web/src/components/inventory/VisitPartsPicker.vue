@@ -10,6 +10,7 @@ import { useRealtimeUpdates } from '../../composables/useRealtime'
 import { canUse, capQuantity, quantityMax, shortageMessage } from '../../composables/useStockLimits'
 import GramsModeSwitch from './GramsModeSwitch.vue'
 import PartRequestButton from './PartRequestButton.vue'
+import { apiErrorMessage } from '../../utils/apiError'
 
 // Piezas cambiadas en una visita. En una orden que incluye cambio de consumibles muestra el kit base del modelo
 // (marcado por defecto lo que tiene saldo; desmarcar = no se cambió) y, en cualquier ticket u orden, permite agregar
@@ -98,7 +99,7 @@ async function load() {
     }))
   } catch (err: any) {
     console.error('VisitPartsPicker.load failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar el kit de consumibles.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cargar el kit de consumibles.'))
   } finally {
     loading.value = false
     await applyRequired()

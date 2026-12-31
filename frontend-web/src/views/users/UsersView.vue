@@ -198,7 +198,7 @@ async function saveAccess() {
     await loadData()
   } catch (err: any) {
     console.error('No se pudieron actualizar las sedes de acceso', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron actualizar las sedes de acceso.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron actualizar las sedes de acceso.'))
   } finally {
     accessSaving.value = false
   }

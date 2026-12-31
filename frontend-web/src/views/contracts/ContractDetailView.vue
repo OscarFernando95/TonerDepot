@@ -195,7 +195,7 @@ async function saveEndLink() {
     contract.value = contractData
   } catch (err: any) {
     console.error('ContractDetailView.saveEndLink failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo finalizar la vinculación.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo finalizar la vinculación.'))
   } finally {
     savingEndLink.value = false
   }

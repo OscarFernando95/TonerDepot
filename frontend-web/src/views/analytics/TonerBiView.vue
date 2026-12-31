@@ -11,6 +11,7 @@ import { useRealtimeUpdates } from '../../composables/useRealtime'
 import MonthlyBarChart from '../../components/analytics/MonthlyBarChart.vue'
 import type { AssetBrandDto, AssetModelDto, ClientDto } from '../../api/types'
 import type { ZoneDto } from '../../api/zones'
+import { apiErrorMessage } from '../../utils/apiError'
 
 // BI de consumo de tóner (solo Administrador). Sin precios ni costos por decisión de negocio: mide unidades y duración.
 const zones = ref<ZoneDto[]>([])
@@ -80,7 +81,7 @@ async function reload(silent = false) {
     await Promise.all([loadSummary(), loadMachines()])
   } catch (err: any) {
     console.error('TonerBiView.reload failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar el BI de tóner.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cargar el BI de tóner.'))
   } finally {
     loading.value = false
   }

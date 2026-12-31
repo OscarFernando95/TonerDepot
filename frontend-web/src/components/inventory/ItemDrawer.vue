@@ -6,6 +6,7 @@ import EmptyState from '../EmptyState.vue'
 import { formatQuantity } from '../../composables/useGramsDisplay'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import { InventoryCategoryLabels, listMovements, listStock, type InventoryCategory, type InventoryMovementDto, type StockRowDto } from '../../api/inventory'
+import { apiErrorMessage } from '../../utils/apiError'
 
 // Ficha de una pieza: cuánto hay en cada ubicación y su historial de cargues y descargues.
 export type InventoryPiece = {
@@ -41,7 +42,7 @@ async function load() {
     cursor.value = movementRes.data.hasMore ? movementRes.data.nextCursor ?? null : null
   } catch (err: any) {
     console.error('ItemDrawer.load failed', err)
-    if (current === request) ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar la pieza.')
+    if (current === request) ElMessage.error(apiErrorMessage(err, 'No se pudo cargar la pieza.'))
   } finally {
     if (current === request) loading.value = false
   }
@@ -58,7 +59,7 @@ async function loadMore() {
     cursor.value = data.hasMore ? data.nextCursor ?? null : null
   } catch (err: any) {
     console.error('ItemDrawer.loadMore failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar el historial.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cargar el historial.'))
   } finally {
     loadingMore.value = false
   }

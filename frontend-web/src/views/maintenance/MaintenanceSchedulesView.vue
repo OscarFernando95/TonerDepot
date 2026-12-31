@@ -41,7 +41,7 @@ const {
     filters,
     pageSize: PAGE_SIZE,
     label: 'MaintenanceSchedulesView',
-    onError: (err: any) => ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar los cronogramas.')
+    onError: (err: any) => ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar los cronogramas.'))
   }
 )
 

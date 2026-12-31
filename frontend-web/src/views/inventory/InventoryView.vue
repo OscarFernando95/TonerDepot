@@ -25,6 +25,7 @@ import {
   type StockRowDto
 } from '../../api/inventory'
 import { RoleNames, type CityDto } from '../../api/types'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const auth = useAuthStore()
 const isAdmin = computed(() => auth.hasRole(RoleNames.Administrador))
@@ -62,7 +63,7 @@ async function loadStock(silent = false) {
     stockTotal.value = data.totalCount ?? data.items.length
   } catch (err: any) {
     console.error('InventoryView.loadStock failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar las existencias.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar las existencias.'))
   } finally {
     if (current === stockRequest) stockLoading.value = false
   }
@@ -90,7 +91,7 @@ async function loadMovements(more = false) {
     movementsCursor.value = data.hasMore ? data.nextCursor ?? null : null
   } catch (err: any) {
     console.error('InventoryView.loadMovements failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar los movimientos.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar los movimientos.'))
   } finally {
     if (current === movementsRequest) movementsLoading.value = false
   }
@@ -120,7 +121,7 @@ async function loadItems() {
     itemsTotal.value = data.totalCount ?? data.items.length
   } catch (err: any) {
     console.error('InventoryView.loadItems failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar el catálogo.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cargar el catálogo.'))
   } finally {
     if (current === itemsRequest) itemsLoading.value = false
   }
@@ -204,7 +205,7 @@ async function saveItem() {
     await loadItems()
   } catch (err: any) {
     console.error('InventoryView.saveItem failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo guardar el ítem.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo guardar el ítem.'))
   } finally {
     savingItem.value = false
   }
@@ -287,7 +288,7 @@ async function saveOperation() {
     await Promise.all([loadStock(true), loadMovements()])
   } catch (err: any) {
     console.error('InventoryView.saveOperation failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo registrar el movimiento.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo registrar el movimiento.'))
   } finally {
     savingOp.value = false
   }
@@ -314,7 +315,7 @@ async function saveMain() {
     await loadLocations()
   } catch (err: any) {
     console.error('InventoryView.saveMain failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo actualizar la sede principal.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudo actualizar la sede principal.'))
   } finally {
     savingMain.value = false
   }
@@ -328,7 +329,7 @@ async function loadLocations() {
     syncMainForm()
   } catch (err: any) {
     console.error('InventoryView.loadLocations failed', err)
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar las ubicaciones.')
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar las ubicaciones.'))
   }
 }
 
