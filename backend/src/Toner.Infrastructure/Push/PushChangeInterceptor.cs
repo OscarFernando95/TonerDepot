@@ -20,6 +20,8 @@ namespace Toner.Infrastructure.Push;
 //   - A los técnicos de la zona: un equipo queda pendiente de instalar (lista abierta, nadie lo tiene asignado).
 //   - Al staff: un ticket queda sin asignar (el motor no encontró técnico disponible).
 //   - Al staff: un técnico pide un repuesto o tóner.
+//   - Al usuario Cliente de la empresa: su ticket se asigna, se atiende, se resuelve o cancela; su mantenimiento se
+//     programa, se comenta o se completa; su equipo queda instalado (ver NotifyClientUsersAsync).
 //
 // Aquí el mensaje es genérico y los datos van solo con ids; PushNotifier le agrega el resumen operativo (cliente y
 // ciudad, criticidad, equipo y área) al enviar — ver IPushNotifier y PushDetail.
@@ -33,6 +35,16 @@ public sealed class PushChangeInterceptor : SaveChangesInterceptor
     public const string EventAvailable = "available";
     public const string EventCommented = "commented";
     public const string EventRequested = "requested";
+
+    // Avisos al usuario Cliente (la app del cliente). Solo hechos de su servicio; nunca datos internos.
+    public const string EventClientAssigned = "assigned";
+    public const string EventClientInProgress = "inprogress";
+    public const string EventClientResolved = "resolved";
+    public const string EventClientCancelled = "cancelled";
+    public const string EventClientScheduled = "scheduled";
+    public const string EventClientCompleted = "completed";
+    public const string EventClientCommented = "commented";
+    public const string EventClientInstalled = "installed";
 
     // Se resuelve al publicar y no al construir: el notificador depende de la fábrica de DbContext, y la fábrica
     // construye sus opciones con este interceptor — resolverlo en el constructor sería una dependencia circular
@@ -111,6 +123,7 @@ public sealed class PushChangeInterceptor : SaveChangesInterceptor
                         isCancelled: ticket.Status == ServiceTicketStatus.Cancelado,
                         becameUnassigned: ticket.Status == ServiceTicketStatus.SinAsignar,
                         selfAssigned: selfAssigned.Contains(ticket.Id));
+                    CaptureClientTicket(events, entry, ticket);
                     break;
                 case MaintenanceOrder order:
                     CaptureAssignment(events, entry, "order", order.Id, order.TechnicianId,
@@ -118,9 +131,11 @@ public sealed class PushChangeInterceptor : SaveChangesInterceptor
                         isCancelled: order.Status == MaintenanceOrderStatus.Cancelada,
                         becameUnassigned: false,
                         selfAssigned: selfAssigned.Contains(order.Id));
+                    CaptureClientOrder(events, entry, order);
                     break;
                 case Asset asset:
                     CaptureInstallation(events, entry, asset);
+                    CaptureClientAsset(events, entry, asset);
                     break;
                 case PartRequest partRequest when entry.State == EntityState.Added:
                     events.Add(new("partrequest", partRequest.Id, EventRequested, null));
@@ -129,6 +144,14 @@ public sealed class PushChangeInterceptor : SaveChangesInterceptor
                 case MaintenanceOrderComment comment when entry.State == EntityState.Added
                     && comment.Kind == OrderCommentKind.Comentario && comment.AuthorRole == RoleNames.Cliente:
                     events.Add(new("order", comment.MaintenanceOrderId, EventCommented, null));
+                    break;
+                // Al cliente: el técnico programó la visita, o alguien de la empresa le escribió en el hilo.
+                case MaintenanceOrderComment comment when entry.State == EntityState.Added && comment.Kind == OrderCommentKind.Programacion:
+                    events.Add(new("client-order", comment.MaintenanceOrderId, EventClientScheduled, null));
+                    break;
+                case MaintenanceOrderComment comment when entry.State == EntityState.Added
+                    && comment.Kind == OrderCommentKind.Comentario && comment.AuthorRole != RoleNames.Cliente:
+                    events.Add(new("client-order", comment.MaintenanceOrderId, EventClientCommented, null));
                     break;
             }
         }
@@ -169,6 +192,57 @@ public sealed class PushChangeInterceptor : SaveChangesInterceptor
         if (becamePending)
         {
             events.Add(new("installation", asset.Id, EventAvailable, null));
+        }
+    }
+
+    // Al cliente: su ticket tiene técnico, el técnico ya lo está atendiendo, o quedó resuelto / cancelado.
+    private static void CaptureClientTicket(List<PushEvent> events, EntityEntry entry, ServiceTicket ticket)
+    {
+        var added = entry.State == EntityState.Added;
+        var technician = entry.Property(nameof(ServiceTicket.TechnicianId));
+        var technicianChanged = added || (technician.IsModified && !Equals(technician.OriginalValue, technician.CurrentValue));
+        if (ticket.TechnicianId.HasValue && technicianChanged)
+        {
+            events.Add(new("client-ticket", ticket.Id, EventClientAssigned, null));
+        }
+
+        var status = entry.Property(nameof(ServiceTicket.Status));
+        if (!added && status.IsModified && !Equals(status.OriginalValue, status.CurrentValue))
+        {
+            var eventName = ticket.Status switch
+            {
+                ServiceTicketStatus.EnProceso => EventClientInProgress,
+                ServiceTicketStatus.Resuelto => EventClientResolved,
+                ServiceTicketStatus.Cancelado => EventClientCancelled,
+                _ => null
+            };
+            if (eventName is not null)
+            {
+                events.Add(new("client-ticket", ticket.Id, eventName, null));
+            }
+        }
+    }
+
+    // Al cliente: su mantenimiento quedó completado.
+    private static void CaptureClientOrder(List<PushEvent> events, EntityEntry entry, MaintenanceOrder order)
+    {
+        var status = entry.Property(nameof(MaintenanceOrder.Status));
+        if (entry.State == EntityState.Modified && status.IsModified && !Equals(status.OriginalValue, status.CurrentValue)
+            && order.Status == MaintenanceOrderStatus.Completada)
+        {
+            events.Add(new("client-order", order.Id, EventClientCompleted, null));
+        }
+    }
+
+    // Al cliente: su equipo quedó instalado.
+    private static void CaptureClientAsset(List<PushEvent> events, EntityEntry entry, Asset asset)
+    {
+        var status = entry.Property(nameof(Asset.LifecycleStatus));
+        if (entry.State == EntityState.Modified && status.IsModified && !Equals(status.OriginalValue, status.CurrentValue)
+            && asset.LifecycleStatus == AssetLifecycleStatus.Instalado
+            && Equals(status.OriginalValue, AssetLifecycleStatus.PendienteInstalacion))
+        {
+            events.Add(new("client-asset", asset.Id, EventClientInstalled, null));
         }
     }
 
@@ -235,7 +309,11 @@ public sealed class PushChangeInterceptor : SaveChangesInterceptor
                 {
                     var notifier = _notifierFactory();
                     var message = BuildMessage(e);
-                    if (e.TechnicianId.HasValue)
+                    if (e.Kind.StartsWith("client-", StringComparison.Ordinal))
+                    {
+                        await notifier.NotifyClientUsersAsync(e.Kind, e.EntityId, message);
+                    }
+                    else if (e.TechnicianId.HasValue)
                     {
                         await notifier.NotifyTechniciansAsync(new[] { e.TechnicianId.Value }, message);
                     }
@@ -271,6 +349,14 @@ public sealed class PushChangeInterceptor : SaveChangesInterceptor
 
         var (title, body) = (e.Kind, e.Event) switch
         {
+            ("client-ticket", EventClientAssigned) => ("Técnico asignado", "Tu ticket ya tiene un técnico asignado."),
+            ("client-ticket", EventClientInProgress) => ("Técnico atendiendo", "Un técnico está atendiendo tu ticket."),
+            ("client-ticket", EventClientResolved) => ("Ticket resuelto", "Tu ticket fue resuelto. Ábrelo para ver el detalle."),
+            ("client-ticket", EventClientCancelled) => ("Ticket cancelado", "Tu ticket fue cancelado."),
+            ("client-order", EventClientScheduled) => ("Mantenimiento programado", "Tu mantenimiento tiene fecha de visita. Ábrelo para verla."),
+            ("client-order", EventClientCompleted) => ("Mantenimiento completado", "Se completó el mantenimiento de tu equipo."),
+            ("client-order", EventClientCommented) => ("Mensaje sobre tu mantenimiento", "Tienes un mensaje nuevo en el hilo de tu mantenimiento."),
+            ("client-asset", EventClientInstalled) => ("Equipo instalado", "Tu equipo ya quedó instalado."),
             ("ticket", EventAssigned) => ("Nuevo ticket asignado", "Abre Toner para ver los detalles."),
             ("order", EventAssigned) => ("Nueva orden de mantenimiento", "Abre Toner para ver los detalles."),
             (_, EventRemoved) => ("Cambio en tus asignaciones", "Un servicio que tenías ya no está a tu cargo."),

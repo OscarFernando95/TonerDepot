@@ -16,7 +16,7 @@ final _uuidPattern = RegExp(
 );
 
 /// A qué pantalla lleva tocar una notificación. El payload trae solo identificadores (type: ticket | order |
-/// installation | partrequest, id, event: assigned | removed | cancelled | unassigned | available | requested); el detalle se pide a la API con
+/// installation | partrequest | client-ticket | client-order | client-asset, id, event: assigned | removed | cancelled | unassigned | available | requested); el detalle se pide a la API con
 /// la sesión del usuario. Devuelve null si el payload no es reconocible (no se navega a nada).
 String? pushTargetPath(Map<String, dynamic> data) {
   final type = data['type']?.toString();
@@ -24,7 +24,16 @@ String? pushTargetPath(Map<String, dynamic> data) {
   final event = data['event']?.toString();
   // Pedido de repuesto (solo le llega al staff): se atiende en la pantalla de técnicos.
   if (type == 'partrequest') return '/technicians';
-  if (type != 'ticket' && type != 'order' && type != 'installation') return null;
+  // Avisos al usuario Cliente: su ticket, su mantenimiento o su equipo.
+  if (type == 'client-ticket') {
+    return id != null && _uuidPattern.hasMatch(id)
+        ? '/tickets/$id'
+        : '/tickets';
+  }
+  if (type == 'client-order') return '/my-maintenance';
+  if (type == 'client-asset') return '/my-assets';
+  if (type != 'ticket' && type != 'order' && type != 'installation')
+    return null;
   // Las instalaciones pendientes no tienen pantalla de detalle propia: viven en la lista de Mi trabajo.
   if (type == 'installation') return '/my-work';
   // Un servicio que ya no es mío (reasignado o cancelado): la pantalla útil es mi trabajo, no su detalle.
@@ -73,7 +82,9 @@ class PushService {
             );
             if (path != null) onOpen(path);
           } catch (e, st) {
-            debugPrint('PushService: payload de notificación ilegible: $e\n$st');
+            debugPrint(
+              'PushService: payload de notificación ilegible: $e\n$st',
+            );
           }
         },
       );

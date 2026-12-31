@@ -46,6 +46,16 @@ export interface DashboardSummaryDto {
   ticketsByCity: CityTicketBacklogDto[]
   technicianUtilization: TechnicianUtilizationDto[]
   slaCompliance: SlaComplianceDto
+  // Contratos vencidos o cancelados que todavía tienen equipos vinculados.
+  expiredContracts: ExpiredContractDto[]
+}
+
+export interface ExpiredContractDto {
+  contractId: string
+  clientName: string
+  status: string
+  endDate: string | null
+  assetCount: number
 }
 
 export function getDashboardSummary(periodDays: number) {

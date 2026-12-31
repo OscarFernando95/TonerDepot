@@ -291,7 +291,8 @@ class ItemDraft {
       return 'La unidad no puede pasar de $inventoryUnitMax caracteres.';
     }
     if (minimumStock < 0) return 'El stock mínimo no puede ser negativo.';
-    if (isRevealerCategory(category) && (gramsPerBag == null || gramsPerBag! < 1)) {
+    if (isRevealerCategory(category) &&
+        (gramsPerBag == null || gramsPerBag! < 1)) {
       return 'Indica los gramos que trae cada bolsa de revelador.';
     }
     return null;
@@ -301,7 +302,9 @@ class ItemDraft {
   Map<String, dynamic> toJson({required bool editing}) => {
     'name': name.trim(),
     'category': category,
-    'unit': isRevealerCategory(category) ? 'g' : (unit.trim().isEmpty ? null : unit.trim()),
+    'unit': isRevealerCategory(category)
+        ? 'g'
+        : (unit.trim().isEmpty ? null : unit.trim()),
     'gramsPerBag': isRevealerCategory(category) ? gramsPerBag : null,
     'minimumStock': minimumStock,
     if (editing) 'isActive': isActive,

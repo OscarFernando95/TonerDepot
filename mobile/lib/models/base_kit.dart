@@ -182,8 +182,10 @@ class BaseKitLogic {
   const BaseKitLogic._();
 
   /// Unidades (1..100) o, para un revelador, gramos por cambio (1..[baseKitMaxGrams]).
-  static int clampQuantity(int value, {bool grams = false}) =>
-      value.clamp(baseKitMinQuantity, grams ? baseKitMaxGrams : baseKitMaxQuantity);
+  static int clampQuantity(int value, {bool grams = false}) => value.clamp(
+    baseKitMinQuantity,
+    grams ? baseKitMaxGrams : baseKitMaxQuantity,
+  );
 
   /// Une el kit efectivo del modelo con el de su marca. Una fila es "de la marca" si la marca tiene ese ítem.
   static List<ModelKitRow> buildModelRows(

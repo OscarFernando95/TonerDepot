@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'service_ticket.dart';
+
 /// Espejos de VisitKitDto / VisitKitItemDto / PartOptionDto / TonerEntryDto / UsedPartRequest
 /// (backend/src/Toner.Application/Inventory/Dtos/InventoryDtos.cs, sección "Consumo en visitas y tóner").
 /// El parseo tolera campos opcionales ausentes.
@@ -252,8 +254,11 @@ class ExtraPart {
     this.quantity = 1,
     this.canRequest = false,
     this.requested = false,
+    this.requiredQty = 0,
   });
 
+  /// Cantidad mínima exigida por el personal en el ticket (0 = no es obligatoria): no se puede quitar ni bajar.
+  int requiredQty;
   final String itemId;
   final String name;
   int stock;
@@ -384,11 +389,60 @@ class PartsSelection extends ChangeNotifier {
   bool canCheck(VisitKitItem item) =>
       maxKitQuantity(item) >= (item.isRevealer ? item.quantity : 1);
 
-    bool isChecked(String itemId) => _checked[itemId] ?? false;
+  final Map<String, int> _required = {};
+
+  /// Cantidad exigida por el personal para el ítem (0 si no es obligatorio).
+  int requiredOf(String itemId) => _required[itemId] ?? 0;
+
+  /// Aplica las piezas obligatorias del ticket: las del kit quedan marcadas y bloqueadas, las ya agregadas como
+  /// repuesto se bloquean. Devuelve las que faltan por agregar (con [addRequiredExtra]). Con lista vacía se liberan.
+  List<RequiredPart> setRequired(List<RequiredPart> required) {
+    _required
+      ..clear()
+      ..addEntries(required.map((r) => MapEntry(r.itemId, r.quantity)));
+    final missing = <RequiredPart>[];
+    for (final e in _extras) {
+      e.requiredQty = requiredOf(e.itemId);
+      if (e.requiredQty > e.quantity) e.quantity = e.requiredQty;
+    }
+    for (final r in required) {
+      if (_kitItem(r.itemId) != null) {
+        _checked[r.itemId] = true;
+        if (quantityOf(r.itemId) < r.quantity) {
+          _quantities[r.itemId] = r.quantity;
+        }
+      } else if (!_extras.any((e) => e.itemId == r.itemId)) {
+        missing.add(r);
+      }
+    }
+    notifyListeners();
+    return missing;
+  }
+
+  /// Agrega una pieza obligatoria aunque no haya saldo: el faltante bloquea el cierre y se muestra al técnico.
+  void addRequiredExtra(RequiredPart required, PartOption? option) {
+    if (_extras.any((e) => e.itemId == required.itemId)) return;
+    _extras.add(
+      ExtraPart(
+        itemId: required.itemId,
+        name: required.itemName,
+        stock: option?.stock ?? 0,
+        category: option?.category ?? '',
+        quantity: required.quantity,
+        canRequest: option?.canRequest ?? false,
+        requested: option?.requested ?? false,
+        requiredQty: required.quantity,
+      ),
+    );
+    notifyListeners();
+  }
+
+  bool isChecked(String itemId) => _checked[itemId] ?? false;
 
   int quantityOf(String itemId) => _quantities[itemId] ?? 0;
 
   void toggle(String itemId, bool value) {
+    if (!value && requiredOf(itemId) > 0) return;
     final item = _kitItem(itemId);
     if (value && item != null) {
       if (!canCheck(item)) return;
@@ -404,7 +458,8 @@ class PartsSelection extends ChangeNotifier {
   void setQuantity(String itemId, int quantity) {
     final item = _kitItem(itemId);
     if (item != null) quantity = _cap(quantity, maxKitQuantity(item));
-    _quantities[itemId] = quantity < 1 ? 1 : quantity;
+    final min = requiredOf(itemId) > 0 ? requiredOf(itemId) : 1;
+    _quantities[itemId] = quantity < min ? min : quantity;
     notifyListeners();
   }
 
@@ -440,13 +495,14 @@ class PartsSelection extends ChangeNotifier {
     for (final e in _extras) {
       if (e.itemId != itemId) continue;
       final capped = _cap(quantity, maxExtraQuantity(e));
-      e.quantity = capped < 1 ? 1 : capped;
+      final min = e.requiredQty > 0 ? e.requiredQty : 1;
+      e.quantity = capped < min ? min : capped;
     }
     notifyListeners();
   }
 
   void removeExtra(String itemId) {
-    _extras.removeWhere((e) => e.itemId == itemId);
+    _extras.removeWhere((e) => e.itemId == itemId && e.requiredQty == 0);
     notifyListeners();
   }
 

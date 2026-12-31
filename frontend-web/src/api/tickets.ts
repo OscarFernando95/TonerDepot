@@ -39,3 +39,8 @@ export function setTicketStatus(id: string, status: string) {
 export function getTicketAssignmentHistory(id: string) {
   return getList<AssignmentHistoryDto>(`/tickets/${id}/assignment-history`)
 }
+
+// Reemplaza las piezas obligatorias del ticket (solo personal).
+export function setTicketRequiredParts(id: string, parts: { itemId: string; quantity: number }[]) {
+  return http.put<ServiceTicketDto>(`/tickets/${id}/required-parts`, { parts })
+}

@@ -22,7 +22,7 @@ export function usePartRequestSender() {
 
   const isSending = (itemId: string) => sending.value.has(itemId)
 
-  async function send(request: { itemId: string; assetId?: string | null; clientLocationId?: string | null }) {
+  async function send(request: { itemId: string; assetId?: string | null; clientLocationId?: string | null; inventoryLocationId?: string | null }) {
     if (sending.value.has(request.itemId)) return
     sending.value.add(request.itemId)
     try {

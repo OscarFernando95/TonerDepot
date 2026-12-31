@@ -103,7 +103,8 @@ public class DashboardService : IDashboardService
             MaintenanceCompliance = BuildMaintenanceCompliance(completedOrders),
             TicketsByCity = BuildCityBacklog(openTickets),
             TechnicianUtilization = BuildUtilization(timeLogs, periodStart, now, calendar),
-            SlaCompliance = BuildSlaCompliance(resolvedTickets, calendar)
+            SlaCompliance = BuildSlaCompliance(resolvedTickets, calendar),
+            ExpiredContracts = await ExpiredContractsAsync(cancellationToken)
         };
 
         // Absoluta: 30 segundos es el techo real de antigüedad. Con expiración deslizante, un
@@ -183,6 +184,21 @@ public class DashboardService : IDashboardService
             .OrderByDescending(t => t.HoursLogged)
             .ToList();
     }
+
+    private async Task<IReadOnlyList<ExpiredContractDto>> ExpiredContractsAsync(CancellationToken cancellationToken) =>
+        await _db.Contracts
+            .Where(c => c.Status != ContractStatus.Activo && c.ContractAssets.Any(ca => ca.EndDate == null))
+            .OrderBy(c => c.EndDate)
+            .Select(c => new ExpiredContractDto
+            {
+                ContractId = c.Id,
+                ClientName = c.Client.Name,
+                Status = c.Status.ToString(),
+                EndDate = c.EndDate,
+                AssetCount = c.ContractAssets.Count(ca => ca.EndDate == null)
+            })
+            .Take(20)
+            .ToListAsync(cancellationToken);
 
     private static SlaComplianceDto BuildSlaCompliance(IReadOnlyCollection<ResolvedTicketRow> resolved, WorkCalendarContext calendar)
     {

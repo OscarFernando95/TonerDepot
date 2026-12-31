@@ -38,7 +38,11 @@ void _snack(BuildContext context, String message) {
 }
 
 /// Pide un nombre de zona. null = cancelado.
-Future<String?> _askName(BuildContext context, {required String title, String initial = ''}) {
+Future<String?> _askName(
+  BuildContext context, {
+  required String title,
+  String initial = '',
+}) {
   final controller = TextEditingController(text: initial);
   return showDialog<String>(
     context: context,
@@ -53,7 +57,10 @@ Future<String?> _askName(BuildContext context, {required String title, String in
           decoration: const InputDecoration(labelText: 'Nombre *'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancelar')),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancelar'),
+          ),
           FilledButton(
             onPressed: controller.text.trim().isEmpty
                 ? null
@@ -76,7 +83,11 @@ Future<void> _createZone(BuildContext context) async {
 
 Future<void> _renameZone(BuildContext context, Zone zone) async {
   final state = context.read<ZonesState>();
-  final name = await _askName(context, title: 'Renombrar zona', initial: zone.name);
+  final name = await _askName(
+    context,
+    title: 'Renombrar zona',
+    initial: zone.name,
+  );
   if (name == null || name == zone.name || !context.mounted) return;
   final error = await state.rename(zone.id, name);
   if (context.mounted) _snack(context, error ?? 'Zona renombrada.');
@@ -122,7 +133,10 @@ Future<void> _editCities(BuildContext context, Zone zone) async {
   } catch (e, st) {
     debugPrint('ZonesScreen._editCities loadCities failed: $e\n$st');
     if (context.mounted) {
-      _snack(context, e is ApiException ? e.message : 'No se pudieron cargar los municipios.');
+      _snack(
+        context,
+        e is ApiException ? e.message : 'No se pudieron cargar los municipios.',
+      );
     }
     return;
   }
@@ -132,7 +146,10 @@ Future<void> _editCities(BuildContext context, Zone zone) async {
     isScrollControlled: true,
     backgroundColor: AppColors.claySurface,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.only(topLeft: Radius.circular(24), topRight: Radius.circular(24)),
+      borderRadius: BorderRadius.only(
+        topLeft: Radius.circular(24),
+        topRight: Radius.circular(24),
+      ),
     ),
     builder: (sheetContext) => _CityPickerSheet(
       zone: zone,
@@ -188,7 +205,10 @@ class _ZonesList extends StatelessWidget {
               : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
                   itemCount: state.zones.length,
-                  itemBuilder: (context, index) => _ZoneCard(zone: state.zones[index], busy: state.busyWithAction),
+                  itemBuilder: (context, index) => _ZoneCard(
+                    zone: state.zones[index],
+                    busy: state.busyWithAction,
+                  ),
                 ),
         );
       },
@@ -210,14 +230,26 @@ class _ZoneCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const ClayIconBadge(icon: Icons.map_outlined, color: AppColors.signalBlue),
+              const ClayIconBadge(
+                icon: Icons.map_outlined,
+                color: AppColors.signalBlue,
+              ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(zone.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                child: Text(
+                  zone.name,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
               ),
               Text(
                 '${zone.technicianCount} técnico(s)',
-                style: const TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+                style: const TextStyle(
+                  color: AppColors.inkSecondary,
+                  fontSize: 12,
+                ),
               ),
             ],
           ),
@@ -243,7 +275,9 @@ class _ZoneCard extends StatelessWidget {
               ),
               TextButton.icon(
                 onPressed: busy ? null : () => _deleteZone(context, zone),
-                style: TextButton.styleFrom(foregroundColor: AppColors.signalRed),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.signalRed,
+                ),
                 icon: const Icon(Icons.delete_outline, size: 18),
                 label: const Text('Eliminar'),
               ),
@@ -258,7 +292,11 @@ class _ZoneCard extends StatelessWidget {
 /// Selector multi-selección con búsqueda de los municipios de una zona. Los
 /// que hoy están en otra zona muestran su nombre: al guardar se mueven acá.
 class _CityPickerSheet extends StatefulWidget {
-  const _CityPickerSheet({required this.zone, required this.cities, required this.otherZoneByCity});
+  const _CityPickerSheet({
+    required this.zone,
+    required this.cities,
+    required this.otherZoneByCity,
+  });
 
   final Zone zone;
   final List<City> cities;
@@ -296,12 +334,17 @@ class _CityPickerSheetState extends State<_CityPickerSheet> {
           16,
           16,
           16,
-          MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom + 16,
+          MediaQuery.of(context).viewInsets.bottom +
+              MediaQuery.of(context).padding.bottom +
+              16,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Municipios de ${widget.zone.name}', style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              'Municipios de ${widget.zone.name}',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: 12),
             TextField(
               onChanged: (v) => setState(() => _query = v),
@@ -314,12 +357,18 @@ class _CityPickerSheetState extends State<_CityPickerSheet> {
             Text(
               '${_selected.length} seleccionado(s)'
               '${moved > 0 ? ' · $moved se moverá(n) desde otra zona' : ''}',
-              style: const TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+              style: const TextStyle(
+                color: AppColors.inkSecondary,
+                fontSize: 12,
+              ),
             ),
             Expanded(
               child: visible.isEmpty
                   ? const Center(
-                      child: Text('Sin resultados.', style: TextStyle(color: AppColors.inkSecondary)),
+                      child: Text(
+                        'Sin resultados.',
+                        style: TextStyle(color: AppColors.inkSecondary),
+                      ),
                     )
                   : ListView.builder(
                       controller: scrollController,
@@ -334,10 +383,14 @@ class _CityPickerSheetState extends State<_CityPickerSheet> {
                           value: _selected.contains(city.id),
                           title: Text(city.name),
                           subtitle: Text(
-                            other == null ? city.stateOrProvince : '${city.stateOrProvince} · hoy en "$other"',
+                            other == null
+                                ? city.stateOrProvince
+                                : '${city.stateOrProvince} · hoy en "$other"',
                             style: TextStyle(
                               fontSize: 12,
-                              color: other == null ? AppColors.inkSecondary : AppColors.signalAmber,
+                              color: other == null
+                                  ? AppColors.inkSecondary
+                                  : AppColors.signalAmber,
                             ),
                           ),
                           onChanged: (checked) => setState(() {
@@ -363,7 +416,8 @@ class _CityPickerSheetState extends State<_CityPickerSheet> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: FilledButton(
-                    onPressed: () => Navigator.of(context).pop(Set<String>.of(_selected)),
+                    onPressed: () =>
+                        Navigator.of(context).pop(Set<String>.of(_selected)),
                     child: const Text('Guardar'),
                   ),
                 ),

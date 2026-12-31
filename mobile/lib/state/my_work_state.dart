@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../models/checkout_uploads.dart';
 import '../models/maintenance_order.dart';
 import '../models/my_work_filters.dart';
 import '../models/pending_installation.dart';
@@ -38,6 +39,7 @@ class MyWorkState extends ChangeNotifier {
         'TechnicianAsset',
         'Asset',
         'Zone',
+        'MeterReading',
       ],
       (_) {
         if (!busyWithAction) loadAll(silent: true);
@@ -213,42 +215,69 @@ class MyWorkState extends ChangeNotifier {
     XFile? photo,
     XFile? counterPhoto,
     SignatureResult? signature,
+    CheckoutUploads? uploads,
   }) => _runAction(() async {
+    // Si ya se subió en un intento anterior de esta misma hoja, se reutiliza (las fotos solo cuentan al cerrar la visita).
+    final done = uploads ?? CheckoutUploads();
     if (signature != null) {
-      final installation = activeInstallation;
-      final onVisit = installation == null;
-      request.signatureEvidenceId = await _technicianApi.uploadSignature(
-        signature.png,
-        signerName: signature.signerName,
-        signerRole: signature.signerRole,
-        ticketId: onVisit ? activeTicket?.id : null,
-        orderId: onVisit && activeTicket == null ? activeOrder?.id : null,
-        assetId: installation?.assetId,
-      );
+      if (identical(done.signature, signature) && done.signatureId != null) {
+        request.signatureEvidenceId = done.signatureId;
+      } else {
+        final installation = activeInstallation;
+        final onVisit = installation == null;
+        request.signatureEvidenceId = await _technicianApi.uploadSignature(
+          signature.png,
+          signerName: signature.signerName,
+          signerRole: signature.signerRole,
+          ticketId: onVisit ? activeTicket?.id : null,
+          orderId: onVisit && activeTicket == null ? activeOrder?.id : null,
+          assetId: installation?.assetId,
+        );
+        done
+          ..signature = signature
+          ..signatureId = request.signatureEvidenceId;
+      }
     }
     if (counterPhoto != null) {
-      // En una instalación no hay ticket/orden: la foto del contador cuelga del activo (como la firma).
-      final installation = activeInstallation;
-      final (evidenceId, _) = await _uploadAndLocate(
-        counterPhoto,
-        'Contador',
-        ticketId: installation == null ? activeTicket?.id : null,
-        orderId: installation == null && activeTicket == null
-            ? activeOrder?.id
-            : null,
-        assetId: installation?.assetId,
-      );
-      request.counterEvidenceId = evidenceId;
+      if (identical(done.counterFile, counterPhoto) && done.counterId != null) {
+        request.counterEvidenceId = done.counterId;
+      } else {
+        // En una instalación no hay ticket/orden: la foto del contador cuelga del activo (como la firma).
+        final installation = activeInstallation;
+        final (evidenceId, _) = await _uploadAndLocate(
+          counterPhoto,
+          'Contador',
+          ticketId: installation == null ? activeTicket?.id : null,
+          orderId: installation == null && activeTicket == null
+              ? activeOrder?.id
+              : null,
+          assetId: installation?.assetId,
+        );
+        request.counterEvidenceId = evidenceId;
+        done
+          ..counterFile = counterPhoto
+          ..counterId = evidenceId;
+      }
     }
     if (photo != null) {
-      final (evidenceId, position) = await _uploadAndLocate(
-        photo,
-        'Despues',
-        ticketId: activeTicket?.id,
-        orderId: activeTicket == null ? activeOrder?.id : null,
-      );
-      request.afterEvidenceId = evidenceId;
-      request.position = position;
+      if (identical(done.afterFile, photo) && done.afterId != null) {
+        request.afterEvidenceId = done.afterId;
+        request.position =
+            done.afterPosition ?? await DeviceCapture.currentPosition();
+      } else {
+        final (evidenceId, position) = await _uploadAndLocate(
+          photo,
+          'Despues',
+          ticketId: activeTicket?.id,
+          orderId: activeTicket == null ? activeOrder?.id : null,
+        );
+        request.afterEvidenceId = evidenceId;
+        request.position = position;
+        done
+          ..afterFile = photo
+          ..afterId = evidenceId
+          ..afterPosition = position;
+      }
     } else {
       request.position = await DeviceCapture.currentPosition();
     }

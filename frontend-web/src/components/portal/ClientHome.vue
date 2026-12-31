@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { ArrowRight, ChatDotRound, Download, Printer, Refresh, Tickets, Tools, Warning } from '@element-plus/icons-vue'
+import { ArrowRight, ChatDotRound, Download, Printer, Refresh, Tickets, Tools, User, Warning } from '@element-plus/icons-vue'
 import * as clientPortalApi from '../../api/clientPortal'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
+import { useAuthStore } from '../../stores/auth'
 import type { ClientHomeDto } from '../../api/types'
 import LaneStatus from '../board/LaneStatus.vue'
 import ClientTicketDialog from './ClientTicketDialog.vue'
@@ -36,6 +37,7 @@ import {
 // servicio de un vistazo. Cada tarjeta entera es un enlace a su sección (enlace "estirado" en el título) y las filas
 // dentro de ella llevan a su propio detalle. Un solo llamado (GET /client-portal/home); se refresca solo.
 const ticketDialogRef = ref<InstanceType<typeof ClientTicketDialog> | null>(null)
+const auth = useAuthStore()
 const home = ref<ClientHomeDto | null>(null)
 const loading = ref(false)
 const error = ref('')
@@ -109,6 +111,10 @@ function onTicketReported() {
           {{ greetingText }}
         </p>
         <h1 v-if="home" class="home-title">{{ home.clientName }}</h1>
+        <p v-if="home && auth.user?.fullName" class="home-user">
+          <el-icon size="14"><User /></el-icon>
+          <span>{{ auth.user.fullName }}</span>
+        </p>
         <span v-else class="sk sk-title" aria-hidden="true"></span>
         <p v-if="home" class="home-summary">{{ summary }}</p>
         <span v-else class="sk sk-line" aria-hidden="true"></span>
@@ -325,6 +331,15 @@ function onTicketReported() {
   height: 0.45rem;
   border-radius: 50%;
   background: var(--signal-blue-bright);
+}
+
+.home-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.2rem 0 0;
+  font-size: 0.9rem;
+  color: var(--el-text-color-secondary);
 }
 
 .home-title {

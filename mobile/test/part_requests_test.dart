@@ -19,6 +19,7 @@ class _FakeApi implements InventoryApi {
     required String itemId,
     String? assetId,
     String? clientLocationId,
+    String? inventoryLocationId,
   }) async {
     if (error != null) throw ApiException(error!, statusCode: 409);
     sent.add((itemId, assetId, clientLocationId));

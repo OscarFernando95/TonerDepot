@@ -8,6 +8,9 @@ class MaintenanceOrder {
   final String status; // Pendiente|Asignada|EnProceso|Completada|Cancelada
   final String? technicianId;
   final String? technicianName;
+
+  /// Técnico con la visita abierta en esta orden (solo en el listado).
+  final String? attendingTechnicianName;
   final String? clientName;
   final String? clientLocationName;
   final String? cityName;
@@ -55,6 +58,7 @@ class MaintenanceOrder {
     required this.status,
     required this.technicianId,
     required this.technicianName,
+    this.attendingTechnicianName,
     this.clientName,
     required this.clientLocationName,
     required this.cityName,
@@ -159,6 +163,7 @@ class MaintenanceOrder {
         status: json['status'] as String,
         technicianId: json['technicianId'] as String?,
         technicianName: json['technicianName'] as String?,
+        attendingTechnicianName: json['attendingTechnicianName'] as String?,
         clientName: json['clientName'] as String?,
         clientLocationName: json['clientLocationName'] as String?,
         cityName: json['cityName'] as String?,
@@ -200,4 +205,3 @@ List<MaintenanceOrder> filterClientOrders(
     ].any((v) => v != null && v.toLowerCase().contains(term));
   }).toList();
 }
-

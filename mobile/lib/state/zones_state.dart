@@ -47,7 +47,9 @@ class ZonesState extends ChangeNotifier {
     } catch (e, st) {
       debugPrint('ZonesState.load failed: $e\n$st');
       if (!silent) {
-        error = e is ApiException ? e.message : 'No se pudieron cargar las zonas.';
+        error = e is ApiException
+            ? e.message
+            : 'No se pudieron cargar las zonas.';
       }
     } finally {
       loading = false;
@@ -64,19 +66,31 @@ class ZonesState extends ChangeNotifier {
     return _cities;
   }
 
-  Future<String?> create(String name) => _run('create', 'No se pudo crear la zona.', () => _api.create(name));
+  Future<String?> create(String name) =>
+      _run('create', 'No se pudo crear la zona.', () => _api.create(name));
 
-  Future<String?> rename(String id, String name) =>
-      _run('rename', 'No se pudo renombrar la zona.', () => _api.rename(id, name));
+  Future<String?> rename(String id, String name) => _run(
+    'rename',
+    'No se pudo renombrar la zona.',
+    () => _api.rename(id, name),
+  );
 
-  Future<String?> setCities(String id, List<String> cityIds) =>
-      _run('setCities', 'No se pudieron guardar los municipios.', () => _api.setCities(id, cityIds));
+  Future<String?> setCities(String id, List<String> cityIds) => _run(
+    'setCities',
+    'No se pudieron guardar los municipios.',
+    () => _api.setCities(id, cityIds),
+  );
 
-  Future<String?> delete(String id) => _run('delete', 'No se pudo eliminar la zona.', () => _api.delete(id));
+  Future<String?> delete(String id) =>
+      _run('delete', 'No se pudo eliminar la zona.', () => _api.delete(id));
 
   /// Ejecuta la mutación y recarga el catálogo (un cambio de municipios puede
   /// tocar otras zonas). Devuelve null si salió bien, o un mensaje de error.
-  Future<String?> _run(String op, String fallback, Future<void> Function() action) async {
+  Future<String?> _run(
+    String op,
+    String fallback,
+    Future<void> Function() action,
+  ) async {
     busyWithAction = true;
     notifyListeners();
     try {

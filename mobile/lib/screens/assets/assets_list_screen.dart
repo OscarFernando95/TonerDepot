@@ -61,9 +61,7 @@ class AssetsListScreen extends StatelessWidget {
                         ),
                         for (final status in StatusLabels.assetLifecycle.keys)
                           ClayChoiceChip(
-                            label: Text(
-                              StatusLabels.assetLifecycle[status]!,
-                            ),
+                            label: Text(StatusLabels.assetLifecycle[status]!),
                             selected: state.statusFilter == status,
                             onSelected: (_) => state.setFilter(status),
                           ),
@@ -79,9 +77,7 @@ class AssetsListScreen extends StatelessWidget {
                         ListFilterDropdown(
                           label: 'Ciudad',
                           value: state.cityFilter,
-                          options: [
-                            for (final c in state.cityOptions) (c, c),
-                          ],
+                          options: [for (final c in state.cityOptions) (c, c)],
                           onChanged: state.setCityFilter,
                         ),
                         ListFilterDropdown(
@@ -99,7 +95,10 @@ class AssetsListScreen extends StatelessWidget {
                       selected: state.viewMode,
                       onChanged: state.setViewMode,
                       segments: const [
-                        ClaySegment(value: 'grouped', label: 'Agrupar por ciudad'),
+                        ClaySegment(
+                          value: 'grouped',
+                          label: 'Agrupar por ciudad',
+                        ),
                         ClaySegment(value: 'flat', label: 'Ver como lista'),
                       ],
                     ),

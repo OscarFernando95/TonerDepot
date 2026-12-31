@@ -61,7 +61,10 @@ class _InventoryBodyState extends State<_InventoryBody>
       children: [
         const Padding(
           padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Align(alignment: Alignment.centerRight, child: GramsModeSwitch()),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: GramsModeSwitch(),
+          ),
         ),
         TabBar(
           controller: _tabs,
@@ -1572,7 +1575,9 @@ class _ItemSheetState extends State<_ItemSheet> {
                   }
                   return _with(
                     category: e.key,
-                    unit: toRevealer ? 'g' : (isRevealerCategory(_draft.category) ? '' : null),
+                    unit: toRevealer
+                        ? 'g'
+                        : (isRevealerCategory(_draft.category) ? '' : null),
                     clearGrams: !toRevealer,
                   );
                 }),
@@ -1624,8 +1629,7 @@ class _ItemSheetState extends State<_ItemSheet> {
             decoration: const InputDecoration(
               labelText: 'Gramos por bolsa *',
               hintText: '500',
-              helperText:
-                  'Las compras entran en bolsas y se convierten a gramos con este tamaño. El stock mínimo va en gramos.',
+              helperText: 'Las compras entran en bolsas y se convierten a gramos con este tamaño. El stock mínimo va en gramos.',
               helperMaxLines: 3,
             ),
           ),

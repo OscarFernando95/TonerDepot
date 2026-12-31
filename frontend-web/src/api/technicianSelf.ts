@@ -178,6 +178,10 @@ export interface HomeJobDto {
 }
 
 export interface HomeLowStockDto {
+  itemId: string
+  locationId: string
+  canRequest: boolean
+  requested: boolean
   itemName: string
   locationName: string
   quantity: number

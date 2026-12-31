@@ -226,7 +226,7 @@ function goToDetail(asset: AssetDto) {
 }
 
 onMounted(loadCatalogs)
-useRealtimeUpdates(['Asset', 'Client', 'Contract', 'Visit'], () => loadAssets())
+useRealtimeUpdates(['Asset', 'Client', 'Contract', 'Visit', 'MeterReading'], () => loadAssets())
 </script>
 
 <template>

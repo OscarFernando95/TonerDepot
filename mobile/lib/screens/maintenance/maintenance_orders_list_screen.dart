@@ -128,9 +128,18 @@ class _OrderListItem extends StatelessWidget {
                   ),
                 ),
               ),
-              StatusChip(value: order.status),
+              if (order.attendingTechnicianName == null)
+                StatusChip(value: order.status),
             ],
           ),
+          if (order.attendingTechnicianName != null)
+            Text(
+              'Mantenimiento en curso | ${order.attendingTechnicianName}',
+              style: const TextStyle(
+                color: AppColors.signalBlue,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           const SizedBox(height: 4),
           Text(
             'Serie: ${order.assetSerialNumber}',

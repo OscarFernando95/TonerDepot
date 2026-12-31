@@ -86,7 +86,9 @@ class _ContractDetailBody extends StatelessWidget {
                   const SizedBox(height: 12),
                   ClayDateField(
                     label: 'Fecha de fin',
-                    value: endDate == null ? 'Sin definir' : formatDateOnly(endDate!),
+                    value: endDate == null
+                        ? 'Sin definir'
+                        : formatDateOnly(endDate!),
                     onTap: () async {
                       final picked = await showDatePicker(
                         context: dialogContext,

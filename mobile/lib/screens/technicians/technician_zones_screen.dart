@@ -29,8 +29,15 @@ class TechnicianZonesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => TechnicianZonesState(ApiClient.instance, technicianId)..load()),
-        ChangeNotifierProvider(create: (_) => TechnicianLinkedAssetsState(ApiClient.instance, technicianId)..load()),
+        ChangeNotifierProvider(
+          create: (_) =>
+              TechnicianZonesState(ApiClient.instance, technicianId)..load(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) =>
+              TechnicianLinkedAssetsState(ApiClient.instance, technicianId)
+                ..load(),
+        ),
       ],
       child: DefaultTabController(
         length: 2,
@@ -44,9 +51,7 @@ class TechnicianZonesScreen extends StatelessWidget {
               ],
             ),
           ),
-          body: const TabBarView(
-            children: [_ZonesBody(), _LinkedAssetsBody()],
-          ),
+          body: const TabBarView(children: [_ZonesBody(), _LinkedAssetsBody()]),
         ),
       ),
     );
@@ -57,17 +62,25 @@ class _ZonesBody extends StatelessWidget {
   const _ZonesBody();
 
   void _snack(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// Elige una zona (selección única) entre las `candidates`. null = cancelado.
-  Future<String?> _pickZone(BuildContext context, List<Zone> candidates, String title) {
+  Future<String?> _pickZone(
+    BuildContext context,
+    List<Zone> candidates,
+    String title,
+  ) {
     return showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.claySurface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.only(topLeft: Radius.circular(24), topRight: Radius.circular(24)),
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(24),
+          topRight: Radius.circular(24),
+        ),
       ),
       builder: (sheetContext) => DraggableScrollableSheet(
         initialChildSize: 0.6,
@@ -75,7 +88,12 @@ class _ZonesBody extends StatelessWidget {
         maxChildSize: 0.9,
         expand: false,
         builder: (sheetContext, scrollController) => Padding(
-          padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(sheetContext).padding.bottom + 16),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            MediaQuery.of(sheetContext).padding.bottom + 16,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -95,23 +113,38 @@ class _ZonesBody extends StatelessWidget {
                         itemBuilder: (context, index) {
                           final zone = candidates[index];
                           return ClayCard(
-                            onTap: () => Navigator.of(sheetContext).pop(zone.id),
+                            onTap: () =>
+                                Navigator.of(sheetContext).pop(zone.id),
                             child: Row(
                               children: [
-                                const ClayIconBadge(icon: Icons.map_outlined, color: AppColors.signalBlue),
+                                const ClayIconBadge(
+                                  icon: Icons.map_outlined,
+                                  color: AppColors.signalBlue,
+                                ),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      Text(zone.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                      Text(
+                                        zone.name,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
                                       Text(
                                         zone.cities.isEmpty
                                             ? 'Sin municipios'
-                                            : zone.cities.map((c) => c.name).join(', '),
+                                            : zone.cities
+                                                  .map((c) => c.name)
+                                                  .join(', '),
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+                                        style: const TextStyle(
+                                          color: AppColors.inkSecondary,
+                                          fontSize: 12,
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -129,26 +162,44 @@ class _ZonesBody extends StatelessWidget {
     );
   }
 
-  Future<void> _assign(BuildContext context, TechnicianZonesState state, {String? replacing}) async {
+  Future<void> _assign(
+    BuildContext context,
+    TechnicianZonesState state, {
+    String? replacing,
+  }) async {
     final zoneId = await _pickZone(
       context,
       state.availableZones,
       replacing == null ? 'Elegir zona' : 'Cambiar de zona',
     );
     if (zoneId == null || !context.mounted) return;
-    final error = replacing == null ? await state.addZone(zoneId) : await state.replaceZone(replacing, zoneId);
+    final error = replacing == null
+        ? await state.addZone(zoneId)
+        : await state.replaceZone(replacing, zoneId);
     if (error != null && context.mounted) _snack(context, error);
   }
 
-  Future<void> _remove(BuildContext context, TechnicianZonesState state, TechnicianZone zone) async {
+  Future<void> _remove(
+    BuildContext context,
+    TechnicianZonesState state,
+    TechnicianZone zone,
+  ) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Quitar zona'),
-        content: Text('¿Quitar la zona "${zone.zoneName}" de este técnico? Dejará de cubrir sus municipios.'),
+        content: Text(
+          '¿Quitar la zona "${zone.zoneName}" de este técnico? Dejará de cubrir sus municipios.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Quitar')),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Quitar'),
+          ),
         ],
       ),
     );
@@ -164,7 +215,9 @@ class _ZonesBody extends StatelessWidget {
         if (state.loading && state.allZones.isEmpty && state.zones.isEmpty) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (state.error != null && state.allZones.isEmpty && state.zones.isEmpty) {
+        if (state.error != null &&
+            state.allZones.isEmpty &&
+            state.zones.isEmpty) {
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
@@ -176,7 +229,8 @@ class _ZonesBody extends StatelessWidget {
             ),
           );
         }
-        final canAssign = !state.busyWithAction && state.availableZones.isNotEmpty;
+        final canAssign =
+            !state.busyWithAction && state.availableZones.isNotEmpty;
         return Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -187,7 +241,10 @@ class _ZonesBody extends StatelessWidget {
                   padding: EdgeInsets.only(bottom: 12),
                   child: Text(
                     'Todavía no hay zonas creadas. Créalas en "Zonas" del menú.',
-                    style: TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+                    style: TextStyle(
+                      color: AppColors.inkSecondary,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
               FilledButton.icon(
@@ -195,11 +252,20 @@ class _ZonesBody extends StatelessWidget {
                     ? () => _assign(
                         context,
                         state,
-                        replacing: state.zones.length == 1 ? state.zones.first.zoneId : null,
+                        replacing: state.zones.length == 1
+                            ? state.zones.first.zoneId
+                            : null,
                       )
                     : null,
-                icon: Icon(state.zones.length == 1 ? Icons.swap_horiz : Icons.map_outlined, size: 18),
-                label: Text(state.zones.length == 1 ? 'Cambiar zona' : 'Asignar zona'),
+                icon: Icon(
+                  state.zones.length == 1
+                      ? Icons.swap_horiz
+                      : Icons.map_outlined,
+                  size: 18,
+                ),
+                label: Text(
+                  state.zones.length == 1 ? 'Cambiar zona' : 'Asignar zona',
+                ),
               ),
               if (state.zones.isNotEmpty) ...[
                 const SizedBox(height: 4),
@@ -230,27 +296,44 @@ class _ZonesBody extends StatelessWidget {
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const ClayIconBadge(icon: Icons.map_outlined, color: AppColors.signalBlue),
+                                const ClayIconBadge(
+                                  icon: Icons.map_outlined,
+                                  color: AppColors.signalBlue,
+                                ),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      Text(item.zoneName, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                      Text(
+                                        item.zoneName,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
                                       const SizedBox(height: 2),
                                       Text(
                                         item.cityNames.isEmpty
                                             ? 'Sin municipios en esta zona'
                                             : item.cityNames.join(', '),
-                                        style: const TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+                                        style: const TextStyle(
+                                          color: AppColors.inkSecondary,
+                                          fontSize: 12,
+                                        ),
                                       ),
                                     ],
                                   ),
                                 ),
                                 IconButton(
-                                  icon: const Icon(Icons.delete_outline, color: AppColors.signalRed),
+                                  icon: const Icon(
+                                    Icons.delete_outline,
+                                    color: AppColors.signalRed,
+                                  ),
                                   tooltip: 'Quitar zona',
-                                  onPressed: state.busyWithAction ? null : () => _remove(context, state, item),
+                                  onPressed: state.busyWithAction
+                                      ? null
+                                      : () => _remove(context, state, item),
                                 ),
                               ],
                             ),
@@ -269,7 +352,10 @@ class _ZonesBody extends StatelessWidget {
 class _LinkedAssetsBody extends StatelessWidget {
   const _LinkedAssetsBody();
 
-  Future<void> _showLinkAssetSheet(BuildContext context, TechnicianLinkedAssetsState state) async {
+  Future<void> _showLinkAssetSheet(
+    BuildContext context,
+    TechnicianLinkedAssetsState state,
+  ) async {
     final searchController = TextEditingController();
     await showModalBottomSheet<void>(
       context: context,
@@ -286,16 +372,27 @@ class _LinkedAssetsBody extends StatelessWidget {
             return ChangeNotifierProvider.value(
               value: state,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(sheetContext).viewInsets.bottom + MediaQuery.of(sheetContext).padding.bottom + 16),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  16,
+                  16,
+                  MediaQuery.of(sheetContext).viewInsets.bottom +
+                      MediaQuery.of(sheetContext).padding.bottom +
+                      16,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('Vincular activo', style: Theme.of(sheetContext).textTheme.titleMedium),
+                    Text(
+                      'Vincular activo',
+                      style: Theme.of(sheetContext).textTheme.titleMedium,
+                    ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: searchController,
                       decoration: const InputDecoration(
-                        labelText: 'Buscar por ciudad, cliente, sede, serie o modelo',
+                        labelText:
+                            'Buscar por ciudad, cliente, sede, serie o modelo',
                         prefixIcon: Icon(Icons.search),
                       ),
                       onChanged: state.setSearchQuery,
@@ -309,19 +406,31 @@ class _LinkedAssetsBody extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 '${available.length} activo(s) disponibles',
-                                style: const TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+                                style: const TextStyle(
+                                  color: AppColors.inkSecondary,
+                                  fontSize: 12,
+                                ),
                               ),
                             ),
                             TextButton.icon(
-                              onPressed: state.busyWithAction || available.isEmpty
+                              onPressed:
+                                  state.busyWithAction || available.isEmpty
                                   ? null
                                   : () async {
-                                      final error = await state.linkAllVisible();
-                                      if (error != null && sheetContext.mounted) {
-                                        ScaffoldMessenger.of(sheetContext).showSnackBar(SnackBar(content: Text(error)));
+                                      final error = await state
+                                          .linkAllVisible();
+                                      if (error != null &&
+                                          sheetContext.mounted) {
+                                        ScaffoldMessenger.of(sheetContext)
+                                            .showSnackBar(
+                                              SnackBar(content: Text(error)),
+                                            );
                                       }
                                     },
-                              icon: const Icon(Icons.playlist_add_check, size: 18),
+                              icon: const Icon(
+                                Icons.playlist_add_check,
+                                size: 18,
+                              ),
                               label: const Text('Vincular todos'),
                             ),
                           ],
@@ -334,8 +443,10 @@ class _LinkedAssetsBody extends StatelessWidget {
                           final available = state.availableAssets;
                           if (available.isEmpty) {
                             return const Center(
-                              child: Text('No hay activos instalados disponibles para vincular.',
-                                  style: TextStyle(color: AppColors.inkSecondary)),
+                              child: Text(
+                                'No hay activos instalados disponibles para vincular.',
+                                style: TextStyle(color: AppColors.inkSecondary),
+                              ),
                             );
                           }
                           return ListView.builder(
@@ -346,25 +457,48 @@ class _LinkedAssetsBody extends StatelessWidget {
                               return ClayCard(
                                 padding: EdgeInsets.zero,
                                 child: ListTile(
-                                  leading: const ClayIconBadge(icon: Icons.print_outlined, color: AppColors.signalBlue),
-                                  title: Text('${asset.assetBrandName} ${asset.model}'),
+                                  leading: const ClayIconBadge(
+                                    icon: Icons.print_outlined,
+                                    color: AppColors.signalBlue,
+                                  ),
+                                  title: Text(
+                                    '${asset.assetBrandName} ${asset.model}',
+                                  ),
                                   subtitle: Text(
                                     '${asset.currentClientName ?? 'Sin cliente'}'
                                     '${asset.area != null && asset.area!.isNotEmpty ? ' · ${asset.area}' : ''}\n'
                                     'Serie: ${asset.serialNumber}'
                                     '${asset.cityName != null ? ' · ${asset.cityName}' : ''}',
-                                    style: const TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+                                    style: const TextStyle(
+                                      color: AppColors.inkSecondary,
+                                      fontSize: 12,
+                                    ),
                                   ),
                                   isThreeLine: true,
-                                  contentPadding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+                                  contentPadding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    4,
+                                    8,
+                                    4,
+                                  ),
                                   trailing: IconButton(
-                                    icon: const Icon(Icons.add_circle_outline, color: AppColors.signalBlue),
+                                    icon: const Icon(
+                                      Icons.add_circle_outline,
+                                      color: AppColors.signalBlue,
+                                    ),
                                     onPressed: state.busyWithAction
                                         ? null
                                         : () async {
-                                            final error = await state.linkAsset(asset.id);
-                                            if (error != null && sheetContext.mounted) {
-                                              ScaffoldMessenger.of(sheetContext).showSnackBar(SnackBar(content: Text(error)));
+                                            final error = await state.linkAsset(
+                                              asset.id,
+                                            );
+                                            if (error != null &&
+                                                sheetContext.mounted) {
+                                              ScaffoldMessenger.of(
+                                                sheetContext,
+                                              ).showSnackBar(
+                                                SnackBar(content: Text(error)),
+                                              );
                                             }
                                           },
                                   ),
@@ -396,7 +530,11 @@ class _LinkedAssetsBody extends StatelessWidget {
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
-              child: Text(state.error!, style: const TextStyle(color: AppColors.signalRed), textAlign: TextAlign.center),
+              child: Text(
+                state.error!,
+                style: const TextStyle(color: AppColors.signalRed),
+                textAlign: TextAlign.center,
+              ),
             ),
           );
         }
@@ -406,7 +544,9 @@ class _LinkedAssetsBody extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               FilledButton.icon(
-                onPressed: state.busyWithAction ? null : () => _showLinkAssetSheet(context, state),
+                onPressed: state.busyWithAction
+                    ? null
+                    : () => _showLinkAssetSheet(context, state),
                 icon: const Icon(Icons.link, size: 18),
                 label: const Text('Vincular activo'),
               ),
@@ -414,8 +554,11 @@ class _LinkedAssetsBody extends StatelessWidget {
               Expanded(
                 child: state.linked.isEmpty
                     ? const Center(
-                        child: Text('Este técnico no tiene activos vinculados todavía.\nNo verá equipos en "Lectura de contadores".',
-                            textAlign: TextAlign.center, style: TextStyle(color: AppColors.inkSecondary)),
+                        child: Text(
+                          'Este técnico no tiene activos vinculados todavía.\nNo verá equipos en "Lectura de contadores".',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: AppColors.inkSecondary),
+                        ),
                       )
                     : ListView.builder(
                         itemCount: state.linked.length,
@@ -424,26 +567,43 @@ class _LinkedAssetsBody extends StatelessWidget {
                           return ClayCard(
                             child: Row(
                               children: [
-                                const ClayIconBadge(icon: Icons.print_outlined, color: AppColors.signalBlue),
+                                const ClayIconBadge(
+                                  icon: Icons.print_outlined,
+                                  color: AppColors.signalBlue,
+                                ),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      Text('${item.assetBrandName} ${item.model}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                                      Text(
+                                        '${item.assetBrandName} ${item.model}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
                                       Text(
                                         '${item.clientName ?? 'Sin cliente'}'
                                         '${item.area != null && item.area!.isNotEmpty ? ' · ${item.area}' : ''}\n'
                                         'Serie: ${item.serialNumber}'
                                         '${item.cityName != null ? ' · ${item.cityName}' : ''}',
-                                        style: const TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+                                        style: const TextStyle(
+                                          color: AppColors.inkSecondary,
+                                          fontSize: 12,
+                                        ),
                                       ),
                                     ],
                                   ),
                                 ),
                                 IconButton(
-                                  icon: const Icon(Icons.delete_outline, color: AppColors.signalRed),
-                                  onPressed: state.busyWithAction ? null : () => state.unlinkAsset(item.id),
+                                  icon: const Icon(
+                                    Icons.delete_outline,
+                                    color: AppColors.signalRed,
+                                  ),
+                                  onPressed: state.busyWithAction
+                                      ? null
+                                      : () => state.unlinkAsset(item.id),
                                 ),
                               ],
                             ),

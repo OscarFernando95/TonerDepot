@@ -53,7 +53,9 @@ class _KitQuantityInputState extends State<KitQuantityInput> {
           LengthLimitingTextInputFormatter(5),
         ],
         textAlign: TextAlign.end,
-        style: AppTextStyles.tabularNumber.copyWith(fontWeight: FontWeight.w700),
+        style: AppTextStyles.tabularNumber.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
         decoration: const InputDecoration(
           isDense: true,
           suffixText: 'g',

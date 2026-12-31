@@ -41,10 +41,8 @@ class GroupedCollapseList<T> extends StatelessWidget {
     return ListView.builder(
       padding: padding,
       itemCount: groups.length,
-      itemBuilder: (context, index) => _CityTile<T>(
-        group: groups[index],
-        itemBuilder: itemBuilder,
-      ),
+      itemBuilder: (context, index) =>
+          _CityTile<T>(group: groups[index], itemBuilder: itemBuilder),
     );
   }
 }

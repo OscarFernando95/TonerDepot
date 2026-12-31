@@ -35,11 +35,14 @@ public class ServiceTicketService : IServiceTicketService
 
     private readonly IApplicationDbContext _db;
     private readonly IAssignmentEngine _assignmentEngine;
+    private readonly Toner.Application.Inventory.IInventoryConsumptionService? _inventory;
 
-    public ServiceTicketService(IApplicationDbContext db, IAssignmentEngine assignmentEngine)
+    // inventory es opcional solo para los tests que no ejercitan el stock; en la API siempre se inyecta.
+    public ServiceTicketService(IApplicationDbContext db, IAssignmentEngine assignmentEngine, Toner.Application.Inventory.IInventoryConsumptionService? inventory = null)
     {
         _db = db;
         _assignmentEngine = assignmentEngine;
+        _inventory = inventory;
     }
 
     public async Task<ServiceTicketDto> CreateAsync(RequestingUser requestingUser, CreateServiceTicketRequest request, CancellationToken cancellationToken = default)
@@ -87,6 +90,15 @@ public class ServiceTicketService : IServiceTicketService
         };
 
         _db.ServiceTickets.Add(ticket);
+
+        if (request.RequiredParts.Count > 0)
+        {
+            if (!requestingUser.IsStaff)
+            {
+                throw new ForbiddenException("Solo el personal puede definir las piezas obligatorias de un ticket.");
+            }
+            await ReplaceRequiredPartsAsync(ticket, request.RequiredParts, cancellationToken);
+        }
 
         // Intento de asignación automática por cobertura/carga apenas se crea el ticket; si no hay
         // candidato, el motor mismo deja el ticket en SinAsignar y registra el intento fallido.
@@ -414,6 +426,83 @@ public class ServiceTicketService : IServiceTicketService
             .ToCursorPageAsync(pageSize, last => PageCursor.Encode(last.AssignedAt, last.Id), cancellationToken);
     }
 
+    // Reemplaza el conjunto de piezas obligatorias del ticket (solo personal). Mientras el ticket siga abierto.
+    public async Task<ServiceTicketDto> SetRequiredPartsAsync(Guid id, SetRequiredPartsRequest request, CancellationToken cancellationToken = default)
+    {
+        var ticket = await _db.ServiceTickets.Include(t => t.RequiredParts).FirstOrDefaultAsync(t => t.Id == id, cancellationToken)
+            ?? throw new NotFoundException(nameof(ServiceTicket), id);
+
+        if (ticket.Status is ServiceTicketStatus.Resuelto or ServiceTicketStatus.Cerrado or ServiceTicketStatus.Cancelado)
+        {
+            throw new ConflictException("El ticket ya está terminado: no se pueden cambiar sus piezas obligatorias.");
+        }
+
+        await ReplaceRequiredPartsAsync(ticket, request.Parts, cancellationToken);
+        ticket.UpdatedAt = DateTime.UtcNow; // marca el ticket como modificado para que se avise en tiempo real
+        await _db.SaveChangesAsync(cancellationToken);
+        return await ToDtoAsync(ticket.Id, cancellationToken);
+    }
+
+    private async Task ReplaceRequiredPartsAsync(ServiceTicket ticket, IReadOnlyCollection<RequiredPartInput> parts, CancellationToken cancellationToken)
+    {
+        if (parts.Any(p => p.Quantity < 1 || p.Quantity > 1000))
+        {
+            throw new FluentValidation.ValidationException(new[] { new FluentValidation.Results.ValidationFailure("RequiredParts", "La cantidad de cada pieza debe estar entre 1 y 1000.") });
+        }
+
+        if (parts.GroupBy(p => p.ItemId).Any(g => g.Count() > 1))
+        {
+            throw new FluentValidation.ValidationException(new[] { new FluentValidation.Results.ValidationFailure("RequiredParts", "No puedes repetir una pieza obligatoria: ajusta su cantidad en vez de agregarla dos veces.") });
+        }
+
+        var wanted = parts.ToDictionary(p => p.ItemId, p => p.Quantity);
+        var ids = wanted.Keys.ToList();
+        var found = await _db.InventoryItems.Where(i => ids.Contains(i.Id)).Select(i => i.Id).ToListAsync(cancellationToken);
+        if (found.Count != ids.Count)
+        {
+            throw new FluentValidation.ValidationException(new[] { new FluentValidation.Results.ValidationFailure("RequiredParts", "Alguna de las piezas indicadas no existe.") });
+        }
+
+        var current = ticket.RequiredParts.ToList();
+
+        // Solo se puede exigir lo que hay en la zona del equipo: se revisa lo nuevo o lo que sube de cantidad.
+        if (_inventory is not null)
+        {
+            var increased = wanted.Where(w => w.Value > (current.FirstOrDefault(c => c.InventoryItemId == w.Key)?.Quantity ?? 0)).ToList();
+            if (increased.Count > 0)
+            {
+                var stock = await _inventory.GetStockAsync(ticket.AssetId, ticket.ClientLocationId, increased.Select(i => i.Key).ToList(), cancellationToken);
+                var names = await _db.InventoryItems.Where(i => ids.Contains(i.Id)).ToDictionaryAsync(i => i.Id, i => i.Name, cancellationToken);
+                var short_ = increased.Where(i => stock.GetValueOrDefault(i.Key) < i.Value)
+                    .Select(i => $"{names[i.Key]} (hay {stock.GetValueOrDefault(i.Key)}, pides {i.Value})").ToList();
+                if (short_.Count > 0)
+                {
+                    throw new FluentValidation.ValidationException(new[] { new FluentValidation.Results.ValidationFailure("RequiredParts",
+                        $"No hay existencias suficientes en la zona del equipo: {string.Join(", ", short_)}. Solo se pueden exigir piezas con stock.") });
+                }
+            }
+        }
+        foreach (var existing in current.Where(c => !wanted.ContainsKey(c.InventoryItemId)))
+        {
+            _db.TicketRequiredParts.Remove(existing);
+        }
+        foreach (var (itemId, quantity) in wanted)
+        {
+            var existing = current.FirstOrDefault(c => c.InventoryItemId == itemId);
+            if (existing is not null)
+            {
+                existing.Quantity = quantity;
+            }
+            else
+            {
+                _db.TicketRequiredParts.Add(new TicketRequiredPart
+                {
+                    ServiceTicketId = ticket.Id, ClientId = ticket.ClientId, InventoryItemId = itemId, Quantity = quantity
+                });
+            }
+        }
+    }
+
     private async Task<ServiceTicketDto> ToDtoAsync(Guid id, CancellationToken cancellationToken) =>
         await Projected(_db).FirstAsync(t => t.Id == id, cancellationToken);
 
@@ -450,6 +539,10 @@ public class ServiceTicketService : IServiceTicketService
             TechnicianName = t.Technician != null ? t.Technician.User.FullName : null,
             ResolvedAt = t.ResolvedAt,
             ClosedAt = t.ClosedAt,
-            CreatedAt = t.CreatedAt
+            CreatedAt = t.CreatedAt,
+            RequiredParts = t.RequiredParts
+                .OrderBy(rp => rp.InventoryItem.Name)
+                .Select(rp => new TicketRequiredPartDto { ItemId = rp.InventoryItemId, ItemName = rp.InventoryItem.Name, Quantity = rp.Quantity })
+                .ToList()
         });
 }

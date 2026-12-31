@@ -4,8 +4,8 @@ import '../models/pending_installation.dart';
 import '../theme/app_theme.dart';
 import 'animated_gradient_border.dart';
 import 'clay_icon_badge.dart';
-import 'clay_surface.dart';
 import 'machine_info_panel.dart';
+import 'work_card_frame.dart';
 
 class InstallationCard extends StatelessWidget {
   const InstallationCard({
@@ -25,9 +25,11 @@ class InstallationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClayCard(
-      color: isActive ? AppColors.claySurfaceRaised : null,
-      padding: const EdgeInsets.all(12),
+    return WorkCardFrame(
+      accent: installation.takenByAnotherTechnician
+          ? AppColors.signalAmber
+          : AppColors.signalBlueBright,
+      highlighted: isActive,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -43,12 +45,24 @@ class InstallationCard extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  '${installation.assetBrandName} ${installation.model}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${installation.assetBrandName} ${installation.model}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                    Text(
+                      'Serie ${installation.serialNumber}',
+                      style: const TextStyle(
+                        color: AppColors.inkSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               if (installation.takenByAnotherTechnician)
@@ -75,12 +89,7 @@ class InstallationCard extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Serie: ${installation.serialNumber}',
-            style: const TextStyle(color: AppColors.inkSecondary),
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           MachineInfoPanel(
             clientName: installation.clientName,
             locationName: installation.clientLocationName,
@@ -93,10 +102,10 @@ class InstallationCard extends StatelessWidget {
               !isActive &&
               !installation.takenByAnotherTechnician &&
               installation.canStartNow) ...[
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: AnimatedGradientBorder(
+            const SizedBox(height: 12),
+            AnimatedGradientBorder(
+              child: SizedBox(
+                width: double.infinity,
                 child: FilledButton.icon(
                   onPressed: checkingIn ? null : onCheckIn,
                   icon: checkingIn

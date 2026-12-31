@@ -15,26 +15,32 @@ class TechnicianVisit {
   final String kind; // Ticket | Mantenimiento | Instalación
   final DateTime startTime;
   final DateTime? endTime;
+
   /// EnSitio | FueraDeSitio | SinUbicacion | SedeSinCoordenadas
   final String? checkInStatus;
   final double? checkInDistanceMeters;
   final String? checkOutStatus;
   final double? checkOutDistanceMeters;
 
-  factory TechnicianVisit.fromJson(Map<String, dynamic> json) => TechnicianVisit(
-    id: json['id'] as String,
-    kind: json['serviceTicketId'] != null
-        ? 'Ticket'
-        : json['maintenanceOrderId'] != null
-        ? 'Mantenimiento'
-        : 'Instalación',
-    startTime: DateTime.parse(json['startTime'] as String).toLocal(),
-    endTime: json['endTime'] == null ? null : DateTime.parse(json['endTime'] as String).toLocal(),
-    checkInStatus: json['checkInLocationStatus'] as String?,
-    checkInDistanceMeters: (json['checkInDistanceMeters'] as num?)?.toDouble(),
-    checkOutStatus: json['checkOutLocationStatus'] as String?,
-    checkOutDistanceMeters: (json['checkOutDistanceMeters'] as num?)?.toDouble(),
-  );
+  factory TechnicianVisit.fromJson(Map<String, dynamic> json) =>
+      TechnicianVisit(
+        id: json['id'] as String,
+        kind: json['serviceTicketId'] != null
+            ? 'Ticket'
+            : json['maintenanceOrderId'] != null
+            ? 'Mantenimiento'
+            : 'Instalación',
+        startTime: DateTime.parse(json['startTime'] as String).toLocal(),
+        endTime: json['endTime'] == null
+            ? null
+            : DateTime.parse(json['endTime'] as String).toLocal(),
+        checkInStatus: json['checkInLocationStatus'] as String?,
+        checkInDistanceMeters: (json['checkInDistanceMeters'] as num?)
+            ?.toDouble(),
+        checkOutStatus: json['checkOutLocationStatus'] as String?,
+        checkOutDistanceMeters: (json['checkOutDistanceMeters'] as num?)
+            ?.toDouble(),
+      );
 }
 
 /// "En sitio" / "Fuera de sitio (2,3 km)" / "Sin ubicación" / "Sede sin coordenadas".

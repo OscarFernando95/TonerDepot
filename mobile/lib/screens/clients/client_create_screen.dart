@@ -26,6 +26,7 @@ class _LocationDraft {
   final addressController = TextEditingController();
   final contactNameController = TextEditingController();
   final contactPhoneController = TextEditingController();
+
   /// Cascada Departamento→Ciudad: es local al formulario, nunca se manda al
   /// backend (mismo comentario que CreateClientDialog.vue/UsersView.vue).
   String? departmentName;
@@ -217,7 +218,9 @@ class _ClientCreateScreenState extends State<ClientCreateScreen> {
                         onChanged: (_) => setState(() {}),
                         decoration: InputDecoration(
                           labelText: 'Teléfono de contacto (opcional)',
-                          errorText: phoneErrorText(_contactPhoneController.text),
+                          errorText: phoneErrorText(
+                            _contactPhoneController.text,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -368,7 +371,9 @@ class _LocationForm extends StatelessWidget {
                 final picked = await Navigator.of(context).push<LatLng>(
                   MaterialPageRoute(
                     builder: (_) => LocationPickerScreen(
-                      initial: lat != null && lon != null ? LatLng(lat, lon) : null,
+                      initial: lat != null && lon != null
+                          ? LatLng(lat, lon)
+                          : null,
                       searchHint: draft.addressController.text.trim(),
                     ),
                   ),

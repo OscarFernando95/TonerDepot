@@ -78,10 +78,8 @@ class _TonerAppState extends State<TonerApp> {
       providers: [
         ChangeNotifierProvider.value(value: _authState),
         ChangeNotifierProxyProvider<AuthState, MyWorkState>(
-          create: (_) => MyWorkState(
-            ApiClient.instance,
-            isTechnician: _isTechnician,
-          ),
+          create: (_) =>
+              MyWorkState(ApiClient.instance, isTechnician: _isTechnician),
           // MyWorkState no necesita reconstruirse con el AuthState — solo lo
           // usamos como disparador para recargar "Mi trabajo" justo después
           // de un login exitoso (ver AppShell.initState).

@@ -43,4 +43,5 @@ public class ServiceTicket : BaseEntity
     public ICollection<AssignmentHistory> AssignmentHistories { get; set; } = new List<AssignmentHistory>();
     public ICollection<TimeLog> TimeLogs { get; set; } = new List<TimeLog>();
     public ICollection<Evidence> Evidences { get; set; } = new List<Evidence>();
+    public ICollection<TicketRequiredPart> RequiredParts { get; set; } = new List<TicketRequiredPart>();
 }

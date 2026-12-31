@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -12,6 +14,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/clay_surface.dart';
 import '../../widgets/evidence_gallery.dart';
 import '../../widgets/machine_info_panel.dart';
+import '../../widgets/required_parts_editor.dart';
 import '../../widgets/status_chip.dart';
 
 /// Detalle de ticket — espejo de TicketDetailView.vue. Para
@@ -28,7 +31,9 @@ class TicketDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final isStaff = context.read<AuthState>().hasAnyRole(RoleNames.staffRoles);
     return ChangeNotifierProvider(
-      create: (_) => TicketDetailState(ApiClient.instance, ticketId, isStaff: isStaff)..load(),
+      create: (_) =>
+          TicketDetailState(ApiClient.instance, ticketId, isStaff: isStaff)
+            ..load(),
       child: Scaffold(
         appBar: AppBar(title: const Text('Ticket')),
         body: const _TicketDetailBody(),
@@ -56,7 +61,10 @@ class _TicketDetailBody extends StatelessWidget {
     return minutes == 0 ? '$hours h' : '$hours h $minutes min';
   }
 
-  Future<void> _openAssignSheet(BuildContext context, TicketDetailState state) async {
+  Future<void> _openAssignSheet(
+    BuildContext context,
+    TicketDetailState state,
+  ) async {
     String? technicianId = state.ticket?.technicianId;
     final reasonController = TextEditingController();
 
@@ -65,7 +73,10 @@ class _TicketDetailBody extends StatelessWidget {
       isScrollControlled: true,
       backgroundColor: AppColors.claySurface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.only(topLeft: Radius.circular(24), topRight: Radius.circular(24)),
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(24),
+          topRight: Radius.circular(24),
+        ),
       ),
       builder: (sheetContext) {
         return StatefulBuilder(
@@ -85,7 +96,9 @@ class _TicketDetailBody extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      state.ticket?.technicianId != null ? 'Reasignar técnico' : 'Asignar técnico',
+                      state.ticket?.technicianId != null
+                          ? 'Reasignar técnico'
+                          : 'Asignar técnico',
                       style: Theme.of(sheetContext).textTheme.titleLarge,
                     ),
                     const SizedBox(height: 16),
@@ -95,16 +108,25 @@ class _TicketDetailBody extends StatelessWidget {
                       decoration: const InputDecoration(labelText: 'Técnico *'),
                       items: [
                         for (final t in state.technicians)
-                          DropdownMenuItem(value: t.id, child: Text(t.fullName, overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(
+                            value: t.id,
+                            child: Text(
+                              t.fullName,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                       ],
-                      onChanged: (value) => setSheetState(() => technicianId = value),
+                      onChanged: (value) =>
+                          setSheetState(() => technicianId = value),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: reasonController,
                       minLines: 2,
                       maxLines: 4,
-                      decoration: const InputDecoration(labelText: 'Motivo (opcional)'),
+                      decoration: const InputDecoration(
+                        labelText: 'Motivo (opcional)',
+                      ),
                     ),
                     const SizedBox(height: 20),
                     SizedBox(
@@ -114,7 +136,10 @@ class _TicketDetailBody extends StatelessWidget {
                         onPressed: technicianId == null
                             ? null
                             : () => Navigator.of(sheetContext).pop(true),
-                        child: const Text('Confirmar', style: TextStyle(fontWeight: FontWeight.w700)),
+                        child: const Text(
+                          'Confirmar',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
                       ),
                     ),
                   ],
@@ -129,21 +154,25 @@ class _TicketDetailBody extends StatelessWidget {
     if (confirmed == true && technicianId != null && context.mounted) {
       final error = await state.assign(
         technicianId: technicianId!,
-        reason: reasonController.text.trim().isEmpty ? null : reasonController.text.trim(),
+        reason: reasonController.text.trim().isEmpty
+            ? null
+            : reasonController.text.trim(),
       );
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error ?? 'Ticket asignado.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error ?? 'Ticket asignado.')));
     }
   }
 
-  Future<void> _changeStatus(BuildContext context, TicketDetailState state, String status) async {
+  Future<void> _changeStatus(
+    BuildContext context,
+    TicketDetailState state,
+    String status,
+  ) async {
     final error = await state.changeStatus(status);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(error ?? 'Estado actualizado.')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(error ?? 'Estado actualizado.')));
   }
 
   @override
@@ -166,8 +195,12 @@ class _TicketDetailBody extends StatelessWidget {
           );
         }
         final ticket = state.ticket!;
-        final canAssign = state.isStaff && ['Abierto', 'SinAsignar', 'Asignado'].contains(ticket.status);
-        final transitions = state.isStaff ? (StatusLabels.ticketAllowedTransitions[ticket.status] ?? const []) : const <String>[];
+        final canAssign =
+            state.isStaff &&
+            ['Abierto', 'SinAsignar', 'Asignado'].contains(ticket.status);
+        final transitions = state.isStaff
+            ? (StatusLabels.ticketAllowedTransitions[ticket.status] ?? const [])
+            : const <String>[];
         return RefreshIndicator(
           onRefresh: state.load,
           child: ListView(
@@ -225,15 +258,28 @@ class _TicketDetailBody extends StatelessWidget {
                         children: [
                           if (canAssign)
                             OutlinedButton.icon(
-                              onPressed: state.assigning ? null : () => _openAssignSheet(context, state),
-                              icon: const Icon(Icons.engineering_outlined, size: 18),
-                              label: Text(ticket.technicianId != null ? 'Reasignar técnico' : 'Asignar técnico'),
+                              onPressed: state.assigning
+                                  ? null
+                                  : () => _openAssignSheet(context, state),
+                              icon: const Icon(
+                                Icons.engineering_outlined,
+                                size: 18,
+                              ),
+                              label: Text(
+                                ticket.technicianId != null
+                                    ? 'Reasignar técnico'
+                                    : 'Asignar técnico',
+                              ),
                             ),
                           for (final s in transitions)
                             OutlinedButton.icon(
-                              onPressed: state.changingStatus ? null : () => _changeStatus(context, state, s),
+                              onPressed: state.changingStatus
+                                  ? null
+                                  : () => _changeStatus(context, state, s),
                               icon: const Icon(Icons.sync_alt, size: 18),
-                              label: Text('Pasar a ${StatusLabels.ticket[s] ?? s}'),
+                              label: Text(
+                                'Pasar a ${StatusLabels.ticket[s] ?? s}',
+                              ),
                             ),
                         ],
                       ),
@@ -241,6 +287,25 @@ class _TicketDetailBody extends StatelessWidget {
                   ],
                 ),
               ),
+              if (state.isStaff) ...[
+                const SizedBox(height: 16),
+                _RequiredPartsCard(
+                  ticket: ticket,
+                  onSave: (parts) async {
+                    final error = await state.saveRequiredParts(parts);
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            error ?? 'Piezas obligatorias guardadas.',
+                          ),
+                        ),
+                      );
+                    }
+                    return error == null;
+                  },
+                ),
+              ],
               const SizedBox(height: 16),
               ClaySurface(
                 child: Column(
@@ -287,7 +352,9 @@ class _TicketDetailBody extends StatelessWidget {
                         ticket.resolutionDurationMinutes != null)
                       _InfoRow(
                         label: 'Tiempo de resolución',
-                        value: _formatDuration(ticket.resolutionDurationMinutes!),
+                        value: _formatDuration(
+                          ticket.resolutionDurationMinutes!,
+                        ),
                       ),
                     if (ticket.closedAt != null)
                       _InfoRow(
@@ -320,7 +387,10 @@ class _TicketDetailBody extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Evidencia fotográfica', style: Theme.of(context).textTheme.titleSmall),
+                      Text(
+                        'Evidencia fotográfica',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
                       const SizedBox(height: 8),
                       EvidenceGallery(ticketId: ticket.id),
                     ],
@@ -331,12 +401,22 @@ class _TicketDetailBody extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Historial de asignación', style: Theme.of(context).textTheme.titleSmall),
+                      Text(
+                        'Historial de asignación',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
                       const SizedBox(height: 8),
                       if (state.history.isEmpty)
-                        const Text('Sin asignaciones todavía.', style: TextStyle(color: AppColors.inkSecondary))
+                        const Text(
+                          'Sin asignaciones todavía.',
+                          style: TextStyle(color: AppColors.inkSecondary),
+                        )
                       else
-                        for (final h in state.history) _AssignmentHistoryRow(entry: h, formatDateTime: _formatDateTime),
+                        for (final h in state.history)
+                          _AssignmentHistoryRow(
+                            entry: h,
+                            formatDateTime: _formatDateTime,
+                          ),
                     ],
                   ),
                 ),
@@ -350,7 +430,10 @@ class _TicketDetailBody extends StatelessWidget {
 }
 
 class _AssignmentHistoryRow extends StatelessWidget {
-  const _AssignmentHistoryRow({required this.entry, required this.formatDateTime});
+  const _AssignmentHistoryRow({
+    required this.entry,
+    required this.formatDateTime,
+  });
 
   final AssignmentHistory entry;
   final String Function(String) formatDateTime;
@@ -384,12 +467,18 @@ class _AssignmentHistoryRow extends StatelessWidget {
                   '${entry.assignmentType == 'Manual' ? 'Manual' : 'Automático'} · '
                   '${entry.assignedByUserName ?? 'Sistema (automático)'} · '
                   '${formatDateTime(entry.assignedAt)}',
-                  style: const TextStyle(fontSize: 12, color: AppColors.inkSecondary),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.inkSecondary,
+                  ),
                 ),
                 if (entry.reason != null && entry.reason!.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text(entry.reason!, style: const TextStyle(fontSize: 12)),
+                    child: Text(
+                      entry.reason!,
+                      style: const TextStyle(fontSize: 12),
+                    ),
                   ),
               ],
             ),
@@ -451,6 +540,73 @@ class _InfoRow extends StatelessWidget {
             ),
           ),
           Expanded(child: Text(value)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Piezas obligatorias del ticket (solo personal): el técnico no puede resolverlo sin registrarlas.
+class _RequiredPartsCard extends StatefulWidget {
+  const _RequiredPartsCard({required this.ticket, required this.onSave});
+
+  final ServiceTicket ticket;
+  final Future<bool> Function(List<RequiredPart> parts) onSave;
+
+  @override
+  State<_RequiredPartsCard> createState() => _RequiredPartsCardState();
+}
+
+class _RequiredPartsCardState extends State<_RequiredPartsCard> {
+  late List<RequiredPart> _parts = List.of(widget.ticket.requiredParts);
+
+  Timer? _saveTimer;
+
+  // Cada cambio se guarda solo; se espera un instante para no guardar en cada toque del contador.
+  void _onChanged(List<RequiredPart> parts) {
+    setState(() => _parts = parts);
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 500), () async {
+      final saved = await widget.onSave(_parts);
+      // Si el servidor lo rechazó (p. ej. sin existencias), la lista vuelve a lo que sí quedó guardado.
+      if (!saved && mounted) {
+        setState(() => _parts = List.of(widget.ticket.requiredParts));
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _saveTimer?.cancel();
+    super.dispose();
+  }
+
+  bool get _isOpen =>
+      !['Resuelto', 'Cerrado', 'Cancelado'].contains(widget.ticket.status);
+
+  @override
+  Widget build(BuildContext context) {
+    return ClaySurface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Piezas obligatorias',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'El técnico no podrá resolver el ticket sin registrar estas piezas. Solo el personal puede quitarlas.',
+            style: TextStyle(color: AppColors.inkSecondary, fontSize: 12),
+          ),
+          const SizedBox(height: 8),
+          RequiredPartsEditor(
+            parts: _parts,
+            enabled: _isOpen,
+            assetId: widget.ticket.assetId,
+            clientLocationId: widget.ticket.clientLocationId,
+            onChanged: _onChanged,
+          ),
         ],
       ),
     );

@@ -32,7 +32,10 @@ class ZoneApi {
 
   Future<Zone> rename(String id, String name) async {
     try {
-      final response = await _client.dio.patch('/zones/$id', data: {'name': name});
+      final response = await _client.dio.patch(
+        '/zones/$id',
+        data: {'name': name},
+      );
       return Zone.fromJson(response.data as Map<String, dynamic>);
     } catch (e, st) {
       debugPrint('ZoneApi.rename failed: $e\n$st');

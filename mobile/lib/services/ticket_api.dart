@@ -65,6 +65,7 @@ class TicketApi {
     String? assetId,
     required String description,
     String? priority,
+    List<RequiredPart> requiredParts = const [],
   }) async {
     try {
       final response = await _client.dio.post(
@@ -74,11 +75,37 @@ class TicketApi {
           'assetId': ?assetId,
           'description': description,
           'priority': ?priority,
+          if (requiredParts.isNotEmpty)
+            'requiredParts': [
+              for (final p in requiredParts)
+                {'itemId': p.itemId, 'quantity': p.quantity},
+            ],
         },
       );
       return ServiceTicket.fromJson(response.data as Map<String, dynamic>);
     } catch (e, st) {
       debugPrint('TicketApi.create failed: $e\n$st');
+      throw ApiClient.translate(e);
+    }
+  }
+
+  /// Reemplaza las piezas obligatorias del ticket (solo personal).
+  Future<ServiceTicket> setRequiredParts(
+    String id,
+    List<RequiredPart> parts,
+  ) async {
+    try {
+      final response = await _client.dio.put(
+        '/tickets/$id/required-parts',
+        data: {
+          'parts': [
+            for (final p in parts) {'itemId': p.itemId, 'quantity': p.quantity},
+          ],
+        },
+      );
+      return ServiceTicket.fromJson(response.data as Map<String, dynamic>);
+    } catch (e, st) {
+      debugPrint('TicketApi.setRequiredParts failed: $e\n$st');
       throw ApiClient.translate(e);
     }
   }

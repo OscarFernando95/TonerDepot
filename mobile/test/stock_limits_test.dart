@@ -47,6 +47,7 @@ class _FakeApi implements InventoryApi {
     required String itemId,
     String? assetId,
     String? clientLocationId,
+    String? inventoryLocationId,
   }) async => sent.add(itemId);
 
   @override

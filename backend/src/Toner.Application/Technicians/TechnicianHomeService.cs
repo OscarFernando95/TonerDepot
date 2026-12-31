@@ -58,7 +58,7 @@ public class TechnicianHomeService : ITechnicianHomeService
 
         home.Agenda = await BuildAgendaAsync(technicianId, cancellationToken);
         await LoadActiveVisitAsync(technicianId, home, cancellationToken);
-        home.LowStock = await LowStockAsync(zoneIds, cancellationToken);
+        home.LowStock = await LowStockAsync(technicianId, zoneIds, cancellationToken);
         return home;
     }
 
@@ -226,7 +226,7 @@ public class TechnicianHomeService : ITechnicianHomeService
     }
 
     // Piezas por debajo de su mínimo (o en negativo) en el inventario de las zonas del técnico.
-    private async Task<IReadOnlyList<HomeLowStockDto>> LowStockAsync(IReadOnlyCollection<Guid> zoneIds, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<HomeLowStockDto>> LowStockAsync(Guid technicianId, IReadOnlyCollection<Guid> zoneIds, CancellationToken cancellationToken)
     {
         if (zoneIds.Count == 0)
         {
@@ -238,13 +238,29 @@ public class TechnicianHomeService : ITechnicianHomeService
             .GroupBy(m => new { m.InventoryLocationId, m.InventoryItemId })
             .Select(g => new { g.Key.InventoryLocationId, g.Key.InventoryItemId, Quantity = g.Sum(m => m.Delta) });
 
-        return await (from b in balances
+        var rows = await (from b in balances
                       join i in _db.InventoryItems on b.InventoryItemId equals i.Id
                       join l in _db.InventoryLocations on b.InventoryLocationId equals l.Id
                       where i.IsActive && (b.Quantity < 0 || (i.MinimumStock > 0 && b.Quantity <= i.MinimumStock))
                       orderby b.Quantity, i.Name
-                      select new HomeLowStockDto { ItemName = i.Name, LocationName = l.Zone!.Name, Quantity = b.Quantity, MinimumStock = i.MinimumStock })
+                      select new HomeLowStockDto
+                      {
+                          ItemId = i.Id, LocationId = l.Id, ItemName = i.Name, LocationName = l.Zone!.Name, Quantity = b.Quantity, MinimumStock = i.MinimumStock
+                      })
             .Take(LowStockSize)
             .ToListAsync(cancellationToken);
+
+        var itemIds = rows.Select(r => r.ItemId).ToList();
+        var open = (await _db.PartRequests
+            .Where(r => r.TechnicianId == technicianId && r.AttendedAt == null && itemIds.Contains(r.InventoryItemId))
+            .Select(r => r.InventoryItemId)
+            .ToListAsync(cancellationToken)).ToHashSet();
+        foreach (var row in rows)
+        {
+            row.Requested = open.Contains(row.ItemId);
+            row.CanRequest = !row.Requested && row.MinimumStock > 0 && row.Quantity <= row.MinimumStock;
+        }
+
+        return rows;
     }
 }

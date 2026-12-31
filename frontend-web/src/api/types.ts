@@ -441,6 +441,7 @@ export interface CompleteMaintenanceOrderRequest {
 }
 
 export interface MaintenanceOrderDto {
+  attendingTechnicianName?: string | null
   id: string
   maintenanceScheduleId: string
   assetId: string
@@ -521,6 +522,9 @@ export interface MeterReadingAssetDto extends RentalRetirementInfoFields {
   lastTonerAt: string | null
   lastTonerCounter: number | null
   tonerUnitsLast90Days: number
+  // true = se dejó al usuario para que lo cambie; false = lo cambió el técnico.
+  lastTonerDeliveredToUser: boolean | null
+  lastTonerItemName: string | null
 }
 
 export const ServiceTicketStatuses = {
@@ -565,7 +569,15 @@ export const ServiceTicketPriorities = {
 
 export type ServiceTicketPriorityName = (typeof ServiceTicketPriorities)[keyof typeof ServiceTicketPriorities]
 
+export interface TicketRequiredPartDto {
+  itemId: string
+  itemName: string
+  quantity: number
+}
+
 export interface ServiceTicketDto {
+  // Piezas que el personal exige registrar para poder resolver el ticket.
+  requiredParts?: TicketRequiredPartDto[]
   attendingTechnicianName?: string | null
   id: string
   clientLocationId: string
@@ -607,6 +619,7 @@ export interface CreateServiceTicketRequest {
   assetId?: string | null
   description: string
   priority?: ServiceTicketPriorityName | null
+  requiredParts?: { itemId: string; quantity: number }[]
 }
 
 export interface AssignTicketRequest {

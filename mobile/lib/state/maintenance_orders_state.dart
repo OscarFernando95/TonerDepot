@@ -12,11 +12,12 @@ class MaintenanceOrdersState extends ChangeNotifier {
   MaintenanceOrdersState(ApiClient client)
     : _api = MaintenanceOrderApi(client) {
     // Cambios hechos desde otro usuario/dispositivo (o un resync tras reconexión): recarga silenciosa.
-    _unsubscribe = RealtimeService.instance.subscribe(['MaintenanceOrder'], (
-      e,
-    ) {
-      load(silent: true);
-    });
+    _unsubscribe = RealtimeService.instance.subscribe(
+      ['MaintenanceOrder', 'Visit', 'MeterReading'],
+      (e) {
+        load(silent: true);
+      },
+    );
   }
 
   final MaintenanceOrderApi _api;

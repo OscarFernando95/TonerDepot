@@ -27,6 +27,7 @@ public interface IApplicationDbContext
     DbSet<InventoryLocation> InventoryLocations { get; }
     DbSet<InventoryMovement> InventoryMovements { get; }
     DbSet<PartRequest> PartRequests { get; }
+    DbSet<TicketRequiredPart> TicketRequiredParts { get; }
     DbSet<InventoryItemModel> InventoryItemModels { get; }
     DbSet<BrandBaseItem> BrandBaseItems { get; }
     DbSet<ModelBaseItem> ModelBaseItems { get; }

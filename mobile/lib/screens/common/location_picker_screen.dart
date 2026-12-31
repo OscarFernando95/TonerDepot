@@ -70,29 +70,50 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
     try {
       final response = await Dio().get<List<dynamic>>(
         'https://nominatim.openstreetmap.org/search',
-        queryParameters: {'format': 'jsonv2', 'limit': 5, 'countrycodes': 'co', 'q': text},
+        queryParameters: {
+          'format': 'jsonv2',
+          'limit': 5,
+          'countrycodes': 'co',
+          'q': text,
+        },
         // Nominatim exige identificar la aplicación.
-        options: Options(headers: {'User-Agent': 'TonerApp/1.0 (com.tonerdepot.toner_tecnico)', 'Accept-Language': 'es'}),
+        options: Options(
+          headers: {
+            'User-Agent': 'TonerApp/1.0 (com.tonerdepot.toner_tecnico)',
+            'Accept-Language': 'es',
+          },
+        ),
       );
       final results = [
         for (final r in response.data ?? const [])
           _SearchResult(
             r['display_name'] as String,
-            LatLng(double.parse(r['lat'] as String), double.parse(r['lon'] as String)),
+            LatLng(
+              double.parse(r['lat'] as String),
+              double.parse(r['lon'] as String),
+            ),
           ),
       ];
       if (!mounted) return;
       setState(() => _results = results);
       if (results.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No se encontró esa dirección. Prueba con menos detalle o marca el punto en el mapa.')),
+          const SnackBar(
+            content: Text(
+              'No se encontró esa dirección. Prueba con menos detalle o marca el punto en el mapa.',
+            ),
+          ),
         );
       }
     } catch (e, st) {
       debugPrint('LocationPickerScreen search failed: $e\n$st');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No se pudo buscar la dirección. Marca el punto directamente en el mapa.')),
+          const SnackBar(
+            content: Text(
+              'No se pudo buscar la dirección. Marca el punto directamente en el mapa.',
+            ),
+          ),
         );
       }
     } finally {
@@ -105,7 +126,9 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
     if (!mounted) return;
     if (fix == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No se pudo obtener la ubicación. Revisa el permiso.')),
+        const SnackBar(
+          content: Text('No se pudo obtener la ubicación. Revisa el permiso.'),
+        ),
       );
       return;
     }
@@ -138,7 +161,11 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                       width: 44,
                       height: 44,
                       alignment: Alignment.topCenter,
-                      child: const Icon(Icons.location_on, color: AppColors.signalRed, size: 44),
+                      child: const Icon(
+                        Icons.location_on,
+                        color: AppColors.signalRed,
+                        size: 44,
+                      ),
                     ),
                   ],
                 ),
@@ -161,12 +188,28 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                     textInputAction: TextInputAction.search,
                     onSubmitted: (_) => _search(),
                     decoration: InputDecoration(
-                      hintText: 'Buscar dirección (ej. Calle 5 #10-20, Pitalito)',
+                      hintText:
+                          'Buscar dirección (ej. Calle 5 #10-20, Pitalito)',
                       border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
                       suffixIcon: _searching
-                          ? const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)))
-                          : IconButton(icon: const Icon(Icons.search), onPressed: _search),
+                          ? const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            )
+                          : IconButton(
+                              icon: const Icon(Icons.search),
+                              onPressed: _search,
+                            ),
                     ),
                   ),
                   if (_results.isNotEmpty)
@@ -178,7 +221,11 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                           for (final r in _results)
                             ListTile(
                               dense: true,
-                              title: Text(r.label, maxLines: 2, overflow: TextOverflow.ellipsis),
+                              title: Text(
+                                r.label,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                               onTap: () => _setPoint(r.point, zoom: 17),
                             ),
                         ],
@@ -203,8 +250,14 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: FilledButton(
-            onPressed: _point == null ? null : () => Navigator.of(context).pop(_point),
-            child: Text(_point == null ? 'Toca el mapa para marcar la sede' : 'Usar esta ubicación'),
+            onPressed: _point == null
+                ? null
+                : () => Navigator.of(context).pop(_point),
+            child: Text(
+              _point == null
+                  ? 'Toca el mapa para marcar la sede'
+                  : 'Usar esta ubicación',
+            ),
           ),
         ),
       ),

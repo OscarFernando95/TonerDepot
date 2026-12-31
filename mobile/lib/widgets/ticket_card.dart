@@ -4,9 +4,9 @@ import '../models/service_ticket.dart';
 import '../models/status_labels.dart';
 import '../theme/app_theme.dart';
 import 'clay_icon_badge.dart';
-import 'clay_surface.dart';
 import 'machine_info_panel.dart';
 import 'status_chip.dart';
+import 'work_card_frame.dart';
 import 'animated_gradient_border.dart';
 
 class TicketCard extends StatelessWidget {
@@ -31,9 +31,12 @@ class TicketCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClayCard(
-      color: isActive ? AppColors.claySurfaceRaised : null,
-      padding: const EdgeInsets.all(12),
+    final equipment = ticket.isExternal
+        ? ticket.clientName
+        : '${ticket.assetBrandName ?? ''} ${ticket.assetModel ?? ''}'.trim();
+    return WorkCardFrame(
+      accent: StatusLabels.priorityColor(ticket.priority),
+      highlighted: isActive,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -47,20 +50,39 @@ class TicketCard extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  ticket.clientName,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      equipment,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                    if (!ticket.isExternal && ticket.assetSerialNumber != null)
+                      Text(
+                        'Serie ${ticket.assetSerialNumber}',
+                        style: const TextStyle(
+                          color: AppColors.inkSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                  ],
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
               StatusChip(value: ticket.priority, isPriority: true),
-              const SizedBox(width: 6),
               StatusChip(value: ticket.status),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           MachineInfoPanel(
             clientName: ticket.clientName,
             locationName: ticket.clientLocationName,
@@ -70,40 +92,37 @@ class TicketCard extends StatelessWidget {
             showCounter: !ticket.isExternal,
             compact: true,
           ),
-          const SizedBox(height: 6),
-          Text(ticket.description),
+          const SizedBox(height: 10),
+          WorkCallout(ticket.description),
+          if (ticket.requiredParts.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            WorkCallout(
+              'Piezas obligatorias:\n${ticket.requiredPartsBullets}',
+              highlight: true,
+            ),
+          ],
           if (ticket.isExternal) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
             const Text(
               'Equipo no catalogado (cliente externo)',
               style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic),
             ),
-          ] else if (ticket.assetBrandName != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              '${ticket.assetBrandName} ${ticket.assetModel ?? ''} — ${ticket.assetSerialNumber ?? ''}',
-              style: const TextStyle(fontSize: 12),
-            ),
           ],
           if (assigneeLabel != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Asignado a: $assigneeLabel',
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.inkSecondary,
-              ),
+            const SizedBox(height: 8),
+            WorkChip(
+              icon: Icons.person_outline,
+              label: 'Asignado a: $assigneeLabel',
             ),
           ],
           if (canCheckIn && !isActive) ...[
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: AnimatedGradientBorder(
-                backgroundColor: isActive
-                    ? AppColors.claySurfaceRaised
-                    : AppColors.claySurface,
+            const SizedBox(height: 12),
+            AnimatedGradientBorder(
+              backgroundColor: isActive
+                  ? AppColors.claySurfaceRaised
+                  : AppColors.claySurface,
+              child: SizedBox(
+                width: double.infinity,
                 child: FilledButton.icon(
                   onPressed: checkingIn ? null : onCheckIn,
                   icon: checkingIn

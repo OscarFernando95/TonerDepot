@@ -1,3 +1,22 @@
+/// Pieza que el personal exige registrar para poder resolver el ticket.
+class RequiredPart {
+  const RequiredPart({
+    required this.itemId,
+    required this.itemName,
+    required this.quantity,
+  });
+
+  final String itemId;
+  final String itemName;
+  final int quantity;
+
+  factory RequiredPart.fromJson(Map<String, dynamic> json) => RequiredPart(
+    itemId: json['itemId'] as String,
+    itemName: json['itemName'] as String,
+    quantity: (json['quantity'] as num).toInt(),
+  );
+}
+
 class ServiceTicket {
   final String id;
   final String clientLocationId;
@@ -61,10 +80,27 @@ class ServiceTicket {
     required this.createdAt,
     this.resolutionNotes,
     this.resolutionDurationMinutes,
+    this.assetUnderContract = false,
+    this.requiredParts = const [],
   });
+
+  /// Piezas obligatorias definidas por el personal: sin registrarlas el técnico no puede resolver el ticket.
+  final List<RequiredPart> requiredParts;
+
+  /// Una viñeta por pieza ("• Fusor", "• Tóner (x2)") para tarjetas y check-out.
+  String get requiredPartsBullets => requiredParts
+      .map(
+        (p) => p.quantity > 1
+            ? '• ${p.itemName} (x${p.quantity})'
+            : '• ${p.itemName}',
+      )
+      .join('\n');
 
   /// Ticket sobre un equipo de un cliente externo, no catalogado en el inventario
   /// (ver comentario del mismo nombre en frontend-web/src/api/types.ts).
+  /// El equipo tiene hoy un contrato vigente: de eso depende que la foto del contador sea obligatoria al cerrar.
+  final bool assetUnderContract;
+
   bool get isExternal => assetId == null;
 
   /// El equipo externo puede no tener info todavía (el técnico la captura recién
@@ -88,6 +124,11 @@ class ServiceTicket {
     assetSerialNumber: json['assetSerialNumber'] as String?,
     assetArea: json['assetArea'] as String?,
     lastMeterReading: (json['lastMeterReading'] as num?)?.toInt(),
+    assetUnderContract: json['assetUnderContract'] as bool? ?? false,
+    requiredParts: [
+      for (final p in (json['requiredParts'] as List<dynamic>? ?? const []))
+        RequiredPart.fromJson(p as Map<String, dynamic>),
+    ],
     externalAssetBrand: json['externalAssetBrand'] as String?,
     externalAssetModel: json['externalAssetModel'] as String?,
     externalAssetCounter: json['externalAssetCounter'] as num?,
@@ -130,4 +171,3 @@ List<ServiceTicket> filterTickets(
     ].any((v) => v != null && v.toLowerCase().contains(term));
   }).toList();
 }
-

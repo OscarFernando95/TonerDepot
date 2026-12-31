@@ -15,3 +15,20 @@ export function counterValueRequired(resolved: boolean, isInstallation: boolean,
 export function installationCounterPhotoRequired(resolved: boolean, isInstallation: boolean): boolean {
   return resolved && isInstallation
 }
+
+// ¿El texto habla de un cambio de tóner? (la descripción del ticket o lo que escribió el técnico en las notas.)
+export function mentionsToner(...texts: (string | null | undefined)[]): boolean {
+  return texts.some((t) => !!t && /t[oó]ner|cartucho/i.test(t))
+}
+
+// Al resolver un ticket que habla de tóner sin ninguna pieza, se pregunta antes de cerrar: es el olvido más común y,
+// sin la pieza, el cambio no entra al inventario, al BI ni al historial del equipo.
+export function shouldConfirmMissingToner(opts: {
+  resolved: boolean
+  isTicket: boolean
+  hasParts: boolean
+  description?: string | null
+  notes?: string | null
+}): boolean {
+  return opts.resolved && opts.isTicket && !opts.hasParts && mentionsToner(opts.description, opts.notes)
+}

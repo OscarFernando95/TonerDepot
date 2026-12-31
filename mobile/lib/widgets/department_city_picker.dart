@@ -47,9 +47,14 @@ class _DepartmentCityPickerState extends State<DepartmentCityPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final departments = ({for (final c in widget.cities) c.stateOrProvince}.toList())..sort();
-    final citiesInDepartment = widget.cities.where((c) => c.stateOrProvince == _departmentName).toList()
-      ..sort((a, b) => a.name.compareTo(b.name));
+    final departments = ({
+      for (final c in widget.cities) c.stateOrProvince,
+    }.toList())..sort();
+    final citiesInDepartment =
+        widget.cities
+            .where((c) => c.stateOrProvince == _departmentName)
+            .toList()
+          ..sort((a, b) => a.name.compareTo(b.name));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -88,7 +93,9 @@ class _DepartmentCityPickerState extends State<DepartmentCityPicker> {
             if (_departmentName == null) return const Iterable<City>.empty();
             final q = textEditingValue.text.trim().toLowerCase();
             if (q.isEmpty) return citiesInDepartment;
-            return citiesInDepartment.where((c) => c.name.toLowerCase().contains(q));
+            return citiesInDepartment.where(
+              (c) => c.name.toLowerCase().contains(q),
+            );
           },
           onSelected: (city) => widget.onChanged(_departmentName, city.id),
           fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {

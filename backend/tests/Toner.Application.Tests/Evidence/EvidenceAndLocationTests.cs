@@ -162,6 +162,7 @@ public class EvidenceAndLocationTests
         var s = await SeedAsync();
         var storage = new InMemoryEvidenceStorage();
         var id = await UploadAsync(s, EvidenceKind.Antes, storage);
+        await LinkToVisitAsync(s.DbName, id);
         using var db = TonerTestDb.CreateContext(s.DbName);
         var service = BuildEvidence(db, storage);
 
@@ -178,6 +179,7 @@ public class EvidenceAndLocationTests
         var s = await SeedAsync();
         var storage = new InMemoryEvidenceStorage();
         var id = await UploadAsync(s, EvidenceKind.Antes, storage);
+        await LinkToVisitAsync(s.DbName, id);
         var purgedAt = new DateTime(2026, 10, 1, 3, 0, 0, DateTimeKind.Utc);
         using (var db = TonerTestDb.CreateContext(s.DbName))
         {
@@ -193,6 +195,14 @@ public class EvidenceAndLocationTests
 
         var ex = await Assert.ThrowsAsync<NotFoundException>(() => service.GetContentAsync(id, requesterTechnicianId: null));
         Assert.Contains("retención", ex.Message);
+    }
+
+    // Una foto solo cuenta cuando el check-in o el check-out que la usa quedó registrado (la ata a una visita).
+    private static async Task LinkToVisitAsync(string dbName, Guid evidenceId)
+    {
+        using var db = TonerTestDb.CreateContext(dbName);
+        (await db.Evidences.SingleAsync(e => e.Id == evidenceId)).TimeLogId = Guid.NewGuid();
+        await db.SaveChangesAsync();
     }
 
     // ── Check-in con fotos y ubicación ───────────────────────────────────────────────────────────
@@ -568,5 +578,26 @@ public class EvidenceAndLocationTests
 
         Assert.NotNull((await db.TimeLogs.SingleAsync()).EndTime);
     }
-}
 
+    [Fact]
+    public async Task FotoSubidaSinVisita_NoApareceEnLaGaleria_NiSeSirve_HastaQueSeaProtegidaPorUnCheckOut()
+    {
+        var s = await SeedAsync();
+        var storage = new InMemoryEvidenceStorage();
+        var id = await UploadAsync(s, EvidenceKind.Despues, storage);
+
+        using (var db = TonerTestDb.CreateContext(s.DbName))
+        {
+            var service = BuildEvidence(db, storage);
+            Assert.Empty(await service.ListAsync(s.TicketId, null, null, requesterTechnicianId: null));
+            await Assert.ThrowsAsync<NotFoundException>(() => service.GetContentAsync(id, requesterTechnicianId: null));
+        }
+
+        await LinkToVisitAsync(s.DbName, id);
+
+        using var after = TonerTestDb.CreateContext(s.DbName);
+        var visible = BuildEvidence(after, storage);
+        Assert.Single(await visible.ListAsync(s.TicketId, null, null, requesterTechnicianId: null));
+        Assert.Equal("image/jpeg", (await visible.GetContentAsync(id, requesterTechnicianId: null)).ContentType);
+    }
+}

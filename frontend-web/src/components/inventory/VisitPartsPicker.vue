@@ -16,7 +16,13 @@ import PartRequestButton from './PartRequestButton.vue'
 // repuestos del inventario de la zona. Sin saldo una pieza no se puede elegir; si el saldo cae por debajo de lo ya
 // elegido, `shortage` trae el motivo y quien lo usa bloquea el cierre. Sin piezas elegidas no bloquea nada.
 // clientLocationId: respaldo cuando assetId es null (ticket de equipo no catalogado) — ver getVisitKit, api/inventory.ts.
-const props = defineProps<{ assetId: string | null; clientLocationId?: string | null; includeKit: boolean }>()
+// required: piezas que el personal exigió en el ticket; quedan marcadas y bloqueadas (no se pueden quitar ni bajar de cantidad).
+const props = defineProps<{
+  assetId: string | null
+  clientLocationId?: string | null
+  includeKit: boolean
+  required?: { itemId: string; itemName: string; quantity: number }[]
+}>()
 const parts = defineModel<{ itemId: string; quantity: number }[]>({ default: () => [] })
 // true si entre las piezas marcadas hay un ítem de categoría Toner (el contador pasa a ser obligatorio al resolver).
 const hasToner = defineModel<boolean>('hasToner', { default: false })
@@ -37,6 +43,8 @@ interface Row {
   requested: boolean
   // Cantidad que pide el kit, para avisar cuando el saldo obligó a recortarla.
   kitQuantity?: number
+  // Cantidad mínima exigida por el personal en el ticket: la fila queda marcada y bloqueada.
+  requiredQty?: number
 }
 
 const kit = ref<VisitKitDto | null>(null)
@@ -93,7 +101,36 @@ async function load() {
     ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar el kit de consumibles.')
   } finally {
     loading.value = false
+    await applyRequired()
     sync()
+  }
+}
+
+// Marca (o agrega) las piezas obligatorias del ticket. Si no alcanza el saldo, `shortage` bloquea el cierre.
+async function applyRequired() {
+  for (const row of rows.value) row.requiredQty = undefined
+  for (const req of props.required ?? []) {
+    let row = rows.value.find((x) => x.itemId === req.itemId)
+    if (!row) {
+      let option: PartOptionDto | undefined
+      try {
+        const { data } = await inventoryApi.searchParts({
+          assetId: props.assetId, clientLocationId: props.clientLocationId, search: req.itemName, pageSize: 200
+        })
+        option = data.items.find((o) => o.itemId === req.itemId)
+      } catch (err) {
+        console.error('VisitPartsPicker.applyRequired failed', err)
+      }
+      row = {
+        itemId: req.itemId, name: req.itemName, groupName: '', quantity: req.quantity, stock: option?.stock ?? 0, gramsPerBag: null,
+        checked: true, fromKit: false, category: option?.category ?? 'Repuesto', canRequest: option?.canRequest ?? false,
+        requested: option?.requested ?? false
+      }
+      rows.value.push(row)
+    }
+    row.checked = true
+    row.requiredQty = req.quantity
+    row.quantity = Math.max(row.quantity, req.quantity)
   }
 }
 
@@ -169,6 +206,7 @@ function addExtra() {
 }
 
 function removeExtra(row: Row) {
+  if (row.requiredQty) return
   rows.value = rows.value.filter((r) => r !== row)
   sync()
 }
@@ -180,6 +218,7 @@ function sync() {
 }
 
 watch(() => [props.assetId, props.includeKit], load, { immediate: true })
+watch(() => JSON.stringify(props.required ?? []), async () => { await applyRequired(); sync() })
 void searchParts('')
 useRealtimeUpdates(['Inventory', 'PartRequest'], () => void refreshStock())
 
@@ -198,9 +237,9 @@ defineExpose({ refreshStock })
       <div v-for="[group, items] in groups" :key="group" class="group">
         <div class="group-title">{{ group }}</div>
         <div v-for="row in items" :key="row.itemId" class="row">
-          <el-checkbox v-model="row.checked" :disabled="!row.checked && !canUse(row)" @change="toggle(row)">{{ row.name }}</el-checkbox>
+          <el-checkbox v-model="row.checked" :disabled="!!row.requiredQty || (!row.checked && !canUse(row))" @change="toggle(row)">{{ row.name }}</el-checkbox>
           <span v-if="row.gramsPerBag" class="fixed-grams" title="Gramos fijados por el kit del modelo">{{ formatGrams(row.quantity, row.gramsPerBag, 'g') }}</span>
-          <el-input-number v-else v-model="row.quantity" :min="1" :max="quantityMax(row.stock, row.quantity)" size="small" :disabled="!row.checked" @change="sync" />
+          <el-input-number v-else v-model="row.quantity" :min="row.requiredQty ?? 1" :max="quantityMax(row.stock, row.quantity)" size="small" :disabled="!row.checked" @change="sync" />
           <el-tag size="small" :type="row.stock < row.quantity ? 'danger' : 'info'">stock {{ formatQuantity(row.stock, row.gramsPerBag) }}</el-tag>
           <span v-if="!canUse(row)" class="no-stock">{{ row.stock > 0 ? 'Stock insuficiente' : 'Sin stock' }}</span>
           <span v-else-if="!row.gramsPerBag && row.stock < (row.kitQuantity ?? 0)" class="no-stock">El kit pide {{ row.kitQuantity }}</span>
@@ -210,14 +249,15 @@ defineExpose({ refreshStock })
     </template>
 
     <div v-if="extras.length" class="group">
-      <div class="group-title">Repuestos agregados</div>
+      <div class="group-title">Repuestos agregados y obligatorios</div>
       <div v-for="row in extras" :key="row.itemId" class="row">
         <span class="name">{{ row.name }}</span>
-        <el-input-number v-model="row.quantity" :min="1" :max="quantityMax(row.stock, row.quantity)" size="small" @change="sync" />
+        <el-tag v-if="row.requiredQty" size="small" type="warning">Obligatoria</el-tag>
+        <el-input-number v-model="row.quantity" :min="row.requiredQty ?? 1" :max="quantityMax(row.stock, row.quantity)" size="small" @change="sync" />
         <el-tag size="small" :type="row.stock < row.quantity ? 'danger' : 'info'">stock {{ row.stock }}</el-tag>
         <span v-if="row.stock <= 0" class="no-stock">Sin stock</span>
         <PartRequestButton :state="partRequests.stateOf(row)" :loading="partRequests.isSending(row.itemId)" @request="requestPart(row.itemId)" />
-        <el-button link type="danger" size="small" @click="removeExtra(row)">Quitar</el-button>
+        <el-button v-if="!row.requiredQty" link type="danger" size="small" @click="removeExtra(row)">Quitar</el-button>
       </div>
     </div>
 

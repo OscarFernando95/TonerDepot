@@ -7,8 +7,9 @@ import '../../models/status_labels.dart';
 import '../../services/api_client.dart';
 import '../../state/my_maintenance_state.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/machine_bits.dart';
+import '../../widgets/work_card_frame.dart';
 import '../../widgets/clay_icon_badge.dart';
-import '../../widgets/clay_surface.dart';
 import '../../widgets/list_filter_dropdown.dart';
 import '../../widgets/list_search_field.dart';
 import '../../widgets/maintenance_order_thread.dart';
@@ -83,7 +84,9 @@ class _MyMaintenanceBody extends StatelessWidget {
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 24),
                   child: Center(
-                    child: Text('Ningún mantenimiento coincide con los filtros.'),
+                    child: Text(
+                      'Ningún mantenimiento coincide con los filtros.',
+                    ),
                   ),
                 ),
               if (upcoming.isNotEmpty) ...[
@@ -191,7 +194,9 @@ class _MaintenanceCard extends StatelessWidget {
     final includes = order.includesLabels;
     final done = order.status == 'Completada';
     final plannedLabel = clientPlannedLabel(order);
-    return ClayCard(
+    final planned = order.plannedAt != null;
+    return WorkCardFrame(
+      accent: StatusLabels.colorFor(order.status),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -200,79 +205,72 @@ class _MaintenanceCard extends StatelessWidget {
               ClayIconBadge(
                 icon: Icons.build_outlined,
                 color: StatusLabels.colorFor(order.status),
+                size: 40,
+                iconSize: 20,
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  '${order.assetBrandName} ${order.assetModel}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${order.assetBrandName} ${order.assetModel}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                    Text(
+                      'Serie ${order.assetSerialNumber}',
+                      style: const TextStyle(
+                        color: AppColors.inkSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               StatusChip.clientOrder(order.status),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Serie: ${order.assetSerialNumber}',
-            style: const TextStyle(color: AppColors.inkSecondary),
-          ),
           if (place.isNotEmpty)
-            Text(place, style: const TextStyle(color: AppColors.inkSecondary)),
-          const SizedBox(height: 6),
-          Text(
-            'Fecha objetivo: ${MaintenanceOrder.formatScheduledDate(order.scheduledDate)}',
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-          ),
-          if (plannedLabel != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Row(
-                children: [
-                  Icon(
-                    order.plannedAt != null
-                        ? Icons.event_available_outlined
-                        : Icons.event_busy_outlined,
-                    size: 16,
-                    color: order.plannedAt != null
-                        ? AppColors.signalBlue
-                        : AppColors.inkSecondary,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      plannedLabel,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: order.plannedAt != null
-                            ? AppColors.signalBlue
-                            : AppColors.inkSecondary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          if (done && order.completedAt != null)
-            Text(
-              'Realizada: ${MaintenanceOrder.formatScheduledDate(order.completedAt!)}',
-              style: const TextStyle(
-                color: AppColors.inkSecondary,
-                fontSize: 12,
-              ),
-            ),
+            MachineInfoLine(icon: Icons.business_outlined, text: place),
           if (order.technicianName != null)
-            Text(
-              'Técnico: ${order.technicianName}',
-              style: const TextStyle(
-                color: AppColors.inkSecondary,
-                fontSize: 12,
-              ),
+            MachineInfoLine(
+              icon: Icons.person_outline,
+              text: 'Técnico: ${order.technicianName}',
             ),
-          if (includes.isNotEmpty)
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              WorkChip(
+                icon: Icons.flag_outlined,
+                label:
+                    'Objetivo ${MaintenanceOrder.formatScheduledDate(order.scheduledDate)}',
+              ),
+              if (plannedLabel != null)
+                WorkChip(
+                  icon: planned
+                      ? Icons.event_available_outlined
+                      : Icons.event_busy_outlined,
+                  label: plannedLabel,
+                  color: planned
+                      ? AppColors.signalBlue
+                      : AppColors.inkSecondary,
+                ),
+              if (done && order.completedAt != null)
+                WorkChip(
+                  icon: Icons.check_circle_outline,
+                  label:
+                      'Realizada ${MaintenanceOrder.formatScheduledDate(order.completedAt!)}',
+                  color: AppColors.signalBlue,
+                ),
+            ],
+          ),
+          if (includes.isNotEmpty) ...[
+            const SizedBox(height: 8),
             Text(
               'Incluye: ${includes.join(', ')}',
               style: const TextStyle(
@@ -280,10 +278,11 @@ class _MaintenanceCard extends StatelessWidget {
                 fontSize: 12,
               ),
             ),
-          const SizedBox(height: 4),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
+          ],
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
               onPressed: () => MaintenanceOrderThreadSheet.show(
                 context,
                 orderId: order.id,

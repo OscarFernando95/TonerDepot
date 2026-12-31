@@ -43,4 +43,7 @@ public class ServiceTicketDto
     public string? ResolutionNotes { get; set; }
     public int? ResolutionDurationMinutes { get; set; }
     public DateTime CreatedAt { get; set; }
+
+    // Piezas obligatorias que definió el personal: el técnico no puede resolver el ticket sin registrarlas.
+    public List<TicketRequiredPartDto> RequiredParts { get; set; } = new();
 }

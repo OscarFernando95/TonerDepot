@@ -17,6 +17,10 @@ class MeterReadingAsset {
   /// Último tóner registrado para la máquina (instante UTC) y el contador con que se registró; null si nunca se
   /// registró uno.
   final DateTime? lastTonerAt;
+
+  /// Cómo quedó el último tóner: true = se dejó al usuario para que lo cambie; false = lo cambió el técnico.
+  final bool? lastTonerDeliveredToUser;
+  final String? lastTonerItemName;
   final int? lastTonerCounter;
 
   /// Unidades de tóner registradas en los últimos 90 días (0 si ninguna).
@@ -40,6 +44,8 @@ class MeterReadingAsset {
     required this.cityName,
     required this.lastMeterReading,
     this.lastTonerAt,
+    this.lastTonerDeliveredToUser,
+    this.lastTonerItemName,
     this.lastTonerCounter,
     this.tonerUnitsLast90Days = 0,
     this.rentalRetirementPrintThreshold,
@@ -57,6 +63,33 @@ class MeterReadingAsset {
 
   /// Línea de "último tóner" de la tarjeta: 'Último tóner: 28/09/2026 · contador 12345 · 2 en 90 días' o
   /// 'Sin tóner registrado'. Las partes que falten (contador) se omiten.
+  /// "12 dic 2026", o null si nunca se registró tóner.
+  String? get lastTonerDateLabel {
+    final at = lastTonerAt;
+    if (at == null) return null;
+    const months = [
+      'ene',
+      'feb',
+      'mar',
+      'abr',
+      'may',
+      'jun',
+      'jul',
+      'ago',
+      'sep',
+      'oct',
+      'nov',
+      'dic',
+    ];
+    final d = at.toLocal();
+    return '${d.day} ${months[d.month - 1]} ${d.year}';
+  }
+
+  /// Quién dejó puesto el último tóner.
+  String get lastTonerDeliveryLabel => lastTonerDeliveredToUser == true
+      ? 'Se dejó al usuario para que lo cambie'
+      : 'Lo cambió el técnico';
+
   String get lastTonerLabel {
     final at = lastTonerAt;
     if (at == null) return 'Sin tóner registrado';
@@ -84,6 +117,8 @@ class MeterReadingAsset {
         lastMeterReading: (json['lastMeterReading'] as num?)?.toDouble(),
         lastTonerAt: DateTime.tryParse(json['lastTonerAt'] as String? ?? ''),
         lastTonerCounter: (json['lastTonerCounter'] as num?)?.toInt(),
+        lastTonerDeliveredToUser: json['lastTonerDeliveredToUser'] as bool?,
+        lastTonerItemName: json['lastTonerItemName'] as String?,
         tonerUnitsLast90Days:
             (json['tonerUnitsLast90Days'] as num?)?.toInt() ?? 0,
         rentalRetirementPrintThreshold: parseNullableInt(

@@ -7,6 +7,7 @@ import * as ticketsApi from '../../api/tickets'
 import { useRealtimeUpdates } from '../../composables/useRealtime'
 import EvidenceGallery from '../../components/EvidenceGallery.vue'
 import MachineInfoPanel from '../../components/MachineInfoPanel.vue'
+import RequiredPartsEditor from '../../components/inventory/RequiredPartsEditor.vue'
 import * as techniciansApi from '../../api/technicians'
 import { useAuthStore } from '../../stores/auth'
 import {
@@ -34,6 +35,38 @@ const assignForm = reactive({ technicianId: '', reason: '' })
 
 const changingStatus = ref(false)
 
+const requiredParts = ref<{ itemId: string; itemName: string; quantity: number }[]>([])
+const savingRequired = ref(false)
+const ticketIsOpen = computed(() => !!ticket.value && !['Resuelto', 'Cerrado', 'Cancelado'].includes(ticket.value.status))
+
+// Cada cambio (agregar, quitar, cantidad) se guarda solo; la cantidad espera un instante para no guardar en cada clic.
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+function onRequiredChange(value: { itemId: string; itemName: string; quantity: number }[]) {
+  requiredParts.value = value
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => void saveRequiredParts(), 500)
+}
+
+async function saveRequiredParts() {
+  savingRequired.value = true
+  try {
+    const { data } = await ticketsApi.setTicketRequiredParts(
+      ticketId,
+      requiredParts.value.map((p) => ({ itemId: p.itemId, quantity: p.quantity }))
+    )
+    ticket.value = data
+    ElMessage({ type: 'success', message: 'Piezas obligatorias guardadas.', duration: 1200 })
+  } catch (err: any) {
+    console.error('saveRequiredParts failed', err)
+    const detail = Object.values(err.response?.data?.errors ?? {}).flat().join(' ')
+    ElMessage.error(detail || err.response?.data?.title || 'No se pudieron guardar las piezas obligatorias.')
+    // La lista vuelve a lo que sí quedó guardado en el servidor.
+    requiredParts.value = (ticket.value?.requiredParts ?? []).map((p) => ({ ...p }))
+  } finally {
+    savingRequired.value = false
+  }
+}
+
 const availableTransitions = computed(() => (ticket.value ? ServiceTicketAllowedTransitions[ticket.value.status] : []))
 const canAssign = computed(
   () => ticket.value && ['Abierto', 'SinAsignar', 'Asignado'].includes(ticket.value.status)
@@ -48,6 +81,7 @@ async function loadAll() {
     }
     const results = await Promise.all(promises)
     ticket.value = results[0].data
+    requiredParts.value = (ticket.value?.requiredParts ?? []).map((p) => ({ ...p }))
     if (isStaff) {
       history.value = results[1].data
       technicians.value = results[2].data
@@ -113,7 +147,7 @@ function statusLabel(status: string) {
 onMounted(loadAll)
 
 // Reasignación, check-in/out o cierre desde otra pantalla actualizan este detalle solos.
-useRealtimeUpdates(['Ticket'], (event) => {
+useRealtimeUpdates(['Ticket', 'MeterReading'], (event) => {
   if (event.action === 'resync' || event.id === ticketId) loadAll()
 })
 </script>
@@ -192,6 +226,18 @@ useRealtimeUpdates(['Ticket'], (event) => {
       </el-card>
 
       <el-card v-if="isStaff" class="section-card">
+        <template #header>Piezas obligatorias</template>
+        <p v-if="!ticket.requiredParts?.length" class="hint">Este ticket no tiene piezas obligatorias.</p>
+        <div v-else class="hint"><strong>Marcadas como obligatorias:</strong>
+          <ul style="margin: 0.25rem 0 0; padding-left: 1.2rem; list-style: disc">
+            <li v-for="p in ticket.requiredParts" :key="p.itemId">{{ p.quantity > 1 ? `${p.itemName} (x${p.quantity})` : p.itemName }}</li>
+          </ul>
+        </div>
+        <p class="hint">El técnico no podrá resolver el ticket sin registrar estas piezas. Solo el personal puede quitarlas.</p>
+        <RequiredPartsEditor :model-value="requiredParts" @update:model-value="onRequiredChange" :asset-id="ticket.assetId" :client-location-id="ticket.clientLocationId" :disabled="!ticketIsOpen" />
+      </el-card>
+
+      <el-card v-if="isStaff" class="section-card">
         <template #header>Evidencia y resolución</template>
         <div class="evidence-resolution">
           <section>
@@ -250,6 +296,7 @@ useRealtimeUpdates(['Ticket'], (event) => {
 </template>
 
 <style scoped>
+.hint { margin: 0 0 0.5rem; font-size: 0.8rem; color: var(--el-text-color-secondary); }
 .machine-panel {
   margin-bottom: 16px;
 }

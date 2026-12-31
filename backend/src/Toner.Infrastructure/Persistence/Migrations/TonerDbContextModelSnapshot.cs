@@ -1564,6 +1564,41 @@ namespace Toner.Infrastructure.Persistence.Migrations
                     b.ToTable("TechnicianZones", (string)null);
                 });
 
+            modelBuilder.Entity("Toner.Domain.Entities.TicketRequiredPart", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("InventoryItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ServiceTicketId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientId");
+
+                    b.HasIndex("InventoryItemId");
+
+                    b.HasIndex("ServiceTicketId", "InventoryItemId")
+                        .IsUnique();
+
+                    b.ToTable("TicketRequiredParts", (string)null);
+                });
+
             modelBuilder.Entity("Toner.Domain.Entities.TimeLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2380,6 +2415,25 @@ namespace Toner.Infrastructure.Persistence.Migrations
                     b.Navigation("Zone");
                 });
 
+            modelBuilder.Entity("Toner.Domain.Entities.TicketRequiredPart", b =>
+                {
+                    b.HasOne("Toner.Domain.Entities.InventoryItem", "InventoryItem")
+                        .WithMany()
+                        .HasForeignKey("InventoryItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Toner.Domain.Entities.ServiceTicket", "ServiceTicket")
+                        .WithMany("RequiredParts")
+                        .HasForeignKey("ServiceTicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("InventoryItem");
+
+                    b.Navigation("ServiceTicket");
+                });
+
             modelBuilder.Entity("Toner.Domain.Entities.TimeLog", b =>
                 {
                     b.HasOne("Toner.Domain.Entities.Asset", "Asset")
@@ -2550,6 +2604,8 @@ namespace Toner.Infrastructure.Persistence.Migrations
                     b.Navigation("AssignmentHistories");
 
                     b.Navigation("Evidences");
+
+                    b.Navigation("RequiredParts");
 
                     b.Navigation("TimeLogs");
                 });

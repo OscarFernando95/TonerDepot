@@ -234,7 +234,8 @@ GoRoute _pushedRoute({
   return GoRoute(
     path: path,
     name: name,
-    builder: (context, state) => _BottomSafeArea(child: builder(context, state)),
+    builder: (context, state) =>
+        _BottomSafeArea(child: builder(context, state)),
   );
 }
 

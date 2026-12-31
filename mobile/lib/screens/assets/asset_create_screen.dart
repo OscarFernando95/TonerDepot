@@ -252,8 +252,7 @@ class _AssetCreateScreenState extends State<AssetCreateScreen> {
                     onChanged: (_) => setDialogState(() {}),
                     decoration: InputDecoration(
                       labelText: 'Impresiones para salir de alquiler',
-                      helperText:
-                          'Opcional; vacío = sin límite. Contador total del equipo; es informativo.',
+                      helperText: 'Opcional; vacío = sin límite. Contador total del equipo; es informativo.',
                       helperMaxLines: 2,
                       errorText: validateRentalThreshold(
                         rentalThresholdController.text,
@@ -298,14 +297,10 @@ class _AssetCreateScreenState extends State<AssetCreateScreen> {
         brandId,
         name: nameController.text.trim(),
         generalPrintThreshold: int.parse(generalPrintController.text.trim()),
-        generalMonthsInterval: int.parse(
-          generalMonthsController.text.trim(),
-        ),
+        generalMonthsInterval: int.parse(generalMonthsController.text.trim()),
         unitsPrintThreshold: int.parse(unitsPrintController.text.trim()),
         unitsMonthsInterval: int.parse(unitsMonthsController.text.trim()),
-        consumablesPrintThreshold: int.parse(
-          consumablesController.text.trim(),
-        ),
+        consumablesPrintThreshold: int.parse(consumablesController.text.trim()),
         rentalRetirementPrintThreshold: parseRentalThreshold(
           rentalThresholdController.text,
         ),
@@ -381,9 +376,7 @@ class _AssetCreateScreenState extends State<AssetCreateScreen> {
                       child: DropdownButtonFormField<String>(
                         initialValue: _selectedBrandId,
                         isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Marca *',
-                        ),
+                        decoration: const InputDecoration(labelText: 'Marca *'),
                         items: [
                           for (final b in _brands)
                             DropdownMenuItem(value: b.id, child: Text(b.name)),

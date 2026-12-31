@@ -20,6 +20,7 @@ public interface IServiceTicketService
     Task<PagedResult<ServiceTicketDto>> ListInCoverageAsync(Guid technicianId, int? page, int? pageSize, CancellationToken cancellationToken = default);
     Task<ServiceTicketDto> GetByIdAsync(RequestingUser requestingUser, Guid id, CancellationToken cancellationToken = default);
     Task<ServiceTicketDto> AssignAsync(Guid id, AssignTicketRequest request, Guid assignedByUserId, CancellationToken cancellationToken = default);
+    Task<ServiceTicketDto> SetRequiredPartsAsync(Guid id, SetRequiredPartsRequest request, CancellationToken cancellationToken = default);
 
     // El propio técnico se autoasigna un ticket libre o asignado a otro técnico que aún no lo inició.
     Task<ServiceTicketDto> ClaimAsync(Guid id, Guid technicianId, CancellationToken cancellationToken = default);

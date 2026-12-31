@@ -5,9 +5,9 @@ import '../models/maintenance_thread_text.dart';
 import '../models/status_labels.dart';
 import '../theme/app_theme.dart';
 import 'clay_icon_badge.dart';
-import 'clay_surface.dart';
 import 'machine_info_panel.dart';
 import 'status_chip.dart';
+import 'work_card_frame.dart';
 import 'animated_gradient_border.dart';
 
 class OrderCard extends StatelessWidget {
@@ -40,9 +40,9 @@ class OrderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClayCard(
-      color: isActive ? AppColors.claySurfaceRaised : null,
-      padding: const EdgeInsets.all(12),
+    return WorkCardFrame(
+      accent: StatusLabels.colorFor(order.status),
+      highlighted: isActive,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -56,23 +56,30 @@ class OrderCard extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  '${order.assetBrandName} ${order.assetModel}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${order.assetBrandName} ${order.assetModel}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                    Text(
+                      'Serie ${order.assetSerialNumber}',
+                      style: const TextStyle(
+                        color: AppColors.inkSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               StatusChip(value: order.status),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Serie: ${order.assetSerialNumber}',
-            style: const TextStyle(color: AppColors.inkSecondary),
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           MachineInfoPanel(
             clientName: order.clientName,
             locationName: order.clientLocationName,
@@ -82,23 +89,26 @@ class OrderCard extends StatelessWidget {
             compact: true,
           ),
           if (order.description != null) ...[
-            const SizedBox(height: 6),
-            Text(order.description!, style: const TextStyle(fontSize: 13)),
+            const SizedBox(height: 10),
+            WorkCallout(order.description!),
           ],
-          const SizedBox(height: 4),
-          Text(
-            'Programada: ${order.scheduledDate.split('T').first}',
-            style: const TextStyle(fontSize: 12),
-          ),
-          Text(
-            'Fecha de visita: ${plannedLabelForStaff(order)}',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: order.plannedAt == null
-                  ? AppColors.inkSecondary
-                  : AppColors.signalBlue,
-            ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              WorkChip(
+                icon: Icons.event_note_outlined,
+                label: 'Programada ${order.scheduledDate.split('T').first}',
+              ),
+              WorkChip(
+                icon: Icons.event_available_outlined,
+                label: 'Visita: ${plannedLabelForStaff(order)}',
+                color: order.plannedAt == null
+                    ? AppColors.inkSecondary
+                    : AppColors.signalBlue,
+              ),
+            ],
           ),
           if (onSchedule != null || onOpenThread != null)
             Wrap(
@@ -130,20 +140,27 @@ class OrderCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                 ],
-                AnimatedGradientBorder(
-                  backgroundColor: isActive
-                      ? AppColors.claySurfaceRaised
-                      : AppColors.claySurface,
-                  child: FilledButton.icon(
-                    onPressed: checkingIn ? null : onCheckIn,
-                    icon: checkingIn
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.login, size: 18),
-                    label: const Text('Check-in'),
+                Expanded(
+                  child: AnimatedGradientBorder(
+                    backgroundColor: isActive
+                        ? AppColors.claySurfaceRaised
+                        : AppColors.claySurface,
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: checkingIn ? null : onCheckIn,
+                        icon: checkingIn
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.login, size: 18),
+                        label: const Text('Check-in'),
+                      ),
+                    ),
                   ),
                 ),
               ],

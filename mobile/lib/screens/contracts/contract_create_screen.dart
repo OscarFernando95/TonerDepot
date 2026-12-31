@@ -161,8 +161,7 @@ class _ContractCreateScreenState extends State<ContractCreateScreen> {
                               ),
                             ),
                         ],
-                        onChanged: (value) =>
-                            setState(() => _clientId = value),
+                        onChanged: (value) => setState(() => _clientId = value),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -185,7 +184,9 @@ class _ContractCreateScreenState extends State<ContractCreateScreen> {
                 const SizedBox(height: 12),
                 ClayDateField(
                   label: 'Fecha de fin (opcional)',
-                  value: _endDate == null ? 'Sin definir' : formatDateOnly(_endDate!),
+                  value: _endDate == null
+                      ? 'Sin definir'
+                      : formatDateOnly(_endDate!),
                   trailing: _endDate == null
                       ? const Icon(Icons.calendar_today_outlined, size: 18)
                       : IconButton(

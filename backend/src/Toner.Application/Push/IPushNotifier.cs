@@ -21,4 +21,8 @@ public interface IPushNotifier
     // Una instalación pendiente no se asigna: la puede tomar cualquier técnico que cubra el municipio de su sede. Se
     // avisa a esos técnicos (los mismos que la ven en su lista de instalaciones pendientes).
     Task NotifyInstallersAsync(Guid assetId, PushMessage message, CancellationToken cancellationToken = default);
+
+    // A los usuarios Cliente de la empresa dueña del servicio. kind: "client-ticket" | "client-order" | "client-asset".
+    // Si el usuario tiene las sedes restringidas, solo le llega lo de las sedes a las que accede.
+    Task NotifyClientUsersAsync(string kind, Guid entityId, PushMessage message, CancellationToken cancellationToken = default);
 }

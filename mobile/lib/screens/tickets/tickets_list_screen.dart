@@ -10,7 +10,8 @@ import '../../state/auth_state.dart';
 import '../../state/tickets_list_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/clay_icon_badge.dart';
-import '../../widgets/clay_surface.dart';
+import '../../widgets/machine_bits.dart';
+import '../../widgets/work_card_frame.dart';
 import '../../widgets/list_filter_dropdown.dart';
 import '../../widgets/list_search_field.dart';
 import '../../widgets/status_chip.dart';
@@ -39,7 +40,9 @@ class _TicketsListBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthState>();
-    final canCreate = auth.currentUser?.clientId != null || auth.hasAnyRole(RoleNames.staffRoles);
+    final canCreate =
+        auth.currentUser?.clientId != null ||
+        auth.hasAnyRole(RoleNames.staffRoles);
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: canCreate
@@ -174,7 +177,20 @@ class _TicketListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClayCard(
+    final isClient = context.read<AuthState>().hasRole(RoleNames.cliente);
+    // El cliente ya sabe quién es: para él el título es el equipo; el personal necesita ver el cliente.
+    final equipment = ticket.isExternal
+        ? ticket.clientName
+        : '${ticket.assetBrandName ?? ''} ${ticket.assetModel ?? ''}'.trim();
+    final place = isClient
+        ? ticket.clientLocationName
+        : '${ticket.clientName} — ${ticket.clientLocationName}';
+    final where = [
+      ticket.cityName,
+      ticket.assetArea,
+    ].whereType<String>().where((e) => e.isNotEmpty).join(' · ');
+    return WorkCardFrame(
+      accent: StatusLabels.priorityColor(ticket.priority),
       onTap: () => context.push('/tickets/${ticket.id}'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -184,53 +200,63 @@ class _TicketListItem extends StatelessWidget {
               ClayIconBadge(
                 icon: Icons.confirmation_number_outlined,
                 color: StatusLabels.priorityColor(ticket.priority),
+                size: 40,
+                iconSize: 20,
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  ticket.clientName,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      equipment,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                    if (!ticket.isExternal && ticket.assetSerialNumber != null)
+                      Text(
+                        'Serie ${ticket.assetSerialNumber}',
+                        style: const TextStyle(
+                          color: AppColors.inkSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              StatusChip.priority(ticket.priority),
-              if (ticket.attendingTechnicianName == null) ...[
-                const SizedBox(width: 6),
-                StatusChip(value: ticket.status),
-              ],
+              const Icon(Icons.chevron_right, color: AppColors.neutral),
             ],
           ),
-          if (ticket.attendingTechnicianName != null)
-            Text(
-              'Atención en curso | ${ticket.attendingTechnicianName}',
-              style: const TextStyle(
-                color: AppColors.signalBlue,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          const SizedBox(height: 4),
-          Text(
-            ticket.clientLocationName,
-            style: const TextStyle(color: AppColors.inkSecondary),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              StatusChip.priority(ticket.priority),
+              if (ticket.attendingTechnicianName == null)
+                StatusChip(value: ticket.status)
+              else
+                WorkChip(
+                  icon: Icons.engineering_outlined,
+                  label:
+                      'Atención en curso | ${ticket.attendingTechnicianName}',
+                  color: AppColors.signalBlue,
+                ),
+            ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            ticket.description,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
+          MachineInfoLine(icon: Icons.business_outlined, text: place),
+          if (where.isNotEmpty)
+            MachineInfoLine(icon: Icons.place_outlined, text: where),
+          MachineInfoLine(
+            icon: Icons.person_outline,
+            text: ticket.technicianName != null
+                ? 'Técnico: ${ticket.technicianName}'
+                : 'Aún sin técnico asignado',
           ),
-          if (ticket.technicianName != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Técnico: ${ticket.technicianName}',
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.inkSecondary,
-              ),
-            ),
-          ],
+          const SizedBox(height: 10),
+          WorkCallout(ticket.description),
         ],
       ),
     );

@@ -178,8 +178,7 @@ class _BrandDetailBody extends StatelessWidget {
                     onChanged: (_) => setDialogState(() {}),
                     decoration: InputDecoration(
                       labelText: 'Impresiones para salir de alquiler',
-                      helperText:
-                          'Opcional; vacío = sin límite. Contador total del equipo; es informativo.',
+                      helperText: 'Opcional; vacío = sin límite. Contador total del equipo; es informativo.',
                       helperMaxLines: 2,
                       errorText: validateRentalThreshold(
                         rentalThresholdController.text,
