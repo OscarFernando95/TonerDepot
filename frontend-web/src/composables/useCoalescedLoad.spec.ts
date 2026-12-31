@@ -4,7 +4,9 @@ import { useCoalescedLoad } from './useCoalescedLoad'
 function setup() {
   const calls: boolean[] = []
   const pending: Array<() => void> = []
-  const load = useCoalescedLoad((silent) => {
+  const parts: string[][] = []
+  const load = useCoalescedLoad(['a', 'b', 'c'], (wanted, silent) => {
+    parts.push([...wanted].sort())
     calls.push(silent)
     return new Promise<void>((resolve) => pending.push(resolve))
   })
@@ -12,7 +14,7 @@ function setup() {
     pending.shift()!()
     await new Promise((r) => setTimeout(r, 0))
   }
-  return { load, calls, finishOne }
+  return { load, calls, parts, finishOne }
 }
 
 describe('useCoalescedLoad', () => {
@@ -50,5 +52,20 @@ describe('useCoalescedLoad', () => {
     void load(false)
     await finishOne()
     expect(calls).toEqual([true, false])
+  })
+
+  it('pide solo lo indicado y une los alcances que quedan en espera', async () => {
+    const { load, parts, finishOne } = setup()
+    void load(true, ['a'])
+    void load(true, ['b'])
+    void load(true, ['c', 'b'])
+    await finishOne()
+    expect(parts).toEqual([['a'], ['b', 'c']])
+  })
+
+  it('sin alcance pide todo', () => {
+    const { load, parts } = setup()
+    void load()
+    expect(parts).toEqual([['a', 'b', 'c']])
   })
 })
