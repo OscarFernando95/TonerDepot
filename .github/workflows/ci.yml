@@ -83,6 +83,16 @@ jobs:
         working-directory: backend
         run: dotnet restore Toner.sln
 
+      # `dotnet list --vulnerable` termina en 0 aunque encuentre algo: hay que leer el reporte.
+      - name: Fallar si hay paquetes NuGet vulnerables
+        working-directory: backend
+        run: |
+          report=$(dotnet list Toner.sln package --vulnerable --include-transitive --format json) || exit 1
+          echo "$report" | jq -e '.projects | length > 0' >/dev/null || { echo "::error::El reporte no trae proyectos."; exit 1; }
+          found=$(echo "$report" | jq -r '.projects[].frameworks[]? | (.topLevelPackages[]?, .transitivePackages[]?) | select(.vulnerabilities) | "\(.id) \(.resolvedVersion) (\(.vulnerabilities[0].severity))"' | sort -u)
+          if [ -n "$found" ]; then echo "::error::Paquetes NuGet vulnerables:"; echo "$found"; exit 1; fi
+          echo "Sin paquetes NuGet vulnerables."
+
       - name: Aplicar migraciones (rol owner)
         working-directory: backend
         run: >
