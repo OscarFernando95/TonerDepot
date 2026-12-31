@@ -28,6 +28,7 @@ import {
   type ServiceTicketPriorityName
 } from '../../api/types'
 import { useStatusTag } from '../../composables/useStatusTag'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const router = useRouter()
 const route = useRoute()
@@ -224,8 +225,8 @@ async function handleSave() {
     dialogVisible.value = false
     await loadTickets()
   } catch (err: any) {
-    const detail = Object.values(err.response?.data?.errors ?? {}).flat().join(' ')
-    ElMessage.error(detail || err.response?.data?.title || 'No se pudo crear el ticket.')
+    console.error('TicketsListView: no se pudo crear el ticket', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo crear el ticket.'))
   } finally {
     saving.value = false
   }

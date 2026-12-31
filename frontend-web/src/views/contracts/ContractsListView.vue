@@ -14,6 +14,7 @@ import CreateClientDialog from '../../components/CreateClientDialog.vue'
 import type { ClientDto, ContractDto } from '../../api/types'
 import { formatDateUTC } from '../../utils/date'
 import { useStatusTag } from '../../composables/useStatusTag'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const router = useRouter()
 
@@ -65,7 +66,8 @@ async function loadData(silent = false) {
     contracts.value = contractsRes.data
     clients.value = clientsRes.data
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar los contratos.')
+    console.error('ContractsListView: no se pudieron cargar los contratos', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar los contratos.'))
   } finally {
     loading.value = false
   }
@@ -96,7 +98,8 @@ async function handleSave() {
     dialogVisible.value = false
     await loadData()
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo crear el contrato.')
+    console.error('ContractsListView: no se pudo crear el contrato', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo crear el contrato.'))
   } finally {
     saving.value = false
   }

@@ -10,6 +10,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import * as clientsApi from '../../api/clients'
 import { SupportCoverageLabels, type ClientDto, type SupportCoverage } from '../../api/types'
 import CreateClientDialog from '../../components/CreateClientDialog.vue'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const router = useRouter()
 
@@ -37,7 +38,8 @@ async function loadClients(silent = false) {
     const { data } = await clientsApi.listClients()
     clients.value = data
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar los clientes.')
+    console.error('ClientsListView: no se pudieron cargar los clientes', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar los clientes.'))
   } finally {
     loading.value = false
   }

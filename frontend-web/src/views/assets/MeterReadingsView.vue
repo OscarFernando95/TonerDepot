@@ -20,6 +20,7 @@ import MaintenanceChoiceDialog from '../../components/maintenance/MaintenanceCho
 import { maintenanceStartedMessage, type MaintenanceChoice } from '../../composables/useMaintenanceChoice'
 import { useAuthStore } from '../../stores/auth'
 import { RoleNames } from '../../api/types'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -152,7 +153,8 @@ async function handleSave() {
     dialogVisible.value = false
     await loadAll()
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo registrar el contador.')
+    console.error('MeterReadingsView: no se pudo registrar el contador', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo registrar el contador.'))
   } finally {
     saving.value = false
   }

@@ -10,6 +10,7 @@ import ClientLocationAccessField from '../../components/ClientLocationAccessFiel
 import { locationAccessLabel, useClientLocationAccess } from '../../composables/useClientLocationAccess'
 import { PHONE_ERROR_MESSAGE, digitsOnly, isValidPhone } from '../../utils/phone'
 import { RoleNames, type CityDto, type ClientDto, type UserDto } from '../../api/types'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const users = ref<UserDto[]>([])
 const clients = ref<ClientDto[]>([])
@@ -84,7 +85,8 @@ async function loadData(silent = false) {
     clients.value = clientsRes.data
     cities.value = citiesRes.data
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudieron cargar los usuarios.')
+    console.error('UsersView: no se pudieron cargar los usuarios', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudieron cargar los usuarios.'))
   } finally {
     loading.value = false
   }
@@ -168,7 +170,8 @@ async function handleSave() {
     dialogVisible.value = false
     await loadData()
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? (editingUserId.value ? 'No se pudo actualizar el usuario.' : 'No se pudo crear el usuario.'))
+    console.error('UsersView: no se pudo guardar el usuario', err)
+    ElMessage.error(apiErrorMessage(err, (editingUserId.value ? 'No se pudo actualizar el usuario.' : 'No se pudo crear el usuario.')))
   } finally {
     saving.value = false
   }

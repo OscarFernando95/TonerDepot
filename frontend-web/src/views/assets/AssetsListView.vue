@@ -26,6 +26,7 @@ import {
 import { DEFAULT_WARNING_PRINTS, validateRentalRetirement } from '../../composables/useRentalRetirement'
 import RentalRetirementFields from '../../components/assets/RentalRetirementFields.vue'
 import AssetCard from '../../components/assets/AssetCard.vue'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const router = useRouter()
 
@@ -77,7 +78,8 @@ async function saveQuickBrand() {
     form.assetModelId = ''
     form.assetBrandId = data.id
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo crear la marca.')
+    console.error('AssetsListView: no se pudo crear la marca', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo crear la marca.'))
     return
   } finally {
     savingQuickBrand.value = false
@@ -86,7 +88,8 @@ async function saveQuickBrand() {
   // La marca ya quedó creada y seleccionada aunque esto falle — no se reporta como error de creación.
   try {
     await loadModelsForBrand(form.assetBrandId)
-  } catch {
+  } catch (err) {
+    console.error('AssetsListView: no se pudieron cargar los modelos', err)
     models.value = []
   }
 }
@@ -216,7 +219,8 @@ async function handleSave() {
     dialogVisible.value = false
     await loadAssets()
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo crear el activo.')
+    console.error('AssetsListView: no se pudo crear el activo', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo crear el activo.'))
   } finally {
     saving.value = false
   }

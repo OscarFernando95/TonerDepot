@@ -318,6 +318,7 @@ async function loadAll(silent = false) {
     pendingInstallations.value = installationsRes.data
     coverageSchedules.value = coverageSchedulesRes.data
   } catch (err: any) {
+    console.error('MyWorkView: no se pudo cargar tu trabajo', err)
     ElMessage.error(apiErrorMessage(err, 'No se pudo cargar tu trabajo.'))
   } finally {
     loading.value = false
@@ -396,6 +397,7 @@ async function claimTicketRow(ticket: ServiceTicketDto) {
     ticketsTab.value = 'mine'
     await loadAll()
   } catch (err: any) {
+    console.error('MyWorkView: no se pudo tomar el ticket', err)
     ElMessage.error(apiErrorMessage(err, 'No se pudo tomar el ticket.'))
   } finally {
     claiming.value = null
@@ -458,6 +460,7 @@ async function claimOrderRow(order: MaintenanceOrderDto) {
     ordersTab.value = 'mine'
     await loadAll()
   } catch (err: any) {
+    console.error('MyWorkView: no se pudo tomar la orden', err)
     ElMessage.error(apiErrorMessage(err, 'No se pudo tomar la orden.'))
   } finally {
     claiming.value = null

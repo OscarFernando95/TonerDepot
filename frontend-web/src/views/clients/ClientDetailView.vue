@@ -12,6 +12,7 @@ import * as citiesApi from '../../api/cities'
 import { PHONE_ERROR_MESSAGE, digitsOnly, isValidPhone } from '../../utils/phone'
 import { useDepartmentCityCascade } from '../../composables/useDepartmentCityCascade'
 import type { CityDto, ClientDto, ClientLocationDto, SupportCoverage } from '../../api/types'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const route = useRoute()
 const router = useRouter()
@@ -96,7 +97,8 @@ async function loadAll(silent = false) {
     cities.value = citiesRes.data
     if (!silent) syncClientForm()
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar el cliente.')
+    console.error('ClientDetailView: no se pudo cargar el cliente', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cargar el cliente.'))
   } finally {
     loading.value = false
   }
@@ -132,7 +134,8 @@ async function saveClient() {
     client.value = data
     ElMessage.success('Cliente actualizado.')
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo actualizar el cliente.')
+    console.error('ClientDetailView: no se pudo actualizar el cliente', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo actualizar el cliente.'))
   } finally {
     savingClient.value = false
   }
@@ -206,7 +209,8 @@ async function saveLocation() {
     const { data } = await locationsApi.listClientLocations(clientId)
     locations.value = data
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo guardar la sede.')
+    console.error('ClientDetailView: no se pudo guardar la sede', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo guardar la sede.'))
   } finally {
     savingLocation.value = false
   }

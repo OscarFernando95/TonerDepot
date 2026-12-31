@@ -17,6 +17,7 @@ import {
   type AssignmentHistoryDto,
   type ServiceTicketDto
 } from '../../api/types'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const route = useRoute()
 const router = useRouter()
@@ -87,7 +88,8 @@ async function loadAll() {
       technicians.value = results[2].data
     }
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar el ticket.')
+    console.error('TicketDetailView: no se pudo cargar el ticket', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cargar el ticket.'))
   } finally {
     loading.value = false
   }
@@ -112,7 +114,8 @@ async function saveAssign() {
     const { data: historyData } = await ticketsApi.getTicketAssignmentHistory(ticketId)
     history.value = historyData
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo asignar el ticket.')
+    console.error('TicketDetailView: no se pudo asignar el ticket', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo asignar el ticket.'))
   } finally {
     savingAssign.value = false
   }
@@ -148,7 +151,8 @@ async function changeStatus(status: string) {
     ticket.value = data
     ElMessage.success('Estado actualizado.')
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cambiar el estado.')
+    console.error('TicketDetailView: no se pudo cambiar el estado', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cambiar el estado.'))
   } finally {
     changingStatus.value = false
   }

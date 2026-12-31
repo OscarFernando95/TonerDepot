@@ -31,6 +31,7 @@ import {
 } from '../../api/types'
 import { useStatusTag } from '../../composables/useStatusTag'
 import { rentalRetirementDisplay } from '../../composables/useRentalRetirement'
+import { apiErrorMessage } from '../../utils/apiError'
 
 const route = useRoute()
 const router = useRouter()
@@ -110,7 +111,8 @@ async function loadAll(silent = false) {
     meterReadings.value = readingsRes.data
     if (!silent) await syncInfoForm()
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cargar el activo.')
+    console.error('AssetDetailView: no se pudo cargar el activo', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cargar el activo.'))
   } finally {
     loading.value = false
   }
@@ -137,7 +139,8 @@ async function saveInfo() {
     asset.value = data
     ElMessage.success('Activo actualizado.')
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo actualizar el activo.')
+    console.error('AssetDetailView: no se pudo actualizar el activo', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo actualizar el activo.'))
   } finally {
     savingInfo.value = false
   }
@@ -187,7 +190,8 @@ async function saveStatus() {
     const { data: historyData } = await assetsApi.getAssetStatusHistory(assetId)
     history.value = historyData
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo cambiar el estado.')
+    console.error('AssetDetailView: no se pudo cambiar el estado', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo cambiar el estado.'))
   } finally {
     savingStatus.value = false
   }
@@ -219,7 +223,8 @@ async function saveReading() {
     const { data } = await assetsApi.getMeterReadings(assetId)
     meterReadings.value = data
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.title ?? 'No se pudo registrar la lectura.')
+    console.error('AssetDetailView: no se pudo registrar la lectura', err)
+    ElMessage.error(apiErrorMessage(err, 'No se pudo registrar la lectura.'))
   } finally {
     savingReading.value = false
   }
